@@ -1,0 +1,683 @@
+"""Columbus, Ohio suburbs: food-venue emails, Instagram pages and working contact forms, town by town.
+
+    python3 tools/columbus_sweep.py            # every town not done yet, committing after each
+    python3 tools/columbus_sweep.py --towns Bexley Whitehall
+
+Sources: Overture Maps places (inside each town's Overture boundary) and OpenStreetMap, then each
+venue's own website (homepage, contact-like pages, usual paths) for published emails, its Instagram
+link and its contact form. Nothing is guessed. Every email domain is MX-checked. Every contact form
+URL is opened and classified working / no_form / dead / bot_blocked / wrong_page; bot-blocked and
+JS-only pages get a real-browser recheck (tools/form_check.js) before being dropped, and only
+working forms are written to the contact-forms file.
+
+Writes to <out>/ (default: hmm-partner-finder/muse-claude-handoffs/results/columbus):
+columbus_claude_master.csv, _emails.csv, _instagram.csv, _contact_forms.csv, STATUS.md.
+Cache: ~/.foodcontacts-cache/columbus/.
+"""
+
+import argparse
+import concurrent.futures as cf
+import csv
+import datetime
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.parse
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, ROOT)
+from londonfood import emails, http, names, osm, overture, social, validate  # noqa: E402
+from londonfood.categories import categorize  # noqa: E402
+
+CACHE = os.path.expanduser("~/.foodcontacts-cache/columbus")
+OUT = "/home/user/hmm-partner-finder/muse-claude-handoffs/results/columbus"
+TODAY = datetime.date.today().isoformat()
+
+# Town centres; Overture locality boundaries whose centroid is within 6 km are the town's area.
+TOWNS = {
+    "Delaware": (40.2987, -83.0680), "Newark": (40.0581, -82.4013), "Lancaster": (39.7137, -82.5993),
+    "Marion": (40.5887, -83.1285), "Mount Vernon": (40.3934, -82.4857), "Circleville": (39.6006, -82.9460),
+    "Marysville": (40.2364, -83.3671), "Chillicothe": (39.3331, -82.9824), "Springfield": (39.9242, -83.8088),
+    "Zanesville": (39.9403, -82.0132), "Granville": (40.0681, -82.5196), "Heath": (40.0228, -82.4446),
+    "Pickerington": (39.8842, -82.7535), "Canal Winchester": (39.8429, -82.8046),
+    "Grove City": (39.8815, -83.0930), "Hilliard": (40.0334, -83.1582), "Dublin": (40.0992, -83.1141),
+    "Worthington": (40.0931, -83.0180), "Westerville": (40.1262, -82.9291), "Gahanna": (40.0192, -82.8793),
+    "Reynoldsburg": (39.9548, -82.8121), "Upper Arlington": (40.0276, -83.0624), "Bexley": (39.9689, -82.9377),
+    "Whitehall": (39.9667, -82.8855), "Groveport": (39.8784, -82.8838), "Pataskala": (39.9956, -82.6743),
+    "Sunbury": (40.2426, -82.8591), "Lewis Center": (40.1984, -83.0102), "Powell": (40.1578, -83.0752),
+    "New Albany": (40.0812, -82.8088), "Johnstown": (40.1537, -82.6852), "Hebron": (39.9615, -82.4913),
+    "Buckeye Lake": (39.9337, -82.4724), "Logan": (39.5401, -82.4071),
+}
+RADIUS_ONLY = {"Lewis Center": 3500}  # census-designated place: no boundary in Overture
+
+US_FREEMAIL = ("comcast.net", "att.net", "sbcglobal.net", "ymail.com", "msn.com", "rocketmail.com",
+               "bellsouth.net", "verizon.net", "charter.net", "frontier.com", "earthlink.net", "cox.net",
+               "roadrunner.com", "twc.com", "wowway.com", "windstream.net", "columbus.rr.com", "outlook.com")
+emails.FREEMAIL = tuple(emails.FREEMAIL) + US_FREEMAIL
+OUTREACH_RANK = ["marketing", "social", "partner", "collab", "media", "press", "pr@", "catering", "events",
+                 "info", "hello", "contact", "office", "manager", "general", "admin", "team", "sales", "orders",
+                 "reservations", "bookings", "booking"]
+
+FORM_PROVIDERS = re.compile(
+    r"jotform\.com|wufoo\.com|typeform\.com|docs\.google\.com/forms|forms\.gle|hsforms\.net|hs-scripts|"
+    r"hbspt\.forms|formstack\.com|cognitoforms\.com|123formbuilder|formsite\.com|form\.jotform|"
+    r"tally\.so|airtable\.com/embed|paperform\.co|zohopublic\.com/.*/form|forms\.office\.com|"
+    r"wpforms|gform_wrapper|wpcf7|ninja-forms|elementor-form|fluentform|formidable|"
+    r"sqs-block-form|form-block|data-form-id|wixui-form|getform\.io|formspree\.io|basin\.usebasin|"
+    r"toasttab\.com/.*(catering|contact)|ezcater", re.I)
+CONTACT_PAGE = re.compile(r"contact|get-?in-?touch|reach-?us|inquir|enquir|catering|private|event|feedback|connect", re.I)
+JS_SITE = re.compile(r"wix\.com|static\.wixstatic|squarespace|webflow|__NEXT_DATA__|data-reactroot|"
+                     r"id=\"root\"|id=\"app\"|godaddy|websites\.godaddy|weebly|duda|popmenu|bentobox|spothopper", re.I)
+BLOCKED_RX = re.compile(r"cf-chl|challenge-platform|just a moment|attention required|captcha|access denied|"
+                        r"request unsuccessful|incapsula|sucuri|perimeterx|ddos-guard", re.I)
+PLATFORM_IG = {"squarespace", "wix", "godaddy", "toasttab", "toast", "streetfoodfinder", "chowbus", "doordash",
+               "ubereats", "grubhub", "yelp", "opentable", "popmenu", "bentobox", "spothopper", "shopify", "mailchimp",
+               "wordpress", "instagram", "weebly", "menufy", "slicelife", "chownow", "square", "resy", "tock",
+               "sevenrooms", "ezcater", "tripadvisor", "facebook", "googlemybusiness", "momentfeed", "olo",
+               "owner.com", "ownerdotcom", "bloglovin", "elfsightcom", "elfsight", "smashballoon", "linktree"}
+NOT_VENUE_EXTRA = ("streetfoodfinder", "chowbus", "e2ma", "momentfeed", "toasttab", "doordash", "grubhub",
+                   "slicelife", "menufy", "order.online", "seamless", "postmates", "ezcater", "allmenus", "menupages",
+                   "zmenu", "beyondmenu", "chownow", "clover.com", "yelp", "foursquare", "facebook", "instagram",
+                   "linktr", "squareup.com/gift", "giftup", "app.e2ma")
+IG_RX = re.compile(r"https?://(?:www\.)?instagram\.com/([A-Za-z0-9._]{1,30})/?", re.I)
+
+
+def log(msg):
+    print(f"[{datetime.datetime.now():%H:%M:%S}] {msg}", file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- boundaries + raw venues
+def boundaries():
+    path = os.path.join(CACHE, "boundaries.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    rel = overture.latest_release()
+    con = overture.connect()
+    divs = overture.files(rel, "divisions", "division_area")
+    q = ", ".join("'" + t + "'" for t in TOWNS if t not in RADIUS_ONLY)
+    rows = con.execute(f"""SELECT names.primary, ST_AsText(geometry), ST_Y(ST_Centroid(geometry)),
+        ST_X(ST_Centroid(geometry)), ST_Area(geometry) FROM read_parquet({divs!r})
+        WHERE country='US' AND region='US-OH' AND subtype='locality' AND names.primary IN ({q})
+        AND bbox.xmin > -84.3 AND bbox.xmax < -81.6 AND bbox.ymin > 39.2 AND bbox.ymax < 40.9""").fetchall()
+    out = {}
+    for name, wkt, clat, clon, area in rows:
+        lat, lon = TOWNS[name]
+        if names.near({"lat": lat, "lon": lon}, {"lat": clat, "lon": clon}, 6000):
+            out.setdefault(name, []).append({"wkt": wkt, "area": area})
+    out["_release"] = rel
+    os.makedirs(CACHE, exist_ok=True)
+    json.dump(out, open(path, "w"))
+    return out
+
+
+def town_bbox(polys, town):
+    if town in RADIUS_ONLY:
+        lat, lon = TOWNS[town]
+        d = RADIUS_ONLY[town] / 111_000
+        return lat - d, lon - d * 1.3, lat + d, lon + d * 1.3
+    xs, ys = [], []
+    for p in polys[town]:
+        for x, y in re.findall(r"(-?\d+\.\d+) (-?\d+\.\d+)", p["wkt"]):
+            xs.append(float(x)); ys.append(float(y))
+    return min(ys), min(xs), max(ys), max(xs)
+
+
+def assign(points, polys):
+    """[(key, lat, lon)] -> {key: town}, choosing the smallest boundary containing the point."""
+    import duckdb
+    con = duckdb.connect()
+    con.execute("INSTALL spatial; LOAD spatial;")
+    con.execute("CREATE TABLE b(town VARCHAR, area DOUBLE, g GEOMETRY)")
+    for t, ps in polys.items():
+        if t.startswith("_"):
+            continue
+        for p in ps:
+            con.execute("INSERT INTO b VALUES (?, ?, ST_GeomFromText(?))", [t, p["area"], p["wkt"]])
+    con.execute("CREATE TABLE p(k VARCHAR, lat DOUBLE, lon DOUBLE)")
+    con.executemany("INSERT INTO p VALUES (?, ?, ?)", [(k, la, lo) for k, la, lo in points if la and lo])
+    res = {}
+    for k, t in con.execute("""SELECT k, arg_min(town, area) FROM p JOIN b ON ST_Contains(b.g, ST_Point(p.lon, p.lat))
+                               GROUP BY k""").fetchall():
+        res[k] = t
+    for k, la, lo in points:  # Lewis Center: radius, only where no other town's boundary applies
+        if k not in res and la:
+            for t, r in RADIUS_ONLY.items():
+                if names.near({"lat": la, "lon": lo}, dict(zip(("lat", "lon"), TOWNS[t])), r):
+                    res[k] = t
+    return res
+
+
+def overture_places(polys):
+    path = os.path.join(CACHE, "overture_places.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    s, w, n, e = 90, 180, -90, -180
+    for t in TOWNS:
+        a, b, c, d = town_bbox(polys, t)
+        s, w, n, e = min(s, a), min(w, b), max(n, c), max(e, d)
+    con = overture.connect()
+    places = overture.files(polys["_release"], "places", "place")
+    box = f"bbox.xmax >= {w} AND bbox.xmin <= {e} AND bbox.ymax >= {s} AND bbox.ymin <= {n}"
+    cur = con.execute(f"""SELECT id, names.primary AS name, NULL AS name_en, taxonomy.hierarchy AS hierarchy,
+        websites, emails, socials, phones, addresses[1].freeform AS address, addresses[1].locality AS locality,
+        addresses[1].postcode AS postcode, confidence, operating_status, sources[1].dataset AS dataset,
+        ST_Y(geometry) AS lat, ST_X(geometry) AS lon
+        FROM read_parquet({places!r}) WHERE {box} AND taxonomy.hierarchy[1] = 'food_and_drink'
+        AND confidence >= 0.5 AND coalesce(operating_status, 'open') = 'open'""")
+    cols = [c[0] for c in cur.description]
+    rows = [{c: (list(v) if isinstance(v, tuple) else v) for c, v in zip(cols, r)} for r in cur.fetchall()]
+    json.dump(rows, open(path, "w"))
+    return rows
+
+
+def osm_elements(polys, town):
+    """OSM venues in the town's box (cached). Two quick tries; on failure the town goes ahead on Overture
+    alone and the next run retries (towns without OSM yet are listed in osm_missing.json)."""
+    path = os.path.join(CACHE, "osm", f"columbus_{town.replace(' ', '_')}.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    s, w, n, e = town_bbox(polys, town)
+    q = osm.QUERY.replace('area["boundary"="administrative"]["name"="{borough}"]->.b;\n', "").replace(
+        "(area.b)", f"({s},{w},{n},{e})").replace("[timeout:300]", "[timeout:90]")
+    body = urllib.parse.urlencode({"data": q}).encode()
+    for url in osm.OVERPASS_URLS[:3]:
+        try:
+            els = json.loads(http.get(url, timeout=120, data=body, max_bytes=100_000_000)[1])["elements"]
+        except Exception as ex:
+            log(f"  OSM {town} via {url.split('/')[2]}: {str(ex)[:80]}")
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        json.dump(els, open(path, "w"))
+        return els
+    return None
+
+
+def raw_venues(polys):
+    """Overture venues, labelled with their town (cached)."""
+    path = os.path.join(CACHE, "venues_overture.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    venues = []
+    for p in overture_places(polys):
+        v = overture.to_venue(p)
+        v["locality"] = p.get("locality") or ""
+        v["source"] = "Overture Maps" + (f" ({p['dataset']})" if p.get("dataset") else "")
+        venues.append(v)
+    where = assign([(str(i), v["lat"], v["lon"]) for i, v in enumerate(venues)], polys)
+    out = []
+    for i, v in enumerate(venues):
+        if str(i) in where:
+            v["city"] = where[str(i)]
+            out.append(v)
+    json.dump(out, open(path, "w"))
+    log(f"{len(out)} Overture venues in the {len(TOWNS)} towns")
+    return out
+
+
+def osm_venues(polys, town):
+    """OSM venues inside this town (OSM first in the list: its data wins in the dedupe). None if not downloaded."""
+    els = osm_elements(polys, town)
+    if els is None:
+        return None
+    vs = []
+    for el in els:
+        v = osm.to_venue(el, "")
+        if v["name"]:
+            v["source"] = "OpenStreetMap"
+            v["locality"] = v["tags"].get("addr:city", "")
+            vs.append(v)
+    where = assign([(str(i), v["lat"], v["lon"]) for i, v in enumerate(vs)], polys)
+    return [dict(v, city=town) for i, v in enumerate(vs) if where.get(str(i)) == town]
+
+
+# ---------------------------------------------------------------- website crawl
+class SiteCache:
+    def __init__(self, path):
+        self.path, self.lock, self.data = path, threading.Lock(), {}
+        if os.path.exists(path):
+            for line in open(path):
+                try:
+                    r = json.loads(line)
+                    self.data[r["key"]] = r
+                except ValueError:
+                    pass
+
+    @staticmethod
+    def key(url):
+        return names.site_key(emails.normalize_url(url))
+
+    def get(self, url):
+        return self.data.get(self.key(url))
+
+    def put(self, url, rec):
+        rec["key"] = self.key(url)
+        with self.lock:
+            self.data[rec["key"]] = rec
+            with open(self.path, "a") as f:
+                f.write(json.dumps(rec) + "\n")
+
+
+def has_contact_form(page):
+    """A real message form on the page (not a newsletter box or a search field)."""
+    if FORM_PROVIDERS.search(page):
+        return True
+    for form in re.findall(r"(?is)<form\b.*?</form>", page):
+        if re.search(r"(?i)<textarea", form) or (
+                len(re.findall(r"(?i)<input\b(?![^>]*type=[\"']?(hidden|submit|button|checkbox|radio))", form)) >= 3
+                and re.search(r"(?i)message|comment|inquir|enquir|question|subject", form)):
+            if not re.search(r"(?i)role=[\"']?search|name=[\"']?(q|s|search)[\"' ]", form):
+                return True
+    return False
+
+
+def crawl_site(url):
+    """Homepage + contact-ish pages: emails, Instagram handles, contact-form candidates, status."""
+    url = emails.normalize_url(url)
+    rec = {"emails": [], "instagram": [], "forms": [], "contact_pages": [], "status": "ok", "final_url": url}
+    try:
+        final, page = http.get(url)
+    except Exception as e:
+        st = emails.fetch_status(e, url)
+        p = urllib.parse.urlparse(url)
+        if st == "dead" and p.path.strip("/"):
+            return crawl_site(f"{p.scheme}://{p.netloc}/")
+        rec["status"] = st
+        return rec
+    tgt = emails.soft_redirect(page)
+    if tgt:
+        try:
+            final, page = http.get(urllib.parse.urljoin(final, tgt))
+        except Exception:
+            pass
+    rec["final_url"] = final
+    st = emails.site_status(page)
+    if st != "ok":
+        rec["status"] = st
+        return rec
+    rec["js_site"] = bool(JS_SITE.search(page[:400_000]))
+    pages = [(final, page)]
+    links = emails.contact_links(page, final, limit=6)
+    root = "{0.scheme}://{0.netloc}".format(urllib.parse.urlparse(final))
+    for link in links:
+        try:
+            f2, p2 = http.get(link, timeout=12)
+            pages.append((f2, p2))
+        except Exception:
+            continue
+    if not any(CONTACT_PAGE.search(u) for u, _ in pages[1:]):
+        for path in ("/contact", "/contact-us", "/catering", "/about"):
+            try:
+                f2, p2 = http.get(root + path, timeout=10)
+                if names.site_key(f2) != names.site_key(final):  # not bounced back to the homepage
+                    pages.append((f2, p2))
+            except Exception:
+                continue
+    for u, p in pages:
+        for e in emails.extract_emails(p):
+            if e not in rec["emails"]:
+                rec["emails"].append(e)
+        for h in IG_RX.findall(p):
+            c = social.canonical_instagram(h)
+            if c and c.rstrip("/").split("/")[-1] not in PLATFORM_IG and c not in rec["instagram"]:
+                rec["instagram"].append(c)
+        if has_contact_form(p):
+            rec["forms"].append(u)
+        elif CONTACT_PAGE.search(urllib.parse.urlparse(u).path):
+            rec["contact_pages"].append(u)
+    # the contact page first, the homepage last
+    rec["forms"].sort(key=lambda u: (not CONTACT_PAGE.search(urllib.parse.urlparse(u).path), len(u)))
+    return rec
+
+
+def outreach_rank(e):
+    local = e.split("@")[0]
+    for i, r in enumerate(OUTREACH_RANK):
+        if local.startswith(r.rstrip("@")):
+            return (0, i)
+    return (1, 0)
+
+
+# ---------------------------------------------------------------- contact form classification
+def classify_form(url, site_root_key):
+    """Open the URL: working / no_form / dead / bot_blocked / wrong_page / needs_browser."""
+    try:
+        final, page = http.get(url, timeout=15)
+    except urllib.error.HTTPError as e:
+        if e.code in (404, 410):
+            return "dead", url
+        body = ""
+        try:
+            body = e.read(20000).decode("utf-8", "replace")
+        except Exception:
+            pass
+        if e.code in (403, 429, 503) or BLOCKED_RX.search(body):
+            return "bot_blocked", url
+        return "dead", url
+    except Exception as e:
+        return ("dead" if emails.fetch_status(e, url) == "dead" else "bot_blocked"), url
+    same_site = emails.site_root(final) == emails.site_root(url) or FORM_PROVIDERS.search(final)
+    if same_site and has_contact_form(page):
+        return "working", final
+    if BLOCKED_RX.search(page[:20000]) and len(emails.visible_text(page).split()) < 150:
+        return "bot_blocked", final
+    if not same_site:
+        return "wrong_page", final
+    req_path = urllib.parse.urlparse(url).path.strip("/")
+    if req_path and not urllib.parse.urlparse(final).path.strip("/"):
+        return "wrong_page", final  # bounced to the homepage
+    if JS_SITE.search(page[:400_000]) or len(emails.visible_text(page).split()) < 80:
+        return "needs_browser", final
+    return "no_form", final
+
+
+def browser_check(urls):
+    """Real Chromium render for bot-blocked / JS-only pages. {url: (status, final_url)}."""
+    if not urls:
+        return {}
+    inp = os.path.join(CACHE, "browser_in.json")
+    json.dump(urls, open(inp, "w"))
+    env = dict(os.environ, NODE_PATH=subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip())
+    r = subprocess.run(["node", os.path.join(ROOT, "tools", "form_check.js"), inp], capture_output=True, text=True,
+                       timeout=60 + 40 * len(urls), env=env)
+    try:
+        return {k: tuple(v) for k, v in json.loads(r.stdout).items()}
+    except ValueError:
+        log("browser check failed: " + r.stderr[-500:])
+        return {}
+
+
+# ---------------------------------------------------------------- per town
+FIELDS = ["name", "email", "instagram", "website", "contact_form_url", "phone", "address", "city", "category",
+          "source", "verified_date"]
+EXTRA = ["other_emails", "form_status", "lat", "lon"]
+
+
+def fmt_phone(p):
+    d = re.sub(r"\D", "", p or "")
+    if len(d) == 11 and d.startswith("1"):
+        d = d[1:]
+    return f"({d[:3]}) {d[3:6]}-{d[6:]}" if len(d) == 10 else (p or "")
+
+
+class State:
+    """Rows already written (all towns), for cross-town dedupe."""
+
+    def __init__(self):
+        self.rows, self.keys = [], {}
+        mp = os.path.join(OUT, "columbus_claude_master.csv")
+        if os.path.exists(mp):
+            for r in csv.DictReader(open(mp)):
+                r["lat"] = float(r["lat"]) if r.get("lat") else None
+                r["lon"] = float(r["lon"]) if r.get("lon") else None
+                self.add(r)
+
+    @staticmethod
+    def keys_of(r):
+        k = []
+        if r.get("email"):
+            k.append("e:" + r["email"].lower())
+        if r.get("website"):
+            k.append("w:" + names.site_key(r["website"]))
+        p = names.phone_key(r.get("phone"), "1")
+        if p:
+            k.append("p:" + p)
+        if r.get("instagram"):
+            k.append("i:" + r["instagram"].lower())
+        if r.get("lat"):
+            k.append(f"g:{round(r['lat'], 3)}:{round(r['lon'], 3)}")
+        return k
+
+    def find(self, r):
+        for k in self.keys_of(r):
+            for c in self.keys.get(k, []):
+                if k.startswith(("e:", "w:", "p:", "i:")) or (
+                        names.names_match(r["name"], c["name"]) and names.near(r, c, 150)):
+                    return c
+        return None
+
+    def add(self, r):
+        self.rows.append(r)
+        for k in self.keys_of(r):
+            self.keys.setdefault(k, []).append(r)
+
+
+def town_rows(town, venues, osm_vs, sites, mx, workers):
+    vs = (osm_vs or []) + [v for v in venues if v["city"] == town]
+    for v in vs:  # official site only: social / delivery links aren't the venue's website
+        w = v.get("website", "")
+        if w and (emails.not_venue_site(w) or any(x in w.lower() for x in NOT_VENUE_EXTRA)):
+            if "instagram.com" in w.lower() and not v.get("instagram"):
+                v["instagram"] = w
+            v["website"] = ""
+        v["website"] = emails.normalize_url(v["website"]) if v["website"] else ""
+    vs = names.dedupe_venues(vs, "1")
+    todo = {SiteCache.key(v["website"]): v["website"] for v in vs if v["website"] and sites.get(v["website"]) is None}
+    log(f"{town}: {len(vs)} venues, crawling {len(todo)} websites")
+    with cf.ThreadPoolExecutor(workers) as ex:
+        futs = {ex.submit(crawl_site, u): u for u in todo.values()}
+        for n, f in enumerate(cf.as_completed(futs), 1):
+            try:
+                sites.put(futs[f], f.result())
+            except Exception as e:
+                sites.put(futs[f], {"emails": [], "instagram": [], "forms": [], "contact_pages": [], "status": f"error {e}"})
+            if n % 100 == 0:
+                log(f"  {town}: crawled {n}/{len(todo)}")
+    rows, form_jobs = [], []
+    for v in vs:
+        rec = sites.get(v["website"]) if v["website"] else None
+        if rec and rec["status"] in ("closed",):
+            continue
+        site_ok = rec is not None and rec["status"] == "ok"
+        site_urls = [v["website"], (rec or {}).get("final_url", "")]
+        published = [e for e in re.split(r"[;,\s]+", v.get("email") or "") if e]
+        found = emails.valid_emails(published + ((rec or {}).get("emails", []) if site_ok else []), site_urls) \
+            if v["website"] else [emails.clean(e) for e in published if emails.clean(e)]
+        found = [e for e in dict.fromkeys(found) if e and not emails.NO_OUTREACH.search(e)]
+        good = [e for e in found if mx.check(e) == "valid"]
+        good.sort(key=outreach_rank)
+        ig = social.canonical_instagram(v.get("instagram") or "") or next(iter((rec or {}).get("instagram", [])), "")
+        if ig and (re.search(r"instagram\.com/(?:p|reel|explore)/", ig) or ig.rstrip("/").split("/")[-1] in PLATFORM_IG):
+            ig = ""
+        cats = categorize(v.get("tags") or {}) if v.get("tags") else []
+        addr = v.get("address") or ""
+        if v["source"] == "OpenStreetMap" and addr:
+            addr = ", ".join(filter(None, [addr, v.get("locality") or town, "OH " + (v.get("postcode") or "")])).strip()
+        row = {
+            "name": html.unescape(v["name"]).strip(), "email": good[0] if good else "", "instagram": ig,
+            "website": "" if (rec and rec["status"] in ("dead", "parked")) else v["website"],
+            "contact_form_url": "", "phone": fmt_phone(v.get("phone")), "address": addr, "city": town,
+            "category": "; ".join(cats) or v.get("category", ""),
+            "source": v["source"] + (" + venue website" if site_ok and good and good[0] not in [p.lower() for p in published] else ""),
+            "verified_date": TODAY, "other_emails": "; ".join(good[1:4]), "form_status": "",
+            "lat": v.get("lat"), "lon": v.get("lon"),
+        }
+        if site_ok:
+            cands = list(dict.fromkeys(rec.get("forms", []) + rec.get("contact_pages", [])))[:3]
+            if cands:
+                form_jobs.append((row, cands, rec.get("final_url") or v["website"]))
+        rows.append(row)
+    check_forms(form_jobs, workers)
+    return rows
+
+
+def check_forms(jobs, workers):
+    """Every candidate URL is opened; the first working one per venue is kept."""
+    results = {}
+    urls = {u for _, cands, _ in jobs for u in cands}
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for u, r in zip(urls, ex.map(lambda u: classify_form(u, None), list(urls))):
+            results[u] = r
+    recheck = [u for u, (st, _) in results.items() if st in ("bot_blocked", "needs_browser")]
+    log(f"  forms: {len(urls)} URLs opened, {len(recheck)} need a real-browser recheck")
+    for i in range(0, len(recheck), 40):
+        for u, r in browser_check(recheck[i:i + 40]).items():
+            results[u] = r
+    for row, cands, home in jobs:
+        statuses = []
+        for u in cands:
+            st, final = results.get(u, ("dead", u))
+            if st == "needs_browser":
+                st = "no_form"
+            statuses.append(st)
+            if st == "working":
+                row["contact_form_url"], row["form_status"] = final, "working"
+                break
+        else:
+            row["form_status"] = statuses[0] if statuses else ""
+
+
+# ---------------------------------------------------------------- output
+def write(state, towns_done, all_towns):
+    os.makedirs(OUT, exist_ok=True)
+    rows = sorted(state.rows, key=lambda r: (all_towns.index(r["city"]) if r["city"] in all_towns else 99, r["name"].lower()))
+
+    def w(name, rs, fields):
+        with open(os.path.join(OUT, name), "w", newline="") as f:
+            wr = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+            wr.writeheader()
+            wr.writerows(rs)
+
+    w("columbus_claude_master.csv", rows, FIELDS + EXTRA)
+    em, seen = [], set()
+    for r in rows:
+        if r["email"] and r["email"] not in seen:
+            seen.add(r["email"]); em.append(r)
+    w("columbus_claude_emails.csv", em, FIELDS + ["other_emails"])
+    ig, seen = [], set()
+    for r in rows:
+        if r["instagram"] and r["instagram"] not in seen:
+            seen.add(r["instagram"]); ig.append(r)
+    w("columbus_claude_instagram.csv", ig, FIELDS)
+    fm, seen = [], set()
+    for r in rows:
+        if r["form_status"] == "working" and r["contact_form_url"] and names.site_key(r["contact_form_url"]) not in seen:
+            seen.add(names.site_key(r["contact_form_url"])); fm.append(r)
+    w("columbus_claude_contact_forms.csv", fm, FIELDS)
+    return len(rows), len(em), len(ig), len(fm)
+
+
+def status_md(state, towns_done, all_towns, counts, form_stats, final=False):
+    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5)))
+    per = {t: [0, 0, 0, 0] for t in all_towns}
+    for r in state.rows:
+        if r["city"] in per:
+            p = per[r["city"]]
+            p[0] += 1; p[1] += bool(r["email"]); p[2] += bool(r["instagram"]); p[3] += r["form_status"] == "working"
+    lines = [
+        "# Columbus OH surrounding towns: Claude sweep STATUS", "",
+        f"Updated {now:%Y-%m-%d %H:%M} EST. {'All towns done.' if final else 'In progress.'}", "",
+        "Research only: no outreach, no form submissions. Every email was published by the venue (map listing or",
+        "its own website) and its domain passed an MX check. Contact forms were each opened; only `working` ship.", "",
+        f"**Totals:** {counts[0]} venues, {counts[1]} unique emails, {counts[2]} Instagram pages, {counts[3]} working contact forms.", "",
+        f"**Towns done:** {len(towns_done)} of {len(all_towns)}", "",
+        "| Town | Done | Venues | Emails | Instagram | Working forms |", "|---|---|---|---|---|---|",
+    ]
+    for t in all_towns:
+        p = per[t]
+        lines.append(f"| {t} | {'yes' if t in towns_done else ''} | {p[0]} | {p[1]} | {p[2]} | {p[3]} |")
+    lines += ["", "## Contact form checks (all towns so far)", "",
+              "| Result | URLs |", "|---|---|"] + [f"| {k} | {v} |" for k, v in sorted(form_stats.items())]
+    lines += ["", "## Method", "",
+              "- Venues: Overture Maps places (inside each town's boundary) + OpenStreetMap. Lewis Center has no",
+              "  boundary, so it is a 3.5 km radius around its centre, minus other towns' areas.",
+              "- Each venue's own website: homepage, contact/about/catering pages and the usual paths, for published",
+              "  emails, Instagram links and contact forms. Marketing / social / partnership / catering inboxes rank first.",
+              "- Emails: venue domain or free-mail only, privacy/jobs/no-reply dropped, MX-checked via DNS-over-HTTPS.",
+              "- Contact forms: every candidate URL fetched and classified working / no_form / dead / bot_blocked /",
+              "  wrong_page. Bot-blocked and JS-only pages re-checked in a real Chromium browser. A dead form is",
+              "  replaced by another form found from the venue homepage, else cleared.",
+              "- Dedupe: email, website, phone, Instagram, and name (curly apostrophes folded, substring guard) within 150 m.",
+              "- Closed venues (site says permanently closed) and parked/dead websites are dropped or cleared.", ""]
+    open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines))
+
+
+def git_commit(msg):
+    repo = "/home/user/hmm-partner-finder"
+    subprocess.run(["git", "-C", repo, "add", "muse-claude-handoffs/results/columbus"], check=True)
+    if subprocess.run(["git", "-C", repo, "diff", "--cached", "--quiet"]).returncode == 0:
+        return
+    subprocess.run(["git", "-C", repo, "commit", "-qm", msg + "\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"
+                    "Claude-Session: https://claude.ai/code/session_01YDdpQgmmn1DfyfSPQzXwa7"], check=True)
+    for _ in range(4):
+        subprocess.run(["git", "-C", repo, "pull", "-q", "--rebase", "origin", "main"])
+        if subprocess.run(["git", "-C", repo, "-c", "push.negotiate=true", "push", "-q", "origin", "HEAD:main"]).returncode == 0:
+            return
+    log("push failed")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--towns", nargs="*")
+    ap.add_argument("--workers", type=int, default=24)
+    ap.add_argument("--no-commit", action="store_true")
+    a = ap.parse_args(argv)
+    os.makedirs(CACHE, exist_ok=True)
+    polys = boundaries()
+    missing = [t for t in TOWNS if t not in polys and t not in RADIUS_ONLY]
+    if missing:
+        log(f"no boundary for {missing}")
+    venues = raw_venues(polys)
+    sites = SiteCache(os.path.join(CACHE, "sites.jsonl"))
+    mx = validate.MXChecker(os.path.join(CACHE, "mx.jsonl"))
+    done_path = os.path.join(CACHE, "towns_done.json")
+    done = json.load(open(done_path)) if os.path.exists(done_path) else []
+    stats_path = os.path.join(CACHE, "form_stats.json")
+    form_stats = json.load(open(stats_path)) if os.path.exists(stats_path) else {}
+    all_towns = list(TOWNS)
+    state = State()
+    for town in (a.towns or all_towns):
+        if town in done and not a.towns:
+            continue
+        osm_vs = osm_venues(polys, town)
+        miss_path = os.path.join(CACHE, "osm_missing.json")
+        miss = set(json.load(open(miss_path))) if os.path.exists(miss_path) else set()
+        (miss.add if osm_vs is None else miss.discard)(town)
+        json.dump(sorted(miss), open(miss_path, "w"))
+        rows = town_rows(town, venues, osm_vs, sites, mx, a.workers)
+        state.rows = [r for r in state.rows if r["city"] != town]
+        state.keys = {}
+        for r in list(state.rows):
+            for k in State.keys_of(r):
+                state.keys.setdefault(k, []).append(r)
+        added = 0
+        for r in rows:
+            if r["form_status"]:
+                form_stats[r["form_status"]] = form_stats.get(r["form_status"], 0) + 1
+            m = state.find(r)
+            if m:  # same venue already listed (other town or chain): fill its blanks
+                for f in ("email", "instagram", "website", "contact_form_url", "phone"):
+                    if not m.get(f) and r.get(f):
+                        m[f] = r[f]
+                        if f == "contact_form_url":
+                            m["form_status"] = "working"
+                continue
+            state.add(r)
+            added += 1
+        if town not in done:
+            done.append(town)
+        json.dump(done, open(done_path, "w"))
+        json.dump(form_stats, open(stats_path, "w"))
+        counts = write(state, done, all_towns)
+        status_md(state, done, all_towns, counts, form_stats, final=len(done) == len(all_towns))
+        log(f"{town} DONE: +{added} venues. Totals {counts[0]} venues, {counts[1]} emails, {counts[2]} IG, {counts[3]} forms")
+        if not a.no_commit:
+            git_commit(f"Columbus sweep: {town} ({counts[1]} emails, {counts[2]} IG, {counts[3]} forms total)")
+    if not a.towns:
+        miss_path = os.path.join(CACHE, "osm_missing.json")
+        for attempt in range(3):
+            miss = json.load(open(miss_path)) if os.path.exists(miss_path) else []
+            if not miss:
+                break
+            log(f"retrying OpenStreetMap for {len(miss)} towns (pass {attempt + 1})")
+            main(["--towns"] + [t for t in miss if osm_elements(polys, t) is not None] + ["--workers", str(a.workers)]) \
+                if any(osm_elements(polys, t) is not None for t in miss) else None
+    log("ALL TOWNS DONE" if len(done) == len(all_towns) else "run finished")
+
+
+if __name__ == "__main__":
+    main()
