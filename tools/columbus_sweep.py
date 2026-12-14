@@ -53,6 +53,33 @@ TOWNS = {
     "New Albany": (40.0812, -82.8088), "Johnstown": (40.1537, -82.6852), "Hebron": (39.9615, -82.4913),
     "Buckeye Lake": (39.9337, -82.4724), "Logan": (39.5401, -82.4071),
 }
+# Second ring (added when the target went to 10,000): other towns about an hour's drive or less from Columbus.
+# Mansfield, Xenia and Washington Court House are at the edge (about an hour).
+TOWNS_RING2 = {
+    "Grandview Heights": (39.9798, -83.0408), "Minerva Park": (40.0760, -82.9440), "Obetz": (39.8787, -82.9507),
+    "Lockbourne": (39.8090, -82.9730), "Plain City": (40.1073, -83.2674), "Galena": (40.2156, -82.8796),
+    "Ashville": (39.7156, -82.9529), "Lithopolis": (39.8029, -82.8063), "Commercial Point": (39.7687, -83.0574),
+    "Harrisburg": (39.8126, -83.1813), "West Jefferson": (39.9445, -83.2688), "London": (39.8865, -83.4483),
+    "Mount Sterling": (39.7195, -83.2652), "Washington Court House": (39.5364, -83.4391),
+    "Urbana": (40.1084, -83.7524), "Mechanicsburg": (40.0717, -83.5563), "Bellefontaine": (40.3612, -83.7597),
+    "Richwood": (40.4270, -83.2969), "Ostrander": (40.2645, -83.2105), "Prospect": (40.4503, -83.1885),
+    "Waldo": (40.4592, -83.0813), "Cardington": (40.5006, -82.8935), "Mount Gilead": (40.5492, -82.8274),
+    "Centerburg": (40.3045, -82.6963), "Fredericktown": (40.4806, -82.5410), "Gambier": (40.3756, -82.3971),
+    "Utica": (40.2334, -82.4513), "Kirkersville": (39.9573, -82.5960), "Millersport": (39.9003, -82.5374),
+    "Baltimore": (39.8456, -82.6007), "Thornville": (39.8962, -82.4171), "Somerset": (39.8073, -82.2971),
+    "New Lexington": (39.7140, -82.2085), "Crooksville": (39.7690, -82.0921), "Roseville": (39.8073, -82.0718),
+    "Laurelville": (39.4709, -82.7385), "New Holland": (39.5545, -83.2602), "Kingston": (39.4734, -82.9104),
+    "Frankfort": (39.4048, -83.1810), "Yellow Springs": (39.8064, -83.8869), "Cedarville": (39.7442, -83.8085),
+    "South Charleston": (39.8259, -83.6344), "Xenia": (39.6848, -83.9297), "Mansfield": (40.7584, -82.5154),
+}
+TOWNS.update(TOWNS_RING2)
+# Third ring: the rest of each county within about an hour (venues outside every town above and outside the
+# City of Columbus, which Muse covers). Overture data only (an OSM query per county is too heavy).
+COUNTIES = ["Franklin", "Delaware", "Licking", "Fairfield", "Pickaway", "Madison", "Union", "Knox", "Morrow",
+            "Marion", "Ross", "Hocking", "Perry", "Muskingum", "Clark", "Champaign", "Fayette", "Logan", "Greene",
+            "Richland"]
+for _c in COUNTIES:
+    TOWNS[f"Rest of {_c} County"] = None
 RADIUS_ONLY = {"Lewis Center": 3500}  # census-designated place: no boundary in Overture
 
 US_FREEMAIL = ("comcast.net", "att.net", "sbcglobal.net", "ymail.com", "msn.com", "rocketmail.com",
@@ -94,22 +121,39 @@ def log(msg):
 # ---------------------------------------------------------------- boundaries + raw venues
 def boundaries():
     path = os.path.join(CACHE, "boundaries.json")
-    if os.path.exists(path):
-        return json.load(open(path))
-    rel = overture.latest_release()
+    cached = json.load(open(path)) if os.path.exists(path) else {}
+    want = [t for t in TOWNS if t not in RADIUS_ONLY and TOWNS[t] and t not in cached and t not in cached.get("_none", [])]
+    want_c = [c for c in COUNTIES if f"Rest of {c} County" not in cached]
+    if cached and not want and not want_c and "_columbus" in cached:
+        return cached
+    rel = cached.get("_release") or overture.latest_release()
     con = overture.connect()
     divs = overture.files(rel, "divisions", "division_area")
-    q = ", ".join("'" + t + "'" for t in TOWNS if t not in RADIUS_ONLY)
-    rows = con.execute(f"""SELECT names.primary, ST_AsText(geometry), ST_Y(ST_Centroid(geometry)),
+    q = ", ".join("'" + t + "'" for t in want)
+    rows = [] if not want else con.execute(f"""SELECT names.primary, ST_AsText(geometry), ST_Y(ST_Centroid(geometry)),
         ST_X(ST_Centroid(geometry)), ST_Area(geometry) FROM read_parquet({divs!r})
         WHERE country='US' AND region='US-OH' AND subtype='locality' AND names.primary IN ({q})
         AND bbox.xmin > -84.3 AND bbox.xmax < -81.6 AND bbox.ymin > 39.2 AND bbox.ymax < 40.9""").fetchall()
-    out = {}
-    for name, wkt, clat, clon, area in rows:
+    out = cached
+    if want_c or "_columbus" not in cached:
+        qc = ", ".join(f"'{c} County'" for c in want_c) or "''"
+        for name, sub, wkt, area in con.execute(f"""SELECT names.primary, subtype, ST_AsText(geometry), ST_Area(geometry)
+            FROM read_parquet({divs!r}) WHERE country='US' AND region='US-OH' AND
+            ((subtype='county' AND names.primary IN ({qc})) OR (subtype='locality' AND names.primary='Columbus'))
+            AND bbox.xmin > -84.5 AND bbox.xmax < -81.4 AND bbox.ymin > 39.0 AND bbox.ymax < 41.1""").fetchall():
+            if sub == "county":
+                out.setdefault(f"Rest of {name}", []).append({"wkt": wkt, "area": area})
+            elif area > 0.005:  # the city itself, not a small namesake
+                out.setdefault("_columbus", []).append({"wkt": wkt, "area": area})
+        log(f"county boundaries: {sorted(k for k in out if k.startswith('Rest of'))}; Columbus parts: {len(out.get('_columbus', []))}")
+    for name, wkt, clat, clon, area in rows if want else []:
         lat, lon = TOWNS[name]
         if names.near({"lat": lat, "lon": lon}, {"lat": clat, "lon": clon}, 6000):
             out.setdefault(name, []).append({"wkt": wkt, "area": area})
     out["_release"] = rel
+    out["_none"] = sorted(set(out.get("_none", [])) | {t for t in want if t not in out})
+    if out["_none"]:
+        log(f"no Overture boundary (skipped): {out['_none']}")
     os.makedirs(CACHE, exist_ok=True)
     json.dump(out, open(path, "w"))
     return out
@@ -134,7 +178,7 @@ def assign(points, polys):
     con.execute("INSTALL spatial; LOAD spatial;")
     con.execute("CREATE TABLE b(town VARCHAR, area DOUBLE, g GEOMETRY)")
     for t, ps in polys.items():
-        if t.startswith("_"):
+        if t.startswith("_") and t != "_columbus":
             continue
         for p in ps:
             con.execute("INSERT INTO b VALUES (?, ?, ST_GeomFromText(?))", [t, p["area"], p["wkt"]])
@@ -153,11 +197,15 @@ def assign(points, polys):
 
 
 def overture_places(polys):
-    path = os.path.join(CACHE, "overture_places.json")
+    path = os.path.join(CACHE, f"overture_places_{len(TOWNS)}.json")
+    if len(TOWNS) == 34:
+        path = os.path.join(CACHE, "overture_places.json")
     if os.path.exists(path):
         return json.load(open(path))
     s, w, n, e = 90, 180, -90, -180
     for t in TOWNS:
+        if t not in polys and t not in RADIUS_ONLY:
+            continue
         a, b, c, d = town_bbox(polys, t)
         s, w, n, e = min(s, a), min(w, b), max(n, c), max(e, d)
     con = overture.connect()
@@ -199,7 +247,7 @@ def osm_elements(polys, town):
 
 def raw_venues(polys):
     """Overture venues, labelled with their town (cached)."""
-    path = os.path.join(CACHE, "venues_overture.json")
+    path = os.path.join(CACHE, "venues_overture.json" if len(TOWNS) == 34 else f"venues_overture_{len(TOWNS)}.json")
     if os.path.exists(path):
         return json.load(open(path))
     venues = []
@@ -221,6 +269,8 @@ def raw_venues(polys):
 
 def osm_venues(polys, town):
     """OSM venues inside this town (OSM first in the list: its data wins in the dedupe). None if not downloaded."""
+    if town.startswith("Rest of"):
+        return []
     els = osm_elements(polys, town)
     if els is None:
         return None
@@ -440,6 +490,10 @@ class State:
                     return c
         return None
 
+    def find_other(self, r, site):
+        k = "w:" + names.site_key(site)
+        return next((c for c in self.keys.get(k, []) if c is not r), None)
+
     def add(self, r):
         self.rows.append(r)
         for k in self.keys_of(r):
@@ -531,6 +585,153 @@ def check_forms(jobs, workers):
             row["form_status"] = statuses[0] if statuses else ""
 
 
+
+# ---------------------------------------------------------------- enrichment passes (after the towns run out)
+DEEP_PATHS = ("/contact-us/", "/contact/", "/about-us/", "/about/", "/catering/", "/events/", "/private-events/",
+              "/private-dining/", "/locations/", "/location/", "/our-story/", "/team/", "/faq/", "/visit/",
+              "/hours-location/", "/hours-and-location/", "/info/", "/press/", "/media/", "/partnerships/")
+SITEMAP_HINT = re.compile(r"contact|about|catering|event|private|location|story|team|faq|press|media|partner|visit|hours", re.I)
+
+
+def deep_crawl(url):
+    """Second look at a site with no email found: sitemap pages and more paths. Same rules as crawl_site."""
+    url = emails.normalize_url(url)
+    rec = {"emails": [], "instagram": [], "forms": [], "contact_pages": []}
+    try:
+        final, page = http.get(url, timeout=12)
+    except Exception:
+        return rec
+    root = "{0.scheme}://{0.netloc}".format(urllib.parse.urlparse(final))
+    urls = []
+    for sm in ("/sitemap.xml", "/sitemap_index.xml", "/page-sitemap.xml"):
+        try:
+            _, xml = http.get(root + sm, timeout=10)
+        except Exception:
+            continue
+        locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml)
+        subs = [l for l in locs if l.endswith(".xml")][:3]
+        for sub in subs:
+            try:
+                locs += re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", http.get(sub, timeout=10)[1])
+            except Exception:
+                pass
+        urls += [l for l in locs if not l.endswith(".xml") and SITEMAP_HINT.search(urllib.parse.urlparse(l).path)
+                 and emails.site_root(l) == emails.site_root(final)]
+        if urls:
+            break
+    urls = list(dict.fromkeys(urls))[:8] + [root + p for p in DEEP_PATHS]
+    seen_final = {names.site_key(final)}
+    pages = [(final, page)]
+    for u in urls:
+        try:
+            f2, p2 = http.get(u, timeout=10)
+        except Exception:
+            continue
+        if names.site_key(f2) in seen_final:
+            continue
+        seen_final.add(names.site_key(f2))
+        pages.append((f2, p2))
+        if len(pages) > 12:
+            break
+    for u, p in pages:
+        rec["emails"] += [e for e in emails.extract_emails(p) if e not in rec["emails"]]
+        for h in IG_RX.findall(p):
+            c = social.canonical_instagram(h)
+            if c and c.rstrip("/").split("/")[-1] not in PLATFORM_IG and c not in rec["instagram"]:
+                rec["instagram"].append(c)
+        if has_contact_form(p):
+            rec["forms"].append(u)
+        elif CONTACT_PAGE.search(urllib.parse.urlparse(u).path):
+            rec["contact_pages"].append(u)
+    return rec
+
+
+def apply_site(row, rec, website, mx, form_jobs):
+    """Fill a row's blanks from a crawl record. True if it gained an email."""
+    gained = False
+    if not row["email"]:
+        found = [e for e in emails.valid_emails(rec.get("emails", []), [website, rec.get("final_url", "")])
+                 if not emails.NO_OUTREACH.search(e)]
+        good = sorted([e for e in dict.fromkeys(found) if mx.check(e) == "valid"], key=outreach_rank)
+        if good:
+            row["email"], row["other_emails"], gained = good[0], "; ".join(good[1:4]), True
+            row["source"] = (row["source"] + " + venue website").replace(" + venue website + venue website", " + venue website")
+    if not row["instagram"] and rec.get("instagram"):
+        row["instagram"] = rec["instagram"][0]
+    if row["form_status"] != "working":
+        cands = list(dict.fromkeys(rec.get("forms", []) + rec.get("contact_pages", [])))[:3]
+        if cands:
+            form_jobs.append((row, cands, website))
+    row["verified_date"] = TODAY
+    return gained
+
+
+def enrich(state, mx, workers, all_towns, form_stats, commit):
+    """Pass 1: verified website discovery for venues with no website and no email.
+    Pass 2: deep crawl (sitemap + more paths) of venue sites where no email was found.
+    Pass 3: a deep crawl of the rest where the first crawl hit a timeout / error."""
+    from londonfood import discover
+    discover.configure(tlds=[".com", ".net", ".org", ".biz", ".us"], country_code="1", min_phone_digits=10,
+                       postcode_needs_name=True)
+    done_path = os.path.join(CACHE, "enrich_done.json")
+    passes = json.load(open(done_path)) if os.path.exists(done_path) else []
+
+    def finish(name, form_jobs, gained):
+        check_forms(form_jobs, workers)
+        for row, _, _ in form_jobs:
+            if row["form_status"]:
+                form_stats[row["form_status"]] = form_stats.get(row["form_status"], 0) + 1
+        passes.append(name)
+        json.dump(passes, open(done_path, "w"))
+        counts = write(state, all_towns, all_towns)
+        status_md(state, all_towns, all_towns, counts, form_stats, final=False, note=f"Enrichment pass done: {name}.")
+        log(f"ENRICH {name}: +{gained} emails. Totals {counts[0]} venues, {counts[1]} emails, {counts[2]} IG, {counts[3]} forms")
+        if commit:
+            git_commit(f"Columbus sweep enrichment: {name} ({counts[1]} emails total)")
+
+    if "website discovery" not in passes:
+        cache = discover.Cache(os.path.join(CACHE, "discover.jsonl"))
+        dns = discover.DNS()
+        todo = [r for r in state.rows if not r["website"] and not r["email"] and discover.usable(r["name"])]
+        for r in todo:
+            m = re.search(r"\b(4[3-5]\d{3})\b", r["address"] or "")
+            r["postcode"] = m.group(1) if m else ""
+        log(f"ENRICH website discovery: {len(todo)} venues with no website and no email")
+
+        def work(r):
+            v = {"name": r["name"], "phone": r["phone"], "postcode": r["postcode"], "area": r["city"]}
+            rec = cache.get(v)
+            if rec is None:
+                site, why, tried = discover.discover(v, dns)
+                cache.put(v, site, why, len(tried))
+                rec = cache.get(v)
+            if rec and rec["website"]:
+                return r, rec["website"], crawl_site(rec["website"])
+            return r, "", None
+
+        form_jobs, gained, found = [], 0, 0
+        with cf.ThreadPoolExecutor(workers) as ex:
+            for n, (r, site, crec) in enumerate(ex.map(work, todo), 1):
+                if site and crec and crec.get("status") == "ok" and not state.find_other(r, site):
+                    r["website"] = site
+                    r["source"] += " + website found by name (verified)"
+                    found += 1
+                    gained += apply_site(r, crec, site, mx, form_jobs)
+                if n % 250 == 0:
+                    log(f"  discovery {n}/{len(todo)}: {found} websites, +{gained} emails")
+        finish("website discovery", form_jobs, gained)
+
+    if "deep crawl" not in passes:
+        todo = [r for r in state.rows if r["website"] and not r["email"]]
+        log(f"ENRICH deep crawl: {len(todo)} venue sites with no email yet")
+        form_jobs, gained = [], 0
+        with cf.ThreadPoolExecutor(workers) as ex:
+            for n, (r, rec) in enumerate(zip(todo, ex.map(lambda r: deep_crawl(r["website"]), todo)), 1):
+                gained += apply_site(r, rec, r["website"], mx, form_jobs)
+                if n % 250 == 0:
+                    log(f"  deep crawl {n}/{len(todo)}: +{gained} emails")
+        finish("deep crawl", form_jobs, gained)
+
 # ---------------------------------------------------------------- output
 def write(state, towns_done, all_towns):
     os.makedirs(OUT, exist_ok=True)
@@ -561,7 +762,7 @@ def write(state, towns_done, all_towns):
     return len(rows), len(em), len(ig), len(fm)
 
 
-def status_md(state, towns_done, all_towns, counts, form_stats, final=False):
+def status_md(state, towns_done, all_towns, counts, form_stats, final=False, note=""):
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5)))
     per = {t: [0, 0, 0, 0] for t in all_towns}
     for r in state.rows:
@@ -570,7 +771,10 @@ def status_md(state, towns_done, all_towns, counts, form_stats, final=False):
             p[0] += 1; p[1] += bool(r["email"]); p[2] += bool(r["instagram"]); p[3] += r["form_status"] == "working"
     lines = [
         "# Columbus OH surrounding towns: Claude sweep STATUS", "",
-        f"Updated {now:%Y-%m-%d %H:%M} EST. {'All towns done.' if final else 'In progress.'}", "",
+        f"Updated {now:%Y-%m-%d %H:%M} EST. {'All towns done.' if final else 'In progress.'} {note}".rstrip(), "",
+        "Target: 10,000 verified emails combined (raised from 3,000). Order: the 34 briefed towns, then a second",
+        "ring of towns about an hour or less from Columbus, then enrichment passes (verified website discovery for",
+        "venues with no site, deep crawl of sites with no email yet).", "",
         "Research only: no outreach, no form submissions. Every email was published by the venue (map listing or",
         "its own website) and its domain passed an MX check. Contact forms were each opened; only `working` ship.", "",
         f"**Totals:** {counts[0]} venues, {counts[1]} unique emails, {counts[2]} Instagram pages, {counts[3]} working contact forms.", "",
@@ -633,6 +837,8 @@ def main(argv=None):
     for town in (a.towns or all_towns):
         if town in done and not a.towns:
             continue
+        if town not in polys and town not in RADIUS_ONLY:
+            continue
         osm_vs = osm_venues(polys, town)
         miss_path = os.path.join(CACHE, "osm_missing.json")
         miss = set(json.load(open(miss_path))) if os.path.exists(miss_path) else set()
@@ -676,7 +882,13 @@ def main(argv=None):
             log(f"retrying OpenStreetMap for {len(miss)} towns (pass {attempt + 1})")
             main(["--towns"] + [t for t in miss if osm_elements(polys, t) is not None] + ["--workers", str(a.workers)]) \
                 if any(osm_elements(polys, t) is not None for t in miss) else None
-    log("ALL TOWNS DONE" if len(done) == len(all_towns) else "run finished")
+    if not a.towns and all(t in done or (t not in polys and t not in RADIUS_ONLY) for t in all_towns):
+        state = State()
+        enrich(state, mx, a.workers, all_towns, form_stats, not a.no_commit)
+        json.dump(form_stats, open(stats_path, "w"))
+        log("ALL TOWNS DONE")
+    else:
+        log("run finished")
 
 
 if __name__ == "__main__":
