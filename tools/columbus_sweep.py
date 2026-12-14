@@ -881,7 +881,9 @@ def main(argv=None):
         log(f"{town} DONE: +{added} venues. Totals {counts[0]} venues, {counts[1]} emails, {counts[2]} IG, {counts[3]} forms")
         if not a.no_commit:
             git_commit(f"Columbus sweep: {town} ({counts[1]} emails, {counts[2]} IG, {counts[3]} forms total)")
-    if not a.towns and not over():
+    enrich_path = os.path.join(CACHE, "enrich_done.json")
+    enriched = os.path.exists(enrich_path) and "deep crawl" in json.load(open(enrich_path))
+    if not a.towns and not over() and enriched:  # OSM retries only after enrichment (they redo whole towns)
         miss_path = os.path.join(CACHE, "osm_missing.json")
         for attempt in range(3):
             miss = json.load(open(miss_path)) if os.path.exists(miss_path) else []
