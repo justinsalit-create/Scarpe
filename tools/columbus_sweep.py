@@ -183,7 +183,9 @@ def assign(points, polys):
         for p in ps:
             con.execute("INSERT INTO b VALUES (?, ?, ST_GeomFromText(?))", [t, p["area"], p["wkt"]])
     con.execute("CREATE TABLE p(k VARCHAR, lat DOUBLE, lon DOUBLE)")
-    con.executemany("INSERT INTO p VALUES (?, ?, ?)", [(k, la, lo) for k, la, lo in points if la and lo])
+    pts = [(k, la, lo) for k, la, lo in points if la and lo]
+    if pts:
+        con.executemany("INSERT INTO p VALUES (?, ?, ?)", pts)
     res = {}
     for k, t in con.execute("""SELECT k, arg_min(town, area) FROM p JOIN b ON ST_Contains(b.g, ST_Point(p.lon, p.lat))
                                GROUP BY k""").fetchall():
