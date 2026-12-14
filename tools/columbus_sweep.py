@@ -889,7 +889,8 @@ def main(argv=None):
             main(["--towns"] + [t for t in miss if osm_elements(polys, t) is not None] + ["--workers", str(a.workers),
                   "--max-minutes", str(max(1, a.max_minutes - (datetime.datetime.now() - t0).total_seconds() / 60))]) \
                 if any(osm_elements(polys, t) is not None for t in miss) else None
-    if not a.towns and not over() and all(t in done or (t not in polys and t not in RADIUS_ONLY) for t in all_towns):
+    fresh = (datetime.datetime.now() - t0).total_seconds() < 20 * 60  # enrichment needs a fresh run's budget
+    if not a.towns and fresh and all(t in done or (t not in polys and t not in RADIUS_ONLY) for t in all_towns):
         state = State()
         enrich(state, mx, a.workers, all_towns, form_stats, not a.no_commit)
         json.dump(form_stats, open(stats_path, "w"))
