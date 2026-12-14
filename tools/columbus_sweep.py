@@ -819,6 +819,7 @@ def main(argv=None):
     ap.add_argument("--towns", nargs="*")
     ap.add_argument("--workers", type=int, default=24)
     ap.add_argument("--no-commit", action="store_true")
+    ap.add_argument("--max-minutes", type=float, default=100, help="stop cleanly between towns after this long")
     a = ap.parse_args(argv)
     os.makedirs(CACHE, exist_ok=True)
     polys = boundaries()
@@ -834,9 +835,14 @@ def main(argv=None):
     form_stats = json.load(open(stats_path)) if os.path.exists(stats_path) else {}
     all_towns = list(TOWNS)
     state = State()
+    t0 = datetime.datetime.now()
+    over = lambda: (datetime.datetime.now() - t0).total_seconds() > a.max_minutes * 60
     for town in (a.towns or all_towns):
         if town in done and not a.towns:
             continue
+        if over():
+            log("time budget used: stopping between towns (rerun to continue)")
+            return
         if town not in polys and town not in RADIUS_ONLY:
             continue
         osm_vs = osm_venues(polys, town)
@@ -873,16 +879,17 @@ def main(argv=None):
         log(f"{town} DONE: +{added} venues. Totals {counts[0]} venues, {counts[1]} emails, {counts[2]} IG, {counts[3]} forms")
         if not a.no_commit:
             git_commit(f"Columbus sweep: {town} ({counts[1]} emails, {counts[2]} IG, {counts[3]} forms total)")
-    if not a.towns:
+    if not a.towns and not over():
         miss_path = os.path.join(CACHE, "osm_missing.json")
         for attempt in range(3):
             miss = json.load(open(miss_path)) if os.path.exists(miss_path) else []
             if not miss:
                 break
             log(f"retrying OpenStreetMap for {len(miss)} towns (pass {attempt + 1})")
-            main(["--towns"] + [t for t in miss if osm_elements(polys, t) is not None] + ["--workers", str(a.workers)]) \
+            main(["--towns"] + [t for t in miss if osm_elements(polys, t) is not None] + ["--workers", str(a.workers),
+                  "--max-minutes", str(max(1, a.max_minutes - (datetime.datetime.now() - t0).total_seconds() / 60))]) \
                 if any(osm_elements(polys, t) is not None for t in miss) else None
-    if not a.towns and all(t in done or (t not in polys and t not in RADIUS_ONLY) for t in all_towns):
+    if not a.towns and not over() and all(t in done or (t not in polys and t not in RADIUS_ONLY) for t in all_towns):
         state = State()
         enrich(state, mx, a.workers, all_towns, form_stats, not a.no_commit)
         json.dump(form_stats, open(stats_path, "w"))
