@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 import threading
 import urllib.error
 import urllib.parse
@@ -735,8 +736,78 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
         finish("deep crawl", form_jobs, gained)
 
 # ---------------------------------------------------------------- output
+NAME_STOP = {"the", "and", "restaurant", "bar", "grill", "cafe", "pizza", "llc", "inc", "company", "kitchen", "ohio",
+             "house", "pub", "of", "co", "shop", "market", "store", "food", "foods", "eatery", "tavern"}
+# Chains whose website domain does not contain the name the map data uses.
+CHAIN_DOMAINS = {"dairyqueen": ["dq", "dairy queen"], "checkers": ["rally"], "bk": ["burger king"],
+                 "pizzahut": ["pizza hut"], "dunkindonuts": ["dunkin"], "tacobell": ["taco bell"],
+                 "kfc": ["kentucky", "kfc"], "mcdonalds": ["mcdonald"], "wendys": ["wendy"], "sonicdrivein": ["sonic"],
+                 "littlecaesars": ["little caesar"], "marcos": ["marco"], "dominos": ["domino"],
+                 "papajohns": ["papa john"], "starbucks": ["starbucks"],
+                 "tumbleweedrestaurants": ["tumbleweed", "tunbleweed"]}
+HOST_NOISE = {"www", "m", "order", "orders", "online", "locations", "menu", "local", "forms", "restaurants"}
+NOT_FOOD_NAME = re.compile(r"chiropractic|\bsalon\b|marshal|aviation|dental|auto mods|\bmarine\b|manufacturing|"
+                           r"service systems|beverage systems|high school|school closet|box office", re.I)
+
+
+def _name_tokens(name):
+    return re.findall(r"[a-z0-9]+", names.fold(name).lower().replace("'", ""))
+
+
+def label_matches(name, label):
+    """True when a host label, email local part or handle plausibly names this venue."""
+    label = re.sub(r"[^a-z0-9]", "", label.lower())
+    t = _name_tokens(name)
+    big = [x for x in t if len(x) >= 3 and x not in NAME_STOP]
+    joined = "".join(t)
+    if not label:
+        return False
+    if any(x in label for x in big):
+        return True
+    ini = "".join(x[0] for x in t)
+    if len(ini) >= 2 and label.startswith(ini):
+        return True
+    if len(label) >= 4 and (label in joined or any(label[:5] in x for x in big if len(x) >= 5)):
+        return True
+    return not big and bool(joined) and joined[:6] in label
+
+
+def site_belongs(name, url):
+    host = urllib.parse.urlparse(url if "//" in url else "//" + url).netloc.lower().split(":")[0].split(".")
+    labels = [x for x in host[:-1] if x not in HOST_NOISE]
+    if any(label_matches(name, x) for x in labels):
+        return True
+    path = urllib.parse.urlparse(url if "//" in url else "//" + url).path.strip("/").split("/")
+    builder = ".".join(host[-3:]) in ("sites.google.com",) or host[-2:] in (["github", "io"], ["wixsite", "com"])
+    if builder and path and (label_matches(name, path[-1] if host[0] == "sites" else path[0])):
+        return True
+    n = name.lower()
+    return any(x in CHAIN_DOMAINS and any(k in n for k in CHAIN_DOMAINS[x]) for x in labels)
+
+
+def email_belongs(name, email):
+    local, _, dom = email.lower().partition("@")
+    return label_matches(name, local) or any(label_matches(name, x) for x in dom.split(".")[:-1])
+
+
+def clean_rows(state):
+    """Drop non-food venues, and clear contact data taken from a website that belongs to another business or a
+    directory (map data sometimes links the wrong site). Emails and Instagram that name the venue itself stay."""
+    state.rows = [r for r in state.rows if not NOT_FOOD_NAME.search(r["name"])]
+    for r in state.rows:
+        if not r["website"] or site_belongs(r["name"], r["website"]):
+            continue
+        ems = [e for e in [r["email"]] + [x.strip() for x in (r.get("other_emails") or "").split(";")] if e]
+        ems = [e for e in ems if email_belongs(r["name"], e)]
+        r["email"], r["other_emails"] = (ems[0] if ems else ""), "; ".join(ems[1:4])
+        if r["instagram"] and not label_matches(r["name"], r["instagram"].rstrip("/").rsplit("/", 1)[-1]):
+            r["instagram"] = ""
+        r["website"], r["contact_form_url"], r["form_status"] = "", "", ""
+
+
 def write(state, towns_done, all_towns):
     os.makedirs(OUT, exist_ok=True)
+    clean_rows(state)
     rows = sorted(state.rows, key=lambda r: (all_towns.index(r["city"]) if r["city"] in all_towns else 99, r["name"].lower()))
 
     def w(name, rs, fields):
