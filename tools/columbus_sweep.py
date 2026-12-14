@@ -738,10 +738,17 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     import columbus_sources
     name = f"local directories ({len(columbus_sources.SOURCES)} sources)"  # adding sources reruns this pass
     if name not in passes:
-        local_directories(state, mx, workers, discover, finish, name)
+        local_directories(state, mx, workers, discover, finish, name, all_towns)
 
 
-def local_directories(state, mx, workers, discover, finish, pass_name):
+def other_town_in(handle, city, all_towns):
+    """True when a handle names a different town (a sister location), e.g. 3brothersdinerpowell for Grove City."""
+    own = re.sub(r"[^a-z]", "", city.lower())
+    return any(t != own and len(t) >= 5 and t in handle for t in
+               {re.sub(r"[^a-z]", "", x.lower()) for x in list(all_towns) + ["Columbus"] if not x.startswith("Rest of")})
+
+
+def local_directories(state, mx, workers, discover, finish, pass_name, all_towns):
     """Pass 3: chamber of commerce, visitor bureau and food blog pages. A listing whose phone is a venue's phone
     gives that venue its website (when the site names the venue); an outbound link whose domain spells a venue's
     name gives it a website once the site itself shows the venue's phone or ZIP. Then crawl, MX-check, forms."""
@@ -782,7 +789,8 @@ def local_directories(state, mx, workers, discover, finish, pass_name):
         hk = re.sub(r"[._]", "", h)
         if h in taken or hk in PLATFORM_IG:
             continue
-        fits = [r for b, rs in slugs.items() if b in hk for r in rs if r["city"] in towns and not r["instagram"]]
+        fits = [r for b, rs in slugs.items() if b in hk for r in rs if r["city"] in towns and not r["instagram"]
+                and not other_town_in(hk, r["city"], all_towns)]
         if len(fits) == 1:
             fits[0]["instagram"] = f"https://www.instagram.com/{h}/"
             fits[0]["source"] += " + Instagram linked by local food blog/guide"
