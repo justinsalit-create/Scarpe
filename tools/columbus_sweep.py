@@ -764,6 +764,31 @@ def local_directories(state, mx, workers, discover, finish, pass_name):
             if h and not emails.is_aggregator(l):
                 hosts.setdefault(h, l)
     log(f"ENRICH local directories: {len(recs)} directory pages, {len(by_phone)} listing phones, {len(hosts)} sites")
+    # Blogger graph: Instagram accounts that bloggers and guides link in their posts. A handle goes to a venue
+    # only when it spells the venue's name, the same page names the venue's town, and exactly one venue fits.
+    taken = {r["instagram"].rstrip("/").rsplit("/", 1)[-1].lower() for r in state.rows if r["instagram"]}
+    ig_pages = {}
+    for rec in recs:
+        for h in rec.get("ig", []):
+            ig_pages.setdefault(h, set()).update(rec.get("towns", []))
+    slugs = {}
+    for r in state.rows:
+        if not r["instagram"] and discover.usable(r["name"]):
+            b = discover.slug(discover.DROP_WORDS.sub(" ", r["name"].split("(")[0].split(" - ")[0]))
+            if len(b) >= 6:
+                slugs.setdefault(b, []).append(r)
+    ig_added = 0
+    for h, towns in ig_pages.items():
+        hk = re.sub(r"[._]", "", h)
+        if h in taken or hk in PLATFORM_IG:
+            continue
+        fits = [r for b, rs in slugs.items() if b in hk for r in rs if r["city"] in towns and not r["instagram"]]
+        if len(fits) == 1:
+            fits[0]["instagram"] = f"https://www.instagram.com/{h}/"
+            fits[0]["source"] += " + Instagram linked by local food blog/guide"
+            taken.add(h)
+            ig_added += 1
+    log(f"  blogger graph: {len(ig_pages)} Instagram handles linked, {ig_added} matched to venues")
     cands = []  # (row, website, evidence)
     for r in state.rows:
         if r["email"]:

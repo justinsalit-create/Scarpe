@@ -47,6 +47,10 @@ SOURCES = {
                          r"^/[a-z0-9-]+/?$|^/\d{4}/", 1500),
     "foodtruckfest": (["https://columbusfoodtruckfest.com/eat"], r"^/eat", 50),
     "614now": (["https://614now.com/sitemap.xml"], r"^/\d{4}/(food|eat|drink|stock-barrel|restaurants)", 2500),
+    "eatlocalohio": (["https://eatlocalohio.com/sitemap.xml", "https://eatlocalohio.com/"], r"^/[a-z0-9-]+/?", 2500),
+    "cbusfoodauthority": (["https://cbusfoodauthority.com/blog?category=Restaurant%20Reviews",
+                           "https://cbusfoodauthority.com/sitemap.xml"], r"^/blog", 800),
+    "areyoukitchenme": (["https://areyoukitchenme.com/sitemap.xml", "https://areyoukitchenme.com/"], r"^/[a-z0-9-]+/?", 1500),
     "breakfastwithnick": (["https://breakfastwithnick.com/lickingcounty/", "https://breakfastwithnick.com/sitemap.xml"],
                           r"^/(\d{4}/\d\d/\d\d/|[a-z-]+county/|category/)", 2500),
 }
@@ -70,6 +74,19 @@ def title_of(t):
     return ""
 
 
+IG_LINK = re.compile(r"instagram\.com/([A-Za-z0-9._]{2,30})/?(?:[\"'?#]|$)", re.I)
+IG_NOT = {"p", "reel", "reels", "explore", "accounts", "stories", "tv", "about", "developer", "legal", "direct"}
+
+
+def town_words():
+    p = os.path.join(os.path.dirname(CACHE), "towns_done.json")
+    towns = json.load(open(p)) if os.path.exists(p) else []
+    return [t for t in towns if not t.startswith("Rest of")]
+
+
+TOWNS = town_words()
+
+
 def page_record(url, t):
     host = urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
     base = host.split(".")[-2] if "." in host else host
@@ -78,7 +95,11 @@ def page_record(url, t):
                   and not SKIP_EXT.search(l) and not l.startswith(("http://tel:", "http://mailto:"))})
     phones = sorted({"".join(m) for m in PHONE_RX.findall(re.sub(r"<[^>]+>", " ", t))})
     mails = sorted({urllib.parse.unquote(m).strip().lower() for m in MAIL_RX.findall(t)})
-    return {"url": url, "title": title_of(t), "ext": ext[:40], "phones": phones[:20], "mails": mails[:10]}
+    ig = sorted({h.lower().rstrip(".") for h in IG_LINK.findall(t)} - IG_NOT)
+    text = re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<(script|style).*?</\1>", " ", t))
+    towns = [w for w in TOWNS if re.search(r"\b" + re.escape(w) + r"\b", text)]
+    return {"url": url, "title": title_of(t), "ext": ext[:40], "phones": phones[:20], "mails": mails[:10],
+            "ig": ig[:40], "towns": towns}
 
 
 def crawl(name, seeds, path_rx, max_pages, workers=8):
