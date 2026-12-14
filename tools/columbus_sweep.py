@@ -735,6 +735,90 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
                     log(f"  deep crawl {n}/{len(todo)}: +{gained} emails")
         finish("deep crawl", form_jobs, gained)
 
+    import columbus_sources
+    name = f"local directories ({len(columbus_sources.SOURCES)} sources)"  # adding sources reruns this pass
+    if name not in passes:
+        local_directories(state, mx, workers, discover, finish, name)
+
+
+def local_directories(state, mx, workers, discover, finish, pass_name):
+    """Pass 3: chamber of commerce, visitor bureau and food blog pages. A listing whose phone is a venue's phone
+    gives that venue its website (when the site names the venue); an outbound link whose domain spells a venue's
+    name gives it a website once the site itself shows the venue's phone or ZIP. Then crawl, MX-check, forms."""
+    import columbus_sources
+    columbus_sources.main()
+    recs = []
+    for n in columbus_sources.SOURCES:
+        p = os.path.join(columbus_sources.CACHE, f"{n}.jsonl")
+        if os.path.exists(p):
+            recs += [json.loads(l) for l in open(p)]
+    by_phone = {}
+    for rec in recs:
+        if 0 < len(rec["phones"]) <= 3:  # a single-business page
+            for ph in rec["phones"]:
+                by_phone.setdefault(ph, []).append(rec)
+    hosts = {}
+    for rec in recs:
+        for l in rec["ext"]:
+            h = urllib.parse.urlparse(l).netloc.lower().removeprefix("www.")
+            if h and not emails.is_aggregator(l):
+                hosts.setdefault(h, l)
+    log(f"ENRICH local directories: {len(recs)} directory pages, {len(by_phone)} listing phones, {len(hosts)} sites")
+    cands = []  # (row, website, evidence)
+    for r in state.rows:
+        if r["email"]:
+            continue
+        ph = re.sub(r"\D", "", r["phone"] or "")[-10:]
+        found = ""
+        for rec in by_phone.get(ph, []) if len(ph) == 10 else []:
+            for l in rec["ext"]:
+                if site_belongs(r["name"], l) and not emails.is_aggregator(l):
+                    found = l
+                    break
+            for m in rec["mails"]:
+                if email_belongs(r["name"], m) and mx.check(m) == "valid" and not emails.NO_OUTREACH.search(m):
+                    r["email"] = m
+                    r["source"] += " + local directory listing"
+            if found:
+                break
+        if r["email"]:
+            continue
+        if found and not r["website"]:
+            cands.append((r, found, "listing phone"))
+        elif not r["website"] and discover.usable(r["name"]):
+            base = discover.slug(discover.DROP_WORDS.sub(" ", r["name"].split("(")[0].split(" - ")[0]))
+            if len(base) >= 6:
+                for h, l in hosts.items():
+                    if base in h.replace("-", "").split(".")[0]:
+                        cands.append((r, l, "verify"))
+                        break
+    log(f"  {len(cands)} candidate websites ({sum(c[2] == 'listing phone' for c in cands)} by listing phone)")
+
+    def work(c):
+        r, url, why = c
+        if why == "verify":
+            m = re.search(r"\b(4[3-5]\d{3})\b", r["address"] or "")
+            v = {"name": r["name"], "phone": r["phone"], "postcode": m.group(1) if m else ""}
+            host = urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
+            ok = discover.verify(host, v)
+            if not ok:
+                return r, "", None
+            url = ok[0]
+        root = emails.site_root(url) if hasattr(emails, "site_root") else url
+        return r, root, crawl_site(root)
+
+    form_jobs, gained, sites = [], 0, 0
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for r, site, crec in ex.map(work, cands):
+            if site and crec and crec.get("status") == "ok" and not state.find_other(r, site):
+                r["website"] = site
+                r["source"] += " + website from local directory (verified)"
+                sites += 1
+                gained += apply_site(r, crec, site, mx, form_jobs)
+    log(f"  local directories: {sites} websites added")
+    gained += sum(1 for r in state.rows if "local directory listing" in r["source"] and r["email"])
+    finish(pass_name, form_jobs, gained)
+
 # ---------------------------------------------------------------- output
 NAME_STOP = {"the", "and", "restaurant", "bar", "grill", "cafe", "pizza", "llc", "inc", "company", "kitchen", "ohio",
              "house", "pub", "of", "co", "shop", "market", "store", "food", "foods", "eatery", "tavern"}
