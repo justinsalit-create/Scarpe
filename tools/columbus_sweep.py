@@ -757,6 +757,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if name not in passes:
         local_directories(state, mx, workers, discover, finish, name, all_towns)
 
+    if "producers: osu directory" not in passes:
+        osu_producers(state, mx, workers, all_towns, finish)
+
     # Second round for venues added by the listings and directory passes (sites already done are skipped).
     if "deep crawl 2" not in passes:
         todo = [r for r in state.rows if r["website"] and not r["email"]]
@@ -909,6 +912,45 @@ def yellowpages_pass(state, mx, workers, all_towns, finish, passes, done_path):
     # A partial run records a different name, so the next run continues the harvest from the cached towns.
     finish("listings: yellowpages" if not left else f"listings: yellowpages (partial, {len(left)} towns left)",
            form_jobs, gained)
+
+
+def osu_producers(state, mx, workers, all_towns, finish):
+    """Farmers-market producers from the Ohio State Local Food Producers directory (ring counties only). The
+    directory is a few years old, so an entry is added only when its own website still loads and names it, or,
+    with no website, when its published email names it and passes the MX check."""
+    import columbus_producers
+    counties = [t[len("Rest of "):-len(" County")] for t in all_towns if t.startswith("Rest of ")]
+    entries = [e for e in columbus_producers.harvest(counties) if e["name"]]
+    town_by_lower = {t.lower(): t for t in all_towns}
+    log(f"ENRICH producers: {len(entries)} OSU directory entries in {len(counties)} counties")
+    sites = {e["website"] for e in entries if e["website"]}
+    with cf.ThreadPoolExecutor(workers) as ex:
+        recs = dict(zip(sites, ex.map(crawl_site, sites)))
+    form_jobs, gained, added = [], 0, 0
+    for e in entries:
+        city = town_by_lower.get(e["city"].lower().replace("mt.", "mount")) or f"Rest of {e['county']} County"
+        if city == "Rest of Franklin County" and e["city"].lower() == "columbus":
+            continue  # Columbus proper is not this lane
+        rec = recs.get(e["website"]) or {}
+        site_ok = rec.get("status") == "ok" and site_belongs(e["name"], e["website"])
+        ems = [m for m in e["emails"] if mx.check(m) == "valid" and not emails.NO_OUTREACH.search(m)
+               and (site_ok or email_belongs(e["name"], m))]
+        if not site_ok and not ems:
+            continue
+        row = {"name": e["name"], "email": ems[0] if ems else "", "instagram": "",
+               "website": e["website"] if site_ok else "", "contact_form_url": "", "phone": fmt_phone(e["phone"]),
+               "address": e["address"], "city": city, "category": "Farm market / local food producer",
+               "source": "OSU Local Food Producers directory", "verified_date": TODAY,
+               "other_emails": "; ".join(ems[1:4]), "form_status": "", "lat": None, "lon": None}
+        if state.find(row):
+            continue
+        state.add(row)
+        added += 1
+        gained += bool(ems)
+        if site_ok:
+            gained += apply_site(row, rec, row["website"], mx, form_jobs)
+    log(f"  producers: +{added} venues, +{gained} emails")
+    finish("producers: osu directory", form_jobs, gained)
 
 
 def other_town_in(handle, city, all_towns):
