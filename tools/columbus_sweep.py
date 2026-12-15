@@ -1079,6 +1079,23 @@ def clean_rows(state):
         if r["instagram"] and not label_matches(r["name"], r["instagram"].rstrip("/").rsplit("/", 1)[-1]):
             r["instagram"] = ""
         r["website"], r["contact_form_url"], r["form_status"] = "", "", ""
+    # Listings mark shut venues in the name ("Pizza Hut - Closed"): the client wants no closed venues.
+    state.rows = [r for r in state.rows if not CLOSED_NAME.search(r["name"])]
+    # A personal mailbox found on many branches of a chain is a stray page address, not each branch's
+    # contact; bulk-mail sender domains (emails.brand.com) are not inboxes.
+    count = {}
+    for r in state.rows:
+        if r["email"]:
+            count[r["email"].lower()] = count.get(r["email"].lower(), 0) + 1
+    for r in state.rows:
+        e = r["email"].lower()
+        if e and (re.match(r"^(e|emails?|news|info)\.", e.split("@")[-1]) and e.split("@")[-1].count(".") >= 2
+                  or (e.split("@")[-1] in emails.FREEMAIL and count[e] >= 5)):
+            rest = [x.strip() for x in (r.get("other_emails") or "").split(";") if x.strip()]
+            r["email"], r["other_emails"] = (rest[0] if rest else ""), "; ".join(rest[1:])
+
+
+CLOSED_NAME = re.compile(r"[-(\s]\s*(permanently\s+)?closed\)?\s*$", re.I)
 
 
 def write(state, towns_done, all_towns):
