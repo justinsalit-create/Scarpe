@@ -757,23 +757,46 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if name not in passes:
         local_directories(state, mx, workers, discover, finish, name, all_towns)
 
+    # Second round for venues added by the listings and directory passes (sites already done are skipped).
+    if "deep crawl 2" not in passes:
+        todo = [r for r in state.rows if r["website"] and not r["email"]]
+        log(f"ENRICH deep crawl 2: {len(todo)} venue sites with no email yet")
+        form_jobs, gained = [], 0
+        with cf.ThreadPoolExecutor(workers) as ex:
+            for n, (r, rec) in enumerate(zip(todo, ex.map(lambda r: deep_crawl(r["website"]), todo)), 1):
+                gained += apply_site(r, rec, r["website"], mx, form_jobs)
+                if n % 250 == 0:
+                    log(f"  deep crawl 2 {n}/{len(todo)}: +{gained} emails")
+        finish("deep crawl 2", form_jobs, gained)
+    if "rendered crawl 2" not in passes:
+        rendered_crawl(state, mx, finish, name="rendered crawl 2")
 
-def rendered_crawl(state, mx, finish, chunk=25, parallel=4):
+
+def rendered_crawl(state, mx, finish, chunk=25, parallel=4, name="rendered crawl"):
     """Pass: render venue websites that still have no email in Chromium (emails that builders like Wix or
     Squarespace only put on the page with JavaScript). Same email rules as the plain crawl: on the venue's own
     domain or a free-mail box listed by the site, not a no-outreach address, MX-valid."""
     todo = [r for r in state.rows if r["website"] and not r["email"]]
-    log(f"ENRICH rendered crawl: {len(todo)} venue sites with no email yet")
+    log(f"ENRICH {name}: {len(todo)} venue sites with no email yet")
     env = dict(os.environ, NODE_PATH=subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip())
     out_dir = os.path.join(CACHE, "rendered")
     os.makedirs(out_dir, exist_ok=True)
 
+    # Results are kept per website across runs: a site rendered once is not rendered again.
+    done = {}
+    for fn in os.listdir(out_dir):
+        if fn.endswith(".json") and not fn.endswith(".in.json"):
+            try:
+                done.update(json.load(open(os.path.join(out_dir, fn))))
+            except ValueError:
+                pass
+
     def run(i):
         part = todo[i:i + chunk]
-        res_path = os.path.join(out_dir, f"{i}.json")
-        if os.path.exists(res_path):
-            return part, json.load(open(res_path))
-        inp = os.path.join(out_dir, f"{i}.in.json")
+        if all(r["website"] in done for r in part):
+            return part, done
+        res_path = os.path.join(out_dir, f"s{abs(hash(tuple(r['website'] for r in part)))}.json")
+        inp = res_path[:-5] + ".in.json"
         json.dump([r["website"] for r in part], open(inp, "w"))
         try:
             p = subprocess.run(["node", os.path.join(ROOT, "tools", "render_emails.js"), inp], capture_output=True,
@@ -801,8 +824,8 @@ def rendered_crawl(state, mx, finish, chunk=25, parallel=4):
                 ig += (not had_ig) and bool(r["instagram"])
             if n % 8 == 0:
                 log(f"  rendered {min(n * chunk, len(todo))}/{len(todo)}: +{gained} emails, +{ig} Instagram")
-    log(f"  rendered crawl: {blocked} sites showed a bot check and were left alone")
-    finish("rendered crawl", [], gained)
+    log(f"  {name}: {blocked} sites showed a bot check and were left alone")
+    finish(name, [], gained)
 
 
 FOOD_WORDS = re.compile(r"restaurant|food|caterer|catering|bakery|bakeries|coffee|espresso|cafe|bar\b|bars\b|pub|"
