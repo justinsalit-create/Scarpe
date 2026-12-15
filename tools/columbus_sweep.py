@@ -735,10 +735,60 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
                     log(f"  deep crawl {n}/{len(todo)}: +{gained} emails")
         finish("deep crawl", form_jobs, gained)
 
+    if "rendered crawl" not in passes:
+        rendered_crawl(state, mx, finish)
+
     import columbus_sources
     name = f"local directories ({len(columbus_sources.SOURCES)} sources)"  # adding sources reruns this pass
     if name not in passes:
         local_directories(state, mx, workers, discover, finish, name, all_towns)
+
+
+def rendered_crawl(state, mx, finish, chunk=25, parallel=4):
+    """Pass: render venue websites that still have no email in Chromium (emails that builders like Wix or
+    Squarespace only put on the page with JavaScript). Same email rules as the plain crawl: on the venue's own
+    domain or a free-mail box listed by the site, not a no-outreach address, MX-valid."""
+    todo = [r for r in state.rows if r["website"] and not r["email"]]
+    log(f"ENRICH rendered crawl: {len(todo)} venue sites with no email yet")
+    env = dict(os.environ, NODE_PATH=subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip())
+    out_dir = os.path.join(CACHE, "rendered")
+    os.makedirs(out_dir, exist_ok=True)
+
+    def run(i):
+        part = todo[i:i + chunk]
+        res_path = os.path.join(out_dir, f"{i}.json")
+        if os.path.exists(res_path):
+            return part, json.load(open(res_path))
+        inp = os.path.join(out_dir, f"{i}.in.json")
+        json.dump([r["website"] for r in part], open(inp, "w"))
+        try:
+            p = subprocess.run(["node", os.path.join(ROOT, "tools", "render_emails.js"), inp], capture_output=True,
+                               text=True, timeout=60 + 45 * len(part), env=env)
+            res = json.loads(p.stdout)
+        except (subprocess.TimeoutExpired, ValueError):
+            res = {}
+        json.dump(res, open(res_path, "w"))
+        return part, res
+
+    gained, ig, blocked, form_jobs = 0, 0, 0, []
+    with cf.ThreadPoolExecutor(parallel) as ex:
+        for n, (part, res) in enumerate(ex.map(run, range(0, len(todo), chunk)), 1):
+            for r in part:
+                got = res.get(r["website"]) or {}
+                blocked += bool(got.get("blocked"))
+                igs = [u for u in got.get("instagram", [])
+                       if re.sub(r"[._]", "", u.rstrip("/").rsplit("/", 1)[-1]) not in PLATFORM_IG]
+                had_ig = bool(r["instagram"])
+                if apply_site(r, {"emails": got.get("emails", []), "instagram": igs, "final_url": r["website"]},
+                              r["website"], mx, form_jobs):
+                    gained += 1
+                    r["source"] = r["source"].replace("+ venue website", "+ venue website (rendered)", 1) \
+                        if "(rendered)" not in r["source"] else r["source"]
+                ig += (not had_ig) and bool(r["instagram"])
+            if n % 8 == 0:
+                log(f"  rendered {min(n * chunk, len(todo))}/{len(todo)}: +{gained} emails, +{ig} Instagram")
+    log(f"  rendered crawl: {blocked} sites showed a bot check and were left alone")
+    finish("rendered crawl", [], gained)
 
 
 def other_town_in(handle, city, all_towns):
