@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 import threading
 import urllib.error
@@ -738,6 +739,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "rendered crawl" not in passes:
         rendered_crawl(state, mx, finish)
 
+    if "listings: yellowpages" not in passes:
+        yellowpages_pass(state, mx, workers, all_towns, finish, passes, done_path)
+
     import columbus_sources
     name = f"local directories ({len(columbus_sources.SOURCES)} sources)"  # adding sources reruns this pass
     if name not in passes:
@@ -789,6 +793,89 @@ def rendered_crawl(state, mx, finish, chunk=25, parallel=4):
                 log(f"  rendered {min(n * chunk, len(todo))}/{len(todo)}: +{gained} emails, +{ig} Instagram")
     log(f"  rendered crawl: {blocked} sites showed a bot check and were left alone")
     finish("rendered crawl", [], gained)
+
+
+FOOD_WORDS = re.compile(r"restaurant|food|caterer|catering|bakery|bakeries|coffee|espresso|cafe|bar\b|bars\b|pub|"
+                        r"tavern|grill|pizza|ice cream|frozen|dessert|donut|doughnut|deli|bbq|barbecue|brew|"
+                        r"winery|distill|taco|burrito|sushi|diner|kitchen|bistro|eatery|cupcake|cake|smoothie|"
+                        r"juice|tea\b|creamery|sandwich|wings|burger|steak|noodle|pho\b|ramen|chicken", re.I)
+
+
+def yellowpages_pass(state, mx, workers, all_towns, finish, passes, done_path):
+    """Listings pass: YellowPages search pages per town (single connection, slow, cached per town). A listing
+    matched to a venue (phone, website, or same name in the same town) fills its missing website; a new food
+    venue is added when its website loads, then the usual crawl, MX check and form check run."""
+    import columbus_listings
+    towns = [t for t in all_towns if not t.startswith("Rest of")]
+    deadline = time.time() + 75 * 60
+    listings, left = columbus_listings.harvest(towns, deadline)
+    zip_city = {}
+    for r in state.rows:
+        m = re.search(r"\b(4[3-5]\d{3})\b", r["address"] or "")
+        if m:
+            zip_city.setdefault(m.group(1), {}).setdefault(r["city"], 0)
+            zip_city[m.group(1)][r["city"]] += 1
+    town_by_lower = {t.lower(): t for t in all_towns}
+    by_phone, by_site, by_city = {}, {}, {}
+    for r in state.rows:
+        p = names.phone_key(r["phone"], "1")
+        if p:
+            by_phone.setdefault(p, r)
+        if r["website"]:
+            by_site.setdefault(names.site_key(r["website"]), r)
+        by_city.setdefault(r["city"], []).append(r)
+    jobs, seen, skipped = [], set(), 0
+    for l in listings:
+        loc = l["locality"].split(",")[0].strip().lower()
+        z = re.search(r"\b(4[3-5]\d{3})\b", l["locality"])
+        city = town_by_lower.get(loc) or (max(zip_city[z.group(1)].items(), key=lambda kv: kv[1])[0]
+                                          if z and z.group(1) in zip_city and loc != "columbus" else "")
+        if not city or city == "_columbus":
+            continue
+        if not FOOD_WORDS.search(" ".join(l["categories"]) + " " + l["name"]) or NOT_FOOD_NAME.search(l["name"]):
+            skipped += 1
+            continue
+        w = l["website"]
+        if w and (emails.not_venue_site(w) or emails.is_aggregator(w) or "yellowpages.com" in w
+                  or any(x in w.lower() for x in NOT_VENUE_EXTRA)):
+            w = ""
+        key = (names.fold(l["name"]), city)
+        if key in seen:
+            continue
+        seen.add(key)
+        p = names.phone_key(l["phone"], "1")
+        match = (by_phone.get(p) if p else None) or (by_site.get(names.site_key(w)) if w else None) or next(
+            (r for r in by_city.get(city, []) if names.names_match(l["name"], r["name"])), None)
+        if match:
+            if not match["website"] and not match["email"] and w and site_belongs(match["name"], w):
+                jobs.append((match, w, False))
+        elif w and site_belongs(l["name"], w):
+            row = {"name": l["name"], "email": "", "instagram": "", "website": w, "contact_form_url": "",
+                   "phone": fmt_phone(l["phone"]), "address": f"{l['street']}, {l['locality']}".strip(", "),
+                   "city": city, "category": "; ".join(l["categories"][:2]) or "Restaurant",
+                   "source": "YellowPages listing", "verified_date": TODAY, "other_emails": "", "form_status": "",
+                   "lat": None, "lon": None}
+            jobs.append((row, w, True))
+    log(f"ENRICH listings: {len(listings)} YellowPages listings, {skipped} non-food skipped, "
+        f"{sum(not j[2] for j in jobs)} websites for existing venues, {sum(j[2] for j in jobs)} new venues to check")
+    form_jobs, gained, added = [], 0, 0
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for (row, w, new), rec in zip(jobs, ex.map(lambda j: crawl_site(j[1]), jobs)):
+            if not rec or rec.get("status") != "ok" or state.find_other(row, w):
+                continue
+            row["website"] = w
+            if new:
+                if state.find(row):
+                    continue
+                state.add(row)
+                added += 1
+            else:
+                row["source"] += " + website from YellowPages listing"
+            gained += apply_site(row, rec, w, mx, form_jobs)
+    log(f"  listings: +{added} new venues, +{gained} emails; towns left to harvest: {len(left)}")
+    # A partial run records a different name, so the next run continues the harvest from the cached towns.
+    finish("listings: yellowpages" if not left else f"listings: yellowpages (partial, {len(left)} towns left)",
+           form_jobs, gained)
 
 
 def other_town_in(handle, city, all_towns):
