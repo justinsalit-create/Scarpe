@@ -1106,17 +1106,24 @@ def clean_rows(state):
     state.rows = [r for r in state.rows if not CLOSED_NAME.search(r["name"])]
     # A personal mailbox found on many branches of a chain is a stray page address, not each branch's
     # contact; bulk-mail sender domains (emails.brand.com) are not inboxes.
+    def all_emails(r):
+        return [x.strip().lower() for x in [r["email"]] + (r.get("other_emails") or "").split(";") if x.strip()]
     count = {}
     for r in state.rows:
-        if r["email"]:
-            count[r["email"].lower()] = count.get(r["email"].lower(), 0) + 1
-    for r in state.rows:
-        e = r["email"].lower()
-        if e and (re.match(r"^(e|emails?|news|info)\.", e.split("@")[-1]) and e.split("@")[-1].count(".") >= 2
-                  or (e.split("@")[-1] in emails.FREEMAIL and count[e] >= 5)):
-            rest = [x.strip() for x in (r.get("other_emails") or "").split(";") if x.strip()]
-            r["email"], r["other_emails"] = (rest[0] if rest else ""), "; ".join(rest[1:])
+        for e in set(all_emails(r)):
+            count[e] = count.get(e, 0) + 1
 
+    def stray(e):
+        dom = e.split("@")[-1]
+        return bool(re.search(r"^(emailclub|e?club|newsletters?|rewards|loyalty|giftcards?|\w*creditcard\w*|"
+                              r"unsubscribe|noreply|no-reply|donotreply)@", e)
+                    or (re.match(r"^(e|emails?|news)\.", dom) and dom.count(".") >= 2)
+                    or (dom in emails.FREEMAIL and count[e] >= 5))
+    for r in state.rows:
+        ems = all_emails(r)
+        if any(stray(e) for e in ems):
+            keep = [e for e in ems if not stray(e)]
+            r["email"], r["other_emails"] = (keep[0] if keep else ""), "; ".join(keep[1:])
 
 CLOSED_NAME = re.compile(r"[-(\s]\s*(permanently\s+)?closed\)?\s*$", re.I)
 
