@@ -917,6 +917,10 @@ NOT_FOOD_NAME = re.compile(r"chiropractic|\bsalon\b|marshal|aviation|dental|auto
                            r"service systems|beverage systems|high school|school closet|box office", re.I)
 
 
+# National organisation or other-business sites the map data attaches to local venues.
+NOT_VENUE_SITES = ("mooseintl.org", "elks.org", "legion.org", "vfw.org", "foe.com", "unclejohns.com", "hardrock.com/cafes/london")
+
+
 def _name_tokens(name):
     return re.findall(r"[a-z0-9]+", names.fold(name).lower().replace("'", ""))
 
@@ -961,6 +965,14 @@ def clean_rows(state):
     """Drop non-food venues, and clear contact data taken from a website that belongs to another business or a
     directory (map data sometimes links the wrong site). Emails and Instagram that name the venue itself stay."""
     state.rows = [r for r in state.rows if not NOT_FOOD_NAME.search(r["name"])]
+    for r in state.rows:  # national organisation / wrong-business sites: not the venue's own contacts
+        if r["website"] and any(d in r["website"].lower() for d in NOT_VENUE_SITES):
+            dom = names.site_key(r["website"]).split("/")[0]
+            r["website"], r["contact_form_url"], r["form_status"] = "", "", ""
+            if r["email"] and r["email"].lower().endswith("@" + dom):
+                r["email"], r["other_emails"] = "", ""
+            if r["instagram"] and "officialhardrock" in r["instagram"]:
+                r["instagram"] = ""
     for r in state.rows:
         if not r["website"] or site_belongs(r["name"], r["website"]):
             continue
