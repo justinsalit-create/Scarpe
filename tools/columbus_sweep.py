@@ -1037,6 +1037,10 @@ def status_md(state, towns_done, all_towns, counts, form_stats, final=False, not
               "  replaced by another form found from the venue homepage, else cleared.",
               "- Dedupe: email, website, phone, Instagram, and name (curly apostrophes folded, substring guard) within 150 m.",
               "- Closed venues (site says permanently closed) and parked/dead websites are dropped or cleared.", ""]
+    notes = sorted(x for x in os.listdir(OUT) if x.endswith("-claude-to-muse.md"))
+    if notes:
+        lines += ["", f"Latest note for Muse: `{notes[-1]}` (handoffs, blockers, questions). Venues needing social "
+                  "lookup (Muse's lane): `columbus_claude_needs_social.csv`."]
     open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines))
 
 
@@ -1054,6 +1058,23 @@ def git_commit(msg):
     log("push failed")
 
 
+BRIEF = os.path.join(os.path.dirname(os.path.dirname(OUT)), "tasks", "2026-12-14-columbus-venues.md")
+
+
+def check_muse_brief():
+    """Pull the shared handoffs repo and log when Muse's brief (or any new task file) changed since last run."""
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(OUT)))
+    subprocess.run(["git", "-C", repo, "pull", "-q", "--rebase"], capture_output=True)
+    tasks = os.path.dirname(BRIEF)
+    seen_path = os.path.join(CACHE, "muse_tasks_seen.json")
+    seen = json.load(open(seen_path)) if os.path.exists(seen_path) else {}
+    now = {f: os.path.getsize(os.path.join(tasks, f)) for f in os.listdir(tasks) if f.endswith(".md")}
+    for f, size in sorted(now.items()):
+        if seen.get(f) != size:
+            log(f"MUSE BRIEF CHANGED: tasks/{f} (read it before continuing)")
+    json.dump(now, open(seen_path, "w"))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--towns", nargs="*")
@@ -1062,6 +1083,8 @@ def main(argv=None):
     ap.add_argument("--max-minutes", type=float, default=100, help="stop cleanly between towns after this long")
     a = ap.parse_args(argv)
     os.makedirs(CACHE, exist_ok=True)
+    if argv is None:
+        check_muse_brief()
     polys = boundaries()
     missing = [t for t in TOWNS if t not in polys and t not in RADIUS_ONLY]
     if missing:
