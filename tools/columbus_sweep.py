@@ -433,11 +433,12 @@ def browser_check(urls):
     """Real Chromium render for bot-blocked / JS-only pages. {url: (status, final_url)}."""
     if not urls:
         return {}
-    inp = os.path.join(CACHE, "browser_in.json")
+    inp = os.path.join(CACHE, f"browser_in_{abs(hash(urls[0]))}.json")
     json.dump(urls, open(inp, "w"))
     env = dict(os.environ, NODE_PATH=subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip())
     r = subprocess.run(["node", os.path.join(ROOT, "tools", "form_check.js"), inp], capture_output=True, text=True,
                        timeout=60 + 40 * len(urls), env=env)
+    os.remove(inp)
     try:
         return {k: tuple(v) for k, v in json.loads(r.stdout).items()}
     except ValueError:
@@ -572,9 +573,18 @@ def check_forms(jobs, workers):
             results[u] = r
     recheck = [u for u, (st, _) in results.items() if st in ("bot_blocked", "needs_browser")]
     log(f"  forms: {len(urls)} URLs opened, {len(recheck)} need a real-browser recheck")
-    for i in range(0, len(recheck), 40):
-        for u, r in browser_check(recheck[i:i + 40]).items():
-            results[u] = r
+    # Browser results are cached by URL, and 4 Chromium batches run at once, so a large recheck fits in one run.
+    cp = os.path.join(CACHE, "browser_cache.json")
+    cache = json.load(open(cp)) if os.path.exists(cp) else {}
+    todo = [u for u in recheck if u not in cache]
+    batches = [todo[i:i + 30] for i in range(0, len(todo), 30)]
+    with cf.ThreadPoolExecutor(4) as ex:
+        for got in ex.map(browser_check, batches):
+            cache.update({u: list(r) for u, r in got.items()})
+            json.dump(cache, open(cp, "w"))
+    for u in recheck:
+        if u in cache:
+            results[u] = tuple(cache[u])
     for row, cands, home in jobs:
         statuses = []
         for u in cands:
@@ -807,7 +817,7 @@ def yellowpages_pass(state, mx, workers, all_towns, finish, passes, done_path):
     venue is added when its website loads, then the usual crawl, MX check and form check run."""
     import columbus_listings
     towns = [t for t in all_towns if not t.startswith("Rest of")]
-    deadline = time.time() + 75 * 60
+    deadline = time.time() + 45 * 60
     listings, left = columbus_listings.harvest(towns, deadline)
     zip_city = {}
     for r in state.rows:
