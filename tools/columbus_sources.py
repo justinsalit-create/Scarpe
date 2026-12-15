@@ -17,6 +17,16 @@ from londonfood import http  # noqa: E402
 
 CACHE = os.path.expanduser("~/.foodcontacts-cache/columbus/sources")
 
+
+def town_words():
+    p = os.path.join(os.path.dirname(CACHE), "towns_done.json")
+    towns = json.load(open(p)) if os.path.exists(p) else []
+    return [t for t in towns if not t.startswith("Rest of")]
+
+
+TOWNS = town_words()
+
+
 # name: (seed urls, path regex for pages to follow, max pages)
 SOURCES = {
     "dublinchamber": (["https://www.dublinchamber.org/restaurants"], r"^/restaurants", 5),
@@ -51,6 +61,18 @@ SOURCES = {
     "cbusfoodauthority": (["https://cbusfoodauthority.com/blog?category=Restaurant%20Reviews",
                            "https://cbusfoodauthority.com/sitemap.xml"], r"^/blog", 800),
     "areyoukitchenme": (["https://areyoukitchenme.com/sitemap.xml", "https://areyoukitchenme.com/"], r"^/[a-z0-9-]+/?", 1500),
+    "mountvernonnews": (["https://mountvernonnews.com/directory"], r"^/directory", 1500),
+    "worthingtonfm": (["https://www.worthingtonfarmersmarket.com/blog"], r"^/blog", 600),
+    "streetfoodfinder": ([f"https://streetfoodfinder.com/c/oh/{t}?tab=vendors" for t in (
+        "bexley", "dublin", "gahanna", "grove-city", "groveport", "hilliard", "westerville", "worthington",
+        "delaware", "newark", "lancaster", "pickerington", "reynoldsburg", "upper-arlington", "powell",
+        "new-albany", "marysville", "lewis-center", "canal-winchester", "whitehall", "sunbury")],
+        r"^/(c/oh/|[A-Za-z0-9_-]+$)", 1500),
+    "roaminghunger": (["https://roaminghunger.com/food-trucks/columbus-oh/"], r"^/[a-z0-9-]+/$", 400),
+    "marysvillejt": (["https://www.marysvillejt.com/category/favorite-fare/"],
+                     r"^/(category/favorite-fare|\d{4}/\d\d/\d\d/)", 800),
+    "allmenus": ([f"https://www.allmenus.com/oh/{re.sub(r'[^a-z0-9]+', '-', t.lower()).strip('-')}/-/" for t in TOWNS],
+                 r"^/oh/[a-z0-9-]+/(-/|\d+-[^/]+/menu/$)", 6000),
     "breakfastwithnick": (["https://breakfastwithnick.com/lickingcounty/", "https://breakfastwithnick.com/sitemap.xml"],
                           r"^/(\d{4}/\d\d/\d\d/|[a-z-]+county/|category/)", 2500),
 }
@@ -78,13 +100,6 @@ IG_LINK = re.compile(r"instagram\.com/([A-Za-z0-9._]{2,30})/?(?:[\"'?#]|$)", re.
 IG_NOT = {"p", "reel", "reels", "explore", "accounts", "stories", "tv", "about", "developer", "legal", "direct"}
 
 
-def town_words():
-    p = os.path.join(os.path.dirname(CACHE), "towns_done.json")
-    towns = json.load(open(p)) if os.path.exists(p) else []
-    return [t for t in towns if not t.startswith("Rest of")]
-
-
-TOWNS = town_words()
 
 
 def page_record(url, t):
