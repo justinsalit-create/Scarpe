@@ -208,7 +208,19 @@ NOT_BRAND = re.compile(r"\.ac\.uk$|\.gov\.uk$|\.nhs\.uk$|\.sch\.uk$|\.police\.uk
 PLATFORM_EMAIL = re.compile(r"@(wordpress\.com|wix\.com|squarespace\.com|shopify\.com|godaddy\.com|ueni\.com)$", re.I)
 SERVICE = re.compile(r"salon|\bhair|barber|\bnails?\b|\blash|\bbrows?\b|aesthetic|clinic|therap|massage|tanning|"
                      r"\bmua\b|makeup artist|make-up artist|beautician|hair removal|\bspa\b|beauty room|"
-                     r"training|academy|holistic|wax(ing)?\b|tattoo|piercing|\bpet\b|\bpets\b|dog food|animal feed", re.I)
+                     r"training|academy|holistic|waxing\b|tattoo|piercing|\bpet\b|\bpets\b|dog food|animal feed", re.I)
+PRODUCT = re.compile(r"distill|cake|food|tea\b|wine|candle|melts?\b|wax\b|butcher|mushroom|sweet|probiotic|ferment|brew|"
+                     r"bakery|coffee|choc|christmas|fragrance|herbal|gin\b|cider|honey|cheese|deli\b", re.I)
+
+
+def is_service(brand, url):
+    """Salons, clinics, therapists and similar services (not brands). Product words win, except clinics."""
+    text = brand + " " + domain(url)
+    if not SERVICE.search(text):
+        return False
+    if re.search(r"aesthetic|clinic|salon|barber|botox|filler", text, re.I):
+        return True
+    return not PRODUCT.search(text)
 GENERIC_TITLE = re.compile(r"^(home|homepage|home page|welcome|index|shop|about|about us|contact|contact us|"
                            r"official site|official website)\b", re.I)
 
@@ -245,7 +257,7 @@ def write_round(rows, route="Overture Maps"):
         fresh = []
         for r in rows:
             if NOT_BRAND.search(domain(r["website"])) or PLATFORM_EMAIL.search(r["email"]) or \
-                    SERVICE.search(r["brand"] + " " + domain(r["website"])) or \
+                    is_service(r["brand"], r["website"]) or \
                     re.search(r"/password/?$", r["website"]):
                 continue
             r["brand"] = clean_brand(r["brand"], r["website"])
