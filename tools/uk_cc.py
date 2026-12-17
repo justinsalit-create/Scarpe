@@ -31,7 +31,9 @@ import uk_brands as ub  # noqa: E402
 
 CRAWLS = ["CC-MAIN-2026-47", "CC-MAIN-2026-43", "CC-MAIN-2026-39", "CC-MAIN-2026-34", "CC-MAIN-2026-30",
           "CC-MAIN-2026-25", "CC-MAIN-2026-21", "CC-MAIN-2026-17", "CC-MAIN-2026-12", "CC-MAIN-2026-08",
-          "CC-MAIN-2025-51", "CC-MAIN-2025-47", "CC-MAIN-2025-43", "CC-MAIN-2025-38", "CC-MAIN-2025-33"]
+          "CC-MAIN-2025-51", "CC-MAIN-2025-47", "CC-MAIN-2025-43", "CC-MAIN-2025-38", "CC-MAIN-2025-33",
+          "CC-MAIN-2025-30", "CC-MAIN-2025-26", "CC-MAIN-2025-21", "CC-MAIN-2025-18", "CC-MAIN-2025-13",
+          "CC-MAIN-2025-08", "CC-MAIN-2025-05"]
 DATA = "https://data.commoncrawl.org/"
 DONE = os.path.join(ub.CACHE, "cc_done.json")
 LONG_WORDS = (r"foods?|bakery|bakehouse|baker|brew|distill|spirits|whisky|whiskey|vodka|chocolat|cocoa|coffee|"
