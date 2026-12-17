@@ -92,7 +92,7 @@ def known():
             continue
         for r in csv.DictReader(open(f, encoding="utf-8", errors="replace")):
             for k, v in r.items():
-                v = (v or "").strip().lower()
+                v = urllib.parse.unquote(v or "").strip().lower()
                 if not k or not v:
                     continue
                 if "@" in v and re.match(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", v):
@@ -240,9 +240,9 @@ def status():
              "was sent, no forms, no DMs.", "",
              "Deduped by email and by website domain against: au-ca-uk-food-brands-UK.csv and health-brands-UK.csv",
              "(the files the 5,262 send-ready list came from), us_master_emails.txt, earlier rounds, and the",
-             "excluded brands (Gozney, Love Cocoa, Booja Booja). The 5,262 send-ready file and the 8,770",
-             "suppression list are held by Muse and are not in this repo: please recheck centrally, or drop a",
-             "key-only CSV (email, domain) into results/uk/ and later rounds will dedupe against it.", "",
+             "excluded brands (Gozney, Love Cocoa, Booja Booja), and Muse's suppression keys",
+             "(results/uk/suppress_keys_part*.csv, read at every start). Rounds 01-18 were written before those keys",
+             "arrived and were rechecked on 2026-12-17: 37 rows removed (listed in suppressed_from_rounds.csv).", "",
              "| Category | Brands |", "|---|---:|"]
     lines += [f"| {c} | {n} |" for c, n in sorted(cats.items(), key=lambda kv: -kv[1])]
     via = {}
