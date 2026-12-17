@@ -29,7 +29,8 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from londonfood import emails, http, overture, validate  # noqa: E402
 import uk_brands as ub  # noqa: E402
 
-CRAWLS = ["CC-MAIN-2026-47", "CC-MAIN-2026-43", "CC-MAIN-2026-39"]
+CRAWLS = ["CC-MAIN-2026-47", "CC-MAIN-2026-43", "CC-MAIN-2026-39", "CC-MAIN-2026-34", "CC-MAIN-2026-30",
+          "CC-MAIN-2026-25", "CC-MAIN-2026-21", "CC-MAIN-2026-17"]
 DATA = "https://data.commoncrawl.org/"
 DONE = os.path.join(ub.CACHE, "cc_done.json")
 LONG_WORDS = (r"foods?|bakery|bakehouse|baker|brew|distill|spirits|whisky|whiskey|vodka|chocolat|cocoa|coffee|"
@@ -65,7 +66,36 @@ def slices(crawl):
         got = json.load(open(known)).get(crawl)
         if got is not None:
             return got
-    return all_slices(crawl)
+    got = uk_slices(crawl)
+    data = json.load(open(known)) if os.path.exists(known) else {}
+    data[crawl] = got
+    json.dump(data, open(known, "w"))
+    return got
+
+
+def uk_slices(crawl):
+    """Index files whose url_host_tld row-group statistics include 'uk' (reads only Parquet footers)."""
+    import duckdb
+    con = duckdb.connect()
+    con.execute("INSTALL httpfs; LOAD httpfs;")
+    out = []
+    for p in all_slices(crawl):
+        for i in range(3):
+            try:
+                rows = con.execute(f"""SELECT min(stats_min_value), max(stats_max_value) FROM parquet_metadata('{DATA + p}')
+                                       WHERE path_in_schema = 'url_host_tld'""").fetchall()
+                lo, hi = rows[0]
+                if lo is not None and lo <= "uk" <= hi:
+                    # only keep files where some row group actually spans 'uk'
+                    n = con.execute(f"""SELECT count(*) FROM parquet_metadata('{DATA + p}') WHERE path_in_schema = 'url_host_tld'
+                                        AND stats_min_value <= 'uk' AND stats_max_value >= 'uk'""").fetchone()[0]
+                    if n:
+                        out.append(p)
+                break
+            except Exception:  # noqa: BLE001
+                time.sleep(5)
+    ub.log(f"CC {crawl}: {len(out)} index slices hold .uk hosts")
+    return out
 
 
 def all_slices(crawl):
