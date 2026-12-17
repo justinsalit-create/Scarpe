@@ -169,6 +169,20 @@ def crawl(url):
     return out
 
 
+GENERIC_WORDS = {"the", "and", "ltd", "limited", "company", "bakery", "bakers", "cafe", "coffee", "shop", "store",
+                 "farm", "foods", "food", "kitchen", "cakes", "cake", "deli", "brewery", "brewing", "distillery",
+                 "roasters", "roastery", "house", "uk", "co", "of", "&"}
+
+
+def name_on_site(name, dom, title):
+    """True when a distinctive word of the listed name is in the domain or the homepage title."""
+    words = [w for w in re.findall(r"[a-z0-9]+", name.lower().replace("'", "")) if len(w) >= 4 and w not in GENERIC_WORDS]
+    if not words:
+        words = [w for w in re.findall(r"[a-z0-9]+", name.lower()) if len(w) >= 3]
+    hay = re.sub(r"[^a-z0-9]", "", dom.lower()) + " " + title.lower()
+    return any(w in hay for w in words) or not words
+
+
 def rank(e):
     local = e.split("@")[0]
     for i, r in enumerate(RANK):
@@ -320,6 +334,8 @@ def main():
             fd = domain(rec["final"])
             if fd in dom_known and fd != d:
                 continue
+            if not name_on_site(p["name"], fd, rec.get("title") or ""):
+                continue  # map data sometimes links another business's site
             src = {}
             for e, purl in rec["found"]:
                 src.setdefault(emails.clean(e) or "", purl)
