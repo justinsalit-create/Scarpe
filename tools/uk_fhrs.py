@@ -54,19 +54,58 @@ def makers():
     return out
 
 
+CH_URL = "https://download.companieshouse.gov.uk/"
+CH_LIST = os.path.join(ub.CACHE, "ch_food.json")
+CH_SIC = re.compile(r"^(10\d\d\d|11\d\d\d) ")
+
+
+def ch_companies():
+    """Active companies with a food or drink manufacturing SIC code (10xxx, 11xxx) from Companies House Basic
+    Company Data (free bulk download, Open Government Licence)."""
+    if os.path.exists(CH_LIST):
+        return json.load(open(CH_LIST))
+    import csv, io, zipfile, urllib.request
+    _, page = http.get(CH_URL + "en_output.html", timeout=60)
+    files = sorted(set(re.findall(r"BasicCompanyData-[\d-]+-part\d+_\d+\.zip", page)))
+    out = []
+    for f in files:
+        tmp = os.path.join(ub.CACHE, "ch_part.zip")
+        urllib.request.urlretrieve(CH_URL + f, tmp)
+        with zipfile.ZipFile(tmp) as z:
+            for r in csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]), encoding="utf-8", errors="replace")):
+                r = {k.strip(): (v or "") for k, v in r.items() if k}
+                sics = [r.get(f"SICCode.SicText_{i}") or "" for i in range(1, 5)]
+                sic = next((x for x in sics if CH_SIC.match(x)), "")
+                if not sic or r.get("CompanyStatus") != "Active":
+                    continue
+                out.append({"name": r["CompanyName"].strip(), "postcode": r.get("RegAddress.PostCode", ""),
+                            "phone": "", "area": r.get("RegAddress.PostTown", "").strip(), "type": 7839,
+                            "address": ", ".join(x for x in (r.get("RegAddress.AddressLine1", ""),
+                                                             r.get("RegAddress.PostTown", "")) if x),
+                            "id": "CH" + r.get("CompanyNumber", "").strip(), "sic": sic.split(" - ")[-1]})
+        os.remove(tmp)
+    json.dump(out, open(CH_LIST, "w"))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--source", choices=["fhrs", "ch"], default="fhrs")
     a = ap.parse_args()
+    ch = a.source == "ch"
+    global DONE
+    if ch:
+        DONE = os.path.join(ub.CACHE, "ch_done.jsonl")
     t0 = time.time()
     discover.configure(city_word="", country_code="44")
     dns = discover.DNS()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = makers()
+    allm = ch_companies() if ch else makers()
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
@@ -75,8 +114,11 @@ def main():
             continue
         seen.add(key)
         todo.append(m)
-    ub.log(f"FHRS route: {len(allm)} makers/packers, importers and growers; {len(todo)} to look up")
-    pending = os.path.join(ub.CACHE, "fhrs_pending.jsonl")
+    label = "Companies House" if ch else "FSA register"
+    via = ("Companies House food/drink manufacturer (SIC 10/11), website verified by postcode" if ch else
+           "FSA food hygiene register (website verified by postcode)")
+    ub.log(f"{label} route: {len(allm)} food makers listed; {len(todo)} to look up")
+    pending = os.path.join(ub.CACHE, f"{a.source}_pending.jsonl")
     batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
 
     def work(m):
@@ -112,22 +154,22 @@ def main():
             em_known.update(good)
             dom_known.update({d, ub.domain(rec["final"])})
             url = urllib.parse.urlunparse(urllib.parse.urlparse(rec["final"])._replace(query="", fragment=""))
-            batch.append({"brand": m["name"], "website": url, "email": good[0], "other_emails": "; ".join(good[1:4]),
-                          "category": TYPES[m["type"]], "city": m["area"].title(), "region": "", "country": "UK",
+            batch.append({"brand": re.sub(r"\s+(Limited|Ltd\.?|Plc|Llp)$", "", m["name"].title() if m["name"].isupper() else m["name"], flags=re.I), "website": url, "email": good[0], "other_emails": "; ".join(good[1:4]),
+                          "category": m.get("sic") or TYPES[m["type"]], "city": m["area"].title(), "region": "", "country": "UK",
                           "postcode": m["postcode"], "phone": m["phone"], "source_url": src.get(good[0], url),
-                          "found_via": "FSA food hygiene register (website verified by postcode)", "mx": "ok",
+                          "found_via": via, "mx": "ok",
                           "verified_date": datetime.date.today().isoformat()})
             found += 1
             with open(pending, "a") as fh:
                 fh.write(json.dumps(batch[-1]) + "\n")
             if len(batch) >= a.round_size:
-                ub.write_round(batch, "FSA register")
+                ub.write_round(batch, label)
                 batch = []
                 open(pending, "w").close()
     if batch:
-        ub.write_round(batch, "FSA register")
+        ub.write_round(batch, label)
         open(pending, "w").close()
-    ub.log(f"FHRS route: +{found} brands this run")
+    ub.log(f"{label} route: +{found} brands this run")
 
 
 if __name__ == "__main__":

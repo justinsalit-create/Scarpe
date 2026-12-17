@@ -279,8 +279,10 @@ def status():
               "5. **FSA food hygiene register** (Open Government Licence): every Manufacturer/packer, Importer/exporter",
               "   and Farmer/grower (16,416). The website is found from the name and accepted only if the site shows",
               "   the same postcode or phone; then crawled for its published email.",
-              "6. Next: Companies House food SIC codes matched to websites, award and trade-show exhibitor lists,",
-              "   more regional food body directories."]
+              "6. **Companies House** (Basic Company Data, Open Government Licence): 29,696 active companies with a",
+              "   food or drink manufacturing SIC code (10xxx, 11xxx). Website found from the name, accepted only if the",
+              "   site shows the registered postcode; then crawled for its published email.",
+              "7. Next: award and trade-show exhibitor lists, more regional food body directories."]
     open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines) + "\n")
 
 
