@@ -795,6 +795,10 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "official lists" not in passes:
         official_lists(state, mx, workers, all_towns, finish)
 
+    if "ohio breweries" not in passes:
+        import columbus_official
+        official_lists(state, mx, workers, all_towns, finish, columbus_official.ohio_breweries(), "ohio breweries")
+
     if "producers: osu directory" not in passes:
         osu_producers(state, mx, workers, all_towns, finish)
 
@@ -958,13 +962,13 @@ OFFICIAL_SKIP = re.compile(r"restaurantji|menupix|toasttab|toast\.app|clover\.co
                            r"business\.site|doubletree|knox\.net|matterport", re.I)
 
 
-def official_lists(state, mx, workers, all_towns, finish):
+def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="official lists"):
     """Health-licence and visitor-bureau lists (tools/columbus_official.py). A listed venue that is already in
     the file gets the listing's website when it has none (site must name it); a new venue is added with its
     website when the site loads and names it, or without contacts (for the social lane) when the listing is a
     current food licence or a visitor-bureau food listing."""
     import columbus_official
-    recs = columbus_official.harvest(FOOD_WORDS)
+    recs = columbus_official.harvest(FOOD_WORDS) if recs is None else recs
     town_by_lower = {t.lower(): t for t in all_towns}
     by_phone, by_site, by_city = {}, {}, {}
     for r in state.rows:
@@ -984,7 +988,8 @@ def official_lists(state, mx, workers, all_towns, finish):
             continue
         city = x["city"].replace("-", " ").strip()
         knox_town = next((t for t in all_towns if t.lower() in name.lower()), "") if not city else ""
-        city = town_by_lower.get(city.lower()) or knox_town or f"Rest of {OFFICIAL_COUNTY[x['source']]} County"
+        city = town_by_lower.get(city.lower()) or knox_town or (
+            f"Rest of {OFFICIAL_COUNTY[x['source']]} County" if x["source"] in OFFICIAL_COUNTY else "")
         if city not in all_towns:
             continue
         if x["source"].startswith("Columbus Public Health"):  # licence names: UPPER CASE with store numbers
@@ -1011,7 +1016,7 @@ def official_lists(state, mx, workers, all_towns, finish):
             jobs.append((row, w, True))
         else:
             plain.append(row)
-    log(f"ENRICH official lists: {len(recs)} listings, {sum(not j[2] for j in jobs)} websites for existing venues, "
+    log(f"ENRICH {pass_name}: {len(recs)} listings, {sum(not j[2] for j in jobs)} websites for existing venues, "
         f"{sum(j[2] for j in jobs)} new venues with a site, {len(plain)} new venues without one")
     form_jobs, gained, added = [], 0, 0
     with cf.ThreadPoolExecutor(workers) as ex:
@@ -1033,8 +1038,8 @@ def official_lists(state, mx, workers, all_towns, finish):
         if not state.find(row):
             state.add(row)
             added += 1
-    log(f"  official lists: +{added} new venues, +{gained} emails")
-    finish("official lists", form_jobs, gained)
+    log(f"  {pass_name}: +{added} new venues, +{gained} emails")
+    finish(pass_name, form_jobs, gained)
 
 
 def osu_producers(state, mx, workers, all_towns, finish):

@@ -94,6 +94,31 @@ def downtown_lancaster():
     return out
 
 
+def ohio_breweries():
+    """Ohio Craft Brewers Association brewery pages: name, address (Google Maps link), brewery website."""
+    path = os.path.join(os.path.dirname(CACHE), "ohio_breweries.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    _, t = http.get("https://ohiocraftbeer.org/sitemap_index.xml", timeout=30)
+    out = []
+    for loc in re.findall(r"<loc>([^<]+/breweries/[^<]+)</loc>", t):
+        try:
+            _, p = http.get(loc, timeout=20)
+        except Exception:  # noqa: BLE001
+            continue
+        name = re.sub(r"<[^>]+>|\s+", " ", (re.findall(r"<h1[^>]*>(.*?)</h1>", p, re.S) or [""])[0]).strip()
+        m = re.search(r"google\.com/maps/place/([^/@\"]+)", p)
+        addr = urllib.parse.unquote_plus(m.group(1)) if m else ""
+        cm = re.search(r",\s*([A-Za-z .]+),\s*OH\b", addr)
+        links = [u for u in re.findall(r'href="(https?://[^"]+)"', p)
+                 if not SKIP_LINK.search(u) and not re.search(r"ohiocraftbeer|ocbapac|winterwarmer|googleapis", u)]
+        out.append({"source": "Ohio Craft Brewers Association", "name": name, "address": addr,
+                    "city": cm.group(1).strip() if cm else "", "phone": "", "website": links[0] if links else "",
+                    "category": "Brewery"})
+    json.dump(out, open(path, "w"))
+    return out
+
+
 def harvest(food_words, refresh=False):
     if os.path.exists(CACHE) and not refresh:
         return json.load(open(CACHE))
