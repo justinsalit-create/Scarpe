@@ -792,6 +792,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
                     log(f"  discovery 2 {n}/{len(todo)}: {found} websites, +{gained} emails")
         finish("website discovery 2", form_jobs, gained)
 
+    if "official lists" not in passes:
+        official_lists(state, mx, workers, all_towns, finish)
+
     if "producers: osu directory" not in passes:
         osu_producers(state, mx, workers, all_towns, finish)
 
@@ -947,6 +950,88 @@ def yellowpages_pass(state, mx, workers, all_towns, finish, passes, done_path):
     # A partial run records a different name, so the next run continues the harvest from the cached towns.
     finish("listings: yellowpages" if not left else f"listings: yellowpages (partial, {len(left)} towns left)",
            form_jobs, gained)
+
+
+OFFICIAL_COUNTY = {"Columbus Public Health inspections": "Franklin", "Explore Licking County directory": "Licking",
+                   "Visit Knox County": "Knox"}
+OFFICIAL_SKIP = re.compile(r"restaurantji|menupix|toasttab|toast\.app|clover\.com|cloveronline|ohiowines|"
+                           r"business\.site|doubletree|knox\.net|matterport", re.I)
+
+
+def official_lists(state, mx, workers, all_towns, finish):
+    """Health-licence and visitor-bureau lists (tools/columbus_official.py). A listed venue that is already in
+    the file gets the listing's website when it has none (site must name it); a new venue is added with its
+    website when the site loads and names it, or without contacts (for the social lane) when the listing is a
+    current food licence or a visitor-bureau food listing."""
+    import columbus_official
+    recs = columbus_official.harvest(FOOD_WORDS)
+    town_by_lower = {t.lower(): t for t in all_towns}
+    by_phone, by_site, by_city = {}, {}, {}
+    for r in state.rows:
+        p = names.phone_key(r["phone"], "1")
+        if p:
+            by_phone.setdefault(p, r)
+        if r["website"]:
+            by_site.setdefault(names.site_key(r["website"]), r)
+        by_city.setdefault(r["city"], []).append(r)
+    jobs, plain, seen = [], [], set()
+    for x in recs:
+        w = (re.findall(r"https?://\S+", x["website"] or "") or [""])[-1].strip()
+        if w and (OFFICIAL_SKIP.search(w) or emails.is_aggregator(w) or emails.not_venue_site(w)):
+            w = ""
+        name = re.sub(r"\s+", " ", x["name"]).strip()
+        if not name or NOT_FOOD_NAME.search(name):
+            continue
+        city = x["city"].replace("-", " ").strip()
+        knox_town = next((t for t in all_towns if t.lower() in name.lower()), "") if not city else ""
+        city = town_by_lower.get(city.lower()) or knox_town or f"Rest of {OFFICIAL_COUNTY[x['source']]} County"
+        if city not in all_towns:
+            continue
+        key = (names.fold(name), city)
+        if key in seen:
+            continue
+        seen.add(key)
+        if x["source"].startswith("Columbus Public Health"):
+            name = name.title()
+        p = names.phone_key(x["phone"], "1")
+        match = (by_phone.get(p) if p else None) or (by_site.get(names.site_key(w)) if w else None) or next(
+            (r for r in by_city.get(city, []) if names.names_match(name, r["name"])), None)
+        if match:
+            if not match["website"] and not match["email"] and w and site_belongs(match["name"], w):
+                jobs.append((match, w, False))
+            continue
+        row = {"name": name, "email": "", "instagram": "", "website": "", "contact_form_url": "",
+               "phone": fmt_phone(x["phone"]), "address": x["address"], "city": city,
+               "category": x["category"], "source": x["source"], "verified_date": TODAY, "other_emails": "",
+               "form_status": "", "lat": None, "lon": None}
+        if w and site_belongs(name, w):
+            jobs.append((row, w, True))
+        else:
+            plain.append(row)
+    log(f"ENRICH official lists: {len(recs)} listings, {sum(not j[2] for j in jobs)} websites for existing venues, "
+        f"{sum(j[2] for j in jobs)} new venues with a site, {len(plain)} new venues without one")
+    form_jobs, gained, added = [], 0, 0
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for (row, w, new), rec in zip(jobs, ex.map(lambda j: crawl_site(j[1]), jobs)):
+            if not rec or rec.get("status") != "ok" or state.find_other(row, w):
+                if new:
+                    plain.append(row)
+                continue
+            row["website"] = w
+            if new:
+                if state.find(row):
+                    continue
+                state.add(row)
+                added += 1
+            else:
+                row["source"] += f" + website from official list"
+            gained += apply_site(row, rec, w, mx, form_jobs)
+    for row in plain:
+        if not state.find(row):
+            state.add(row)
+            added += 1
+    log(f"  official lists: +{added} new venues, +{gained} emails")
+    finish("official lists", form_jobs, gained)
 
 
 def osu_producers(state, mx, workers, all_towns, finish):
