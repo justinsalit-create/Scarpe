@@ -316,7 +316,8 @@ def main():
                 for e in good:
                     em_known.add(e)
                 dom_known.update({d, fd})
-            batch.append({"brand": p["name"], "website": rec["final"], "email": good[0],
+            site = urllib.parse.urlunparse(urllib.parse.urlparse(rec["final"])._replace(query="", fragment=""))
+            batch.append({"brand": p["name"], "website": site, "email": good[0],
                           "other_emails": "; ".join(good[1:4]), "category": CATEGORIES.get(p["category"], ""),
                           "city": p["city"], "region": p["region"], "country": "UK", "postcode": p["postcode"],
                           "phone": p["phone"], "source_url": src.get(good[0], rec["final"]),
