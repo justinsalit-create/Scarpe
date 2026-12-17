@@ -282,7 +282,11 @@ def status():
               "6. **Companies House** (Basic Company Data, Open Government Licence): 29,696 active companies with a",
               "   food or drink manufacturing SIC code (10xxx, 11xxx). Website found from the name, accepted only if the",
               "   site shows the registered postcode; then crawled for its published email.",
-              "7. Next: award and trade-show exhibitor lists, more regional food body directories."]
+              "7. **SALSA approved supplier directory** (small UK food and drink producers): each public supplier",
+              "   profile gives the website and email; the brand's own site is crawled and MX-checked.",
+              "8. Directories added from research: Specialist Cheesemakers, Love British Food, Surrey Hills, Visit",
+              "   Lancashire, Somerset Farmers' Markets, Pasture for Life, Made in Britain, county vineyard trails and more.",
+              "9. Next: Great Taste award producers, trade-show exhibitor lists (ASP platforms), Wikidata, OpenStreetMap."]
     open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines) + "\n")
 
 
