@@ -1,0 +1,219 @@
+"""UK brand lane, route 3: food & drink directories, award lists, market trader lists and member directories
+that link to each brand's own website (sources verified 2026-12-17, see results/uk/STATUS.md).
+
+Per source: seed pages (HTML listing, sitemap XML, or a WP Google Maps markers JSON) -> either the brand links
+on the listing itself, or profile pages (matched by a URL pattern) -> the brand's website link (and any email
+shown on the profile). Each brand site is then checked exactly as in tools/uk_brands.py: live, UK signal,
+email published on the brand's own site / own domain, MX check, dedupe. Round files go to results/uk/.
+"""
+import argparse
+import concurrent.futures as cf
+import datetime
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from londonfood import emails, http, validate  # noqa: E402
+import uk_brands as ub  # noqa: E402
+
+LETTERS = "abcdefghijklmnopqrstuvwxyz"
+# name: (seed urls, profile url regex or None (brand links are on the listing), default category)
+SOURCES = {
+    "Beer Today brewery directory": (
+        ["https://beertoday.co.uk/directory/breweries/breweries-1-to-9/",
+         "https://beertoday.co.uk/directory/breweries/b/", "https://beertoday.co.uk/directory/breweries/breweries-w-2/",
+         "https://beertoday.co.uk/directory/breweries/cuckoo-breweries-0124/"]
+        + [f"https://beertoday.co.uk/directory/breweries/breweries-{c}/" for c in LETTERS if c not in "bw"],
+        None, "Beer & cider"),
+    "Sussex Food & Drink directory": (["https://sussexfoodanddrink.org/wp-json/wpgmza/v1/markers"], None,
+                                      "Speciality food"),
+    "Roasterlist UK roasters": (["https://roasterlist.pages.dev/uk-coffee-roasters/",
+                                 "https://roasterlist.pages.dev/wholesale-coffee-roasters/"], r"/roaster/[^/]+/?$",
+                                "Coffee & tea"),
+    "Food & Drink Wales directory": (["https://foodinnovation.wales/directory-entry-sitemap.xml"],
+                                     r"/directory-entry/[^/]+/?$", "Speciality food"),
+    "BBC Good Food Show exhibitors": (["https://www.goodfoodshow.com/exhibitor-sitemap.xml"],
+                                      r"/exhibitor-list/[^/]+/?$", "Speciality food"),
+    "Hampshire Fare members": (["https://hampshirefare.co.uk/directory-search/"] +
+                               [f"https://hampshirefare.co.uk/directory-search/page/{n}/" for n in range(2, 48)],
+                               r"/member/[^/]+/?$", "Speciality food"),
+    "Speciality Food Magazine directory": ([f"https://www.specialityfoodmagazine.com/directory/{c}"
+                                            for c in list(LETTERS[:23]) + ["xyz"]], None, "Speciality food"),
+    "Gin Guild Ginopedia": (["https://www.theginguild.com/the-ginopedia/gins-producers/",
+                             "https://www.theginguild.com/the-ginopedia/gin-distilleries/"],
+                            r"/ginopedia/gin-(producers|distillery)/[^/]+/?$", "Spirits"),
+    "Great British Food Awards": (["https://greatbritishfoodawards.com/best-british-food-and-drink"],
+                                  r"/best-british-food-and-drink/[^/]+/?$", "Speciality food"),
+    "Food Drink Devon members": ([f"https://food-and-drink-devon.destination-vouchers.co.uk/members?page={n}"
+                                  for n in range(1, 22)], r"/members/[^/?]+$", "Speciality food"),
+    "Produced in Kent": (["https://producedinkent.co.uk/sitemap.xml"], r"/producers/[^/]+/?$", "Speciality food"),
+    "London Farmers' Markets producers": (["https://www.lfm.org.uk/producers/"], r"/producers/[^/]+/?$",
+                                          "Speciality food"),
+    "Deliciously Yorkshire members": (["https://deliciouslyorkshire.co.uk/our-members/"] +
+                                      [f"https://deliciouslyorkshire.co.uk/member_category/{r}/page/{n}/"
+                                       for r in ("west-yorkshire-4", "north-yorkshire", "south-yorkshire",
+                                                 "east-yorkshire") for n in range(1, 8)],
+                                      r"/member/[^/]+/?$", "Speciality food"),
+    "Borough Market traders": (["https://boroughmarket.org.uk/sitemap_index.xml"], r"/traders/[^/]+/?$",
+                               "Speciality food"),
+    "Taste of London producers": (["https://london.tastefestivals.com/artisan-producers/"], None, "Speciality food"),
+    "Scotch Whisky Association members": (["https://scotch-whisky.org.uk/join-us/members-directory"], None,
+                                          "Spirits"),
+    "UKTIA tea directory": (["https://www.tea.co.uk/tea-directory/businesses"], None, "Coffee & tea"),
+    "Free From Food Awards winners": (["https://freefromfoodawards.co.uk/2021-winners/",
+                                       "https://freefromfoodawards.co.uk/2020-winners/",
+                                       "https://freefromfoodawards.co.uk/halloween-medallists/",
+                                       "https://freefromfoodawards.co.uk/2014-2019-winners/"], None, "Speciality food"),
+    "Made in Cumbria": (["https://madeincumbria.co.uk/directory-sitemap.xml"], r"/directory/[^/]+/?$",
+                        "Speciality food"),
+    "Cider UK members": (["https://cideruk.com/meet-our-members/"], None, "Beer & cider"),
+    "English Whisky Guild": (["https://www.englishwhiskyguild.com/"], None, "Spirits"),
+    "Genuine Jersey producers": (["https://www.genuinejersey.je/members/"], r"/producers/[^/]+/?$",
+                                 "Speciality food"),
+}
+SKIP = re.compile(r"facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
+                  r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
+                  r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
+                  r"shopify\.com|squarespace\.com|wix\.com|vimeo|spotify|whatsapp|paypal|stripe|trustpilot|"
+                  r"gov\.uk|nhs\.uk|bbc\.|issuu|flickr|tumblr|ticketmaster|sentry|doubleclick|addthis|sharethis|"
+                  r"pages\.dev|roasterlist|sussexfoodanddrink|destination-vouchers|recaptcha|maps\.|openstreetmap|mapbox|unpkg|jsdelivr", re.I)
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
+DONE = os.path.join(ub.CACHE, "dir_done.json")
+
+
+def fetch(url):
+    try:
+        return http.get(url, timeout=25, headers=UA)
+    except TypeError:
+        return http.get(url, timeout=25)
+
+
+def ext_links(page, base):
+    host = ub.domain(base)
+    out = []
+    for u in re.findall(r'(?:href=|"link"\s*:\s*|"url"\s*:\s*|"website"\s*:\s*)["\']?(https?:\\?/\\?/[^"\'\s<>]+)', page):
+        u = u.replace("\\/", "/")
+        d = ub.domain(u)
+        if d and d != host and not d.endswith("." + host) and not SKIP.search(d) and "." in d:
+            out.append(u)
+    return list(dict.fromkeys(out))
+
+
+def candidates(name, seeds, prof):
+    """[(brand site url, label, profile page url or '', emails on profile)]"""
+    out, profiles = [], []
+    for s in seeds:
+        try:
+            final, page = fetch(s)
+        except Exception:  # noqa: BLE001
+            continue
+        if s.endswith(".xml"):
+            locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", page)
+            subs = [l for l in locs if l.endswith(".xml")]
+            for sub in subs[:40]:
+                try:
+                    locs += re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", fetch(sub)[1])
+                except Exception:  # noqa: BLE001
+                    pass
+            profiles += [l for l in locs if prof and re.search(prof, urllib.parse.urlparse(l).path)]
+        elif prof:
+            profiles += [urllib.parse.urljoin(final, h) for h in re.findall(r'href="([^"#]+)"', page)
+                         if re.search(prof, urllib.parse.urlparse(urllib.parse.urljoin(final, h)).path)]
+        else:
+            out += [(u, "", s, []) for u in ext_links(page, final)]
+    profiles = list(dict.fromkeys(profiles))
+
+    def prof_page(p):
+        try:
+            final, page = fetch(p)
+        except Exception:  # noqa: BLE001
+            return None
+        links = ext_links(page, final)
+        if not links:
+            return None
+        t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S) or re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
+        label = re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip() if t else ""
+        label = re.split(r"\s+[|\-–]\s+", label)[0]
+        return links[0], label, p, emails.extract_emails(page)
+
+    with cf.ThreadPoolExecutor(8) as ex:
+        out += [r for r in ex.map(prof_page, profiles) if r]
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--max-minutes", type=float, default=100)
+    ap.add_argument("--round-size", type=int, default=150)
+    a = ap.parse_args()
+    t0 = time.time()
+    mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
+    em_known, dom_known = ub.known()
+    done = json.load(open(DONE)) if os.path.exists(DONE) else {"sources": [], "domains": []}
+    dom_done = set(done["domains"])
+    pending = os.path.join(ub.CACHE, "dir_pending.jsonl")
+    batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
+    ub.log(f"directories route: {len(SOURCES) - len(done['sources'])} sources to go")
+    for name, (seeds, prof, cat) in SOURCES.items():
+        if name in done["sources"]:
+            continue
+        if time.time() - t0 > a.max_minutes * 60:
+            break
+        cands = candidates(name, seeds, prof)
+        cands = [c for c in cands if ub.domain(c[0]) not in dom_known and ub.domain(c[0]) not in dom_done]
+        uniq = {}
+        for c in cands:
+            uniq.setdefault(ub.domain(c[0]), c)
+        found = 0
+
+        def work(c):
+            return c, ub.crawl(c[0])
+
+        with cf.ThreadPoolExecutor(12) as ex:
+            for (url, label, src, prof_emails), rec in ex.map(work, uniq.values()):
+                d = ub.domain(url)
+                dom_done.add(d)
+                if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk")):
+                    continue
+                srcmap = {}
+                for e, purl in rec["found"]:
+                    srcmap.setdefault(emails.clean(e) or "", purl)
+                for e in prof_emails:
+                    srcmap.setdefault(emails.clean(e) or "", src)
+                good = [e for e in emails.valid_emails(list(srcmap), [url, rec["final"]])
+                        if not emails.NO_OUTREACH.search(e) and e not in em_known]
+                good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
+                if not good:
+                    continue
+                em_known.update(good)
+                dom_known.update({d, ub.domain(rec["final"])})
+                brand = label or re.split(r"\s+[|\-–:]\s+", rec.get("title") or d)[0][:80] or d
+                site = urllib.parse.urlunparse(urllib.parse.urlparse(rec["final"])._replace(query="", fragment=""))
+                batch.append({"brand": brand, "website": site, "email": good[0], "other_emails": "; ".join(good[1:4]),
+                              "category": cat, "city": "", "region": "", "country": "UK", "postcode": "", "phone": "",
+                              "source_url": srcmap.get(good[0], rec["final"]), "found_via": f"{name} (directory)",
+                              "mx": "ok", "verified_date": datetime.date.today().isoformat()})
+                found += 1
+                with open(pending, "a") as fh:
+                    fh.write(json.dumps(batch[-1]) + "\n")
+                if len(batch) >= a.round_size:
+                    ub.write_round(batch, "directories")
+                    batch = []
+                    open(pending, "w").close()
+        done["sources"].append(name)
+        done["domains"] = sorted(dom_done)
+        json.dump(done, open(DONE, "w"))
+        ub.log(f"directory {name}: {len(uniq)} new brand sites, +{found} brands")
+    if batch:
+        ub.write_round(batch, "directories")
+        open(pending, "w").close()
+
+
+if __name__ == "__main__":
+    main()

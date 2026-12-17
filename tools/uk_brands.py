@@ -188,17 +188,21 @@ FIELDS = ["brand", "website", "email", "other_emails", "category", "city", "regi
           "phone", "source_url", "found_via", "mx", "verified_date"]
 
 
-def write_round(rows):
+def write_round(rows, route="Overture Maps"):
+    """Next round file. Numbering is under a lock because several UK routes run side by side."""
+    import fcntl
     os.makedirs(OUT, exist_ok=True)
-    n = next_round()
-    path = os.path.join(OUT, f"uk_brands_round{n:02d}.csv")
-    with open(path, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
-        w.writeheader()
-        w.writerows(rows)
-    status()
-    git_commit(f"UK lane: round {n:02d}, {len(rows)} new brands")
-    log(f"round {n:02d}: {len(rows)} brands written and pushed")
+    with open("/tmp/uk_round.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        n = next_round()
+        path = os.path.join(OUT, f"uk_brands_round{n:02d}.csv")
+        with open(path, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=FIELDS)
+            w.writeheader()
+            w.writerows(rows)
+        status()
+        git_commit(f"UK lane: round {n:02d}, {len(rows)} new brands ({route})")
+    log(f"round {n:02d}: {len(rows)} brands written and pushed ({route})")
 
 
 def git_commit(msg):
@@ -241,8 +245,21 @@ def status():
              "key-only CSV (email, domain) into results/uk/ and later rounds will dedupe against it.", "",
              "| Category | Brands |", "|---|---:|"]
     lines += [f"| {c} | {n} |" for c, n in sorted(cats.items(), key=lambda kv: -kv[1])]
-    lines += ["", "Source so far: Overture Maps places (GB, brand-like categories with a website), then each",
-              "brand's own site. Next: trade directories, awards lists, markets and retailer brand pages."]
+    via = {}
+    for r in rows:
+        k = re.sub(r"\s*\(.*", "", r.get("found_via") or "")
+        k = re.sub(r"CC-MAIN-\S+ ", "", k)
+        via[k] = via.get(k, 0) + 1
+    lines += ["", "| Route | Brands |", "|---|---:|"] + [f"| {k} | {n} |" for k, n in sorted(via.items(), key=lambda kv: -kv[1])]
+    lines += ["", "## Routes", "",
+              "1. **Overture Maps places** (open map data): GB places in 44 brand-like categories that list a website;",
+              "   each brand's own homepage plus contact, about, wholesale, trade, press and partner pages.",
+              "2. **Common Crawl** (open web archive, 3 most recent crawls): .uk contact, about, wholesale and press",
+              "   pages on sites whose name has a food, drink or lifestyle word. The archived page gives the email;",
+              "   the live homepage is then checked once so dead sites are dropped.",
+              "3. Next: Web Data Commons schema.org email records (.uk LocalBusiness/Organization), FSA food hygiene",
+              "   open data (Manufacturers/packers) and Companies House food SIC codes matched to websites, award and",
+              "   trade-show exhibitor lists, regional food body directories."]
     open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines) + "\n")
 
 
