@@ -364,7 +364,14 @@ def status():
               "   profile gives the website and email; the brand's own site is crawled and MX-checked.",
               "8. Directories added from research: Specialist Cheesemakers, Love British Food, Surrey Hills, Visit",
               "   Lancashire, Somerset Farmers' Markets, Pasture for Life, Made in Britain, county vineyard trails and more.",
-              "9. Next: Great Taste award producers, trade-show exhibitor lists (ASP platforms), Wikidata, OpenStreetMap."]
+              "9. Research wave 2: Make It British round-ups, Free From Skincare finalists, UKFT members, Artisan Founder,",
+              "   Highland Food & Drink, Scottish Food Guide, Dumfries & Galloway, Burghley exhibitors, Fairtrade brands,",
+              "   Positive Luxury, Undiscovered Scotland, Wikidata breweries/wineries/distilleries and more.",
+              "10. Overture widened to 74 categories; Common Crawl widened to 13 crawls (2025-33 to 2026-47).",
+              "Every round passes a final check: not already in an earlier round, not a service business (salon,",
+              "clinic, therapist), not a college, council or media site, website not a closed shop page.",
+              "Checked and dropped: Great Taste (bot check), asp.events trade-show sites (no websites on profiles),",
+              "wholesaler brand pages (no links), sites behind 403 or Cloudflare."]
     open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines) + "\n")
 
 
