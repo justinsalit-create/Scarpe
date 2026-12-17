@@ -271,7 +271,12 @@ def main():
         seen.add(d)
         todo.append(p)
     log(f"{len(todo)} new brand sites to check ({len(done)} already checked)")
-    batch = []
+    pending = os.path.join(CACHE, "pending.jsonl")  # rows found but not yet in a round file (survive a kill)
+    batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
+    if len(batch) >= a.round_size:
+        write_round(batch)
+        batch = []
+        open(pending, "w").close()
 
     def work(p):
         return p, crawl(p["website"])
@@ -317,11 +322,15 @@ def main():
                           "phone": p["phone"], "source_url": src.get(good[0], rec["final"]),
                           "found_via": f"Overture Maps ({p['category']})", "mx": "ok",
                           "verified_date": datetime.date.today().isoformat()})
+            with open(pending, "a") as fh:
+                fh.write(json.dumps(batch[-1]) + "\n")
             if len(batch) >= a.round_size:
                 write_round(batch)
                 batch = []
+                open(pending, "w").close()
     if batch:
         write_round(batch)
+        open(pending, "w").close()
     status()
     log("stopped (time limit or list exhausted)")
 
