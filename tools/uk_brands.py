@@ -271,9 +271,16 @@ def status():
               "2. **Common Crawl** (open web archive, 3 most recent crawls): .uk contact, about, wholesale and press",
               "   pages on sites whose name has a food, drink or lifestyle word. The archived page gives the email;",
               "   the live homepage is then checked once so dead sites are dropped.",
-              "3. Next: Web Data Commons schema.org email records (.uk LocalBusiness/Organization), FSA food hygiene",
-              "   open data (Manufacturers/packers) and Companies House food SIC codes matched to websites, award and",
-              "   trade-show exhibitor lists, regional food body directories."]
+              "3. **Food and drink directories** (22 member, regional food body, show and trade lists, e.g. Roasterlist,",
+              "   Sussex, Wales, Hampshire Fare, Kent, Beer Today, Speciality Food, LFM, Borough Market, SWA, Free From):",
+              "   each listed brand's own website is crawled for its published email.",
+              "4. **Web Data Commons** (schema.org email records extracted from Common Crawl, LocalBusiness,",
+              "   Restaurant, Organization and Product): .uk sites whose live homepage is a food or drink business.",
+              "5. **FSA food hygiene register** (Open Government Licence): every Manufacturer/packer, Importer/exporter",
+              "   and Farmer/grower (16,416). The website is found from the name and accepted only if the site shows",
+              "   the same postcode or phone; then crawled for its published email.",
+              "6. Next: Companies House food SIC codes matched to websites, award and trade-show exhibitor lists,",
+              "   more regional food body directories."]
     open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines) + "\n")
 
 

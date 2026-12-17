@@ -1,0 +1,134 @@
+"""UK brand lane, route 5: Food Standards Agency hygiene-rating open data (Open Government Licence).
+
+Every UK food business registered with a council is in the FHRS. Business type "Manufacturers/packers" (plus
+"Importers/Exporters" and "Farmers/growers") lists the food makers: name, address, postcode, no website. For
+each one the website is found by name (candidate domains from the name, then the site must show the business's
+postcode or phone, as in the London venue pipeline: tools never guess a website without that proof). The site is
+then checked like every other UK route (own-domain email, MX, dedupe) and written to round files.
+"""
+import argparse
+import concurrent.futures as cf
+import datetime
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from londonfood import discover, emails, http, validate  # noqa: E402
+import uk_brands as ub  # noqa: E402
+
+TYPES = {7839: "Food producer", 14: "Food producer", 7838: "Farm & farm shop"}
+API = "https://api.ratings.food.gov.uk/Establishments?businessTypeId={t}&pageSize=1000&pageNumber={n}"
+LIST = os.path.join(ub.CACHE, "fhrs_makers.json")
+DONE = os.path.join(ub.CACHE, "fhrs_done.jsonl")
+SKIP_NAME = re.compile(r"\b(school|academy|hospital|nhs|prison|council|church|club|hotel|nursery|care home|"
+                       r"tesco|sainsbury|asda|morrisons|aldi|lidl|waitrose|co-?op|greggs|mcdonald|kfc|subway|"
+                       r"domino|pizza hut|costa|starbucks|unit \d|ltd t/a)\b", re.I)
+
+
+def makers():
+    if os.path.exists(LIST):
+        return json.load(open(LIST))
+    out = []
+    for t in TYPES:
+        n = 1
+        while True:
+            _, body = http.get(API.format(t=t, n=n), timeout=120, headers={"x-api-version": "2"}, max_bytes=60_000_000)
+            est = json.loads(body).get("establishments", [])
+            for e in est:
+                area = next((e.get(k) for k in ("AddressLine4", "AddressLine3", "AddressLine2") if e.get(k)), "")
+                out.append({"name": (e.get("BusinessName") or "").strip(), "postcode": e.get("PostCode") or "",
+                            "phone": e.get("Phone") or "", "area": area.strip(), "type": t,
+                            "address": ", ".join(x for x in (e.get(f"AddressLine{i}") for i in range(1, 5)) if x),
+                            "id": e.get("FHRSID")})
+            if len(est) < 1000:
+                break
+            n += 1
+            time.sleep(1)
+    json.dump(out, open(LIST, "w"))
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--max-minutes", type=float, default=100)
+    ap.add_argument("--round-size", type=int, default=150)
+    ap.add_argument("--workers", type=int, default=16)
+    a = ap.parse_args()
+    t0 = time.time()
+    discover.configure(city_word="", country_code="44")
+    dns = discover.DNS()
+    mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
+    em_known, dom_known = ub.known()
+    done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
+    allm = makers()
+    todo, seen = [], set()
+    for m in allm:
+        key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
+        if m["id"] in done or not m["postcode"] or key in seen or SKIP_NAME.search(m["name"]) \
+                or not discover.usable(m["name"]):
+            continue
+        seen.add(key)
+        todo.append(m)
+    ub.log(f"FHRS route: {len(allm)} makers/packers, importers and growers; {len(todo)} to look up")
+    pending = os.path.join(ub.CACHE, "fhrs_pending.jsonl")
+    batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
+
+    def work(m):
+        site, why, _ = discover.discover({"name": m["name"], "phone": m["phone"], "postcode": m["postcode"],
+                                          "area": m["area"]}, dns)
+        if not site or ub.domain(site) in dom_known:
+            return m, site, None
+        return m, site, ub.crawl(site)
+
+    found = 0
+    with cf.ThreadPoolExecutor(a.workers) as ex:
+        it = iter(todo)
+        futs = [ex.submit(work, m) for m in [next(it, None) for _ in range(a.workers * 3)] if m]
+        while futs:
+            m, site, rec = futs.pop(0).result()
+            if time.time() - t0 < a.max_minutes * 60:
+                nxt = next(it, None)
+                if nxt:
+                    futs.append(ex.submit(work, nxt))
+            with open(DONE, "a") as fh:
+                fh.write(json.dumps({"id": m["id"], "site": site}) + "\n")
+            if not rec or rec["status"] != "ok":
+                continue
+            d = ub.domain(site)
+            src = {}
+            for e, purl in rec["found"]:
+                src.setdefault(emails.clean(e) or "", purl)
+            good = [e for e in emails.valid_emails(list(src), [site, rec["final"]])
+                    if not emails.NO_OUTREACH.search(e) and e not in em_known]
+            good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
+            if not good:
+                continue
+            em_known.update(good)
+            dom_known.update({d, ub.domain(rec["final"])})
+            url = urllib.parse.urlunparse(urllib.parse.urlparse(rec["final"])._replace(query="", fragment=""))
+            batch.append({"brand": m["name"], "website": url, "email": good[0], "other_emails": "; ".join(good[1:4]),
+                          "category": TYPES[m["type"]], "city": m["area"].title(), "region": "", "country": "UK",
+                          "postcode": m["postcode"], "phone": m["phone"], "source_url": src.get(good[0], url),
+                          "found_via": "FSA food hygiene register (website verified by postcode)", "mx": "ok",
+                          "verified_date": datetime.date.today().isoformat()})
+            found += 1
+            with open(pending, "a") as fh:
+                fh.write(json.dumps(batch[-1]) + "\n")
+            if len(batch) >= a.round_size:
+                ub.write_round(batch, "FSA register")
+                batch = []
+                open(pending, "w").close()
+    if batch:
+        ub.write_round(batch, "FSA register")
+        open(pending, "w").close()
+    ub.log(f"FHRS route: +{found} brands this run")
+
+
+if __name__ == "__main__":
+    main()
