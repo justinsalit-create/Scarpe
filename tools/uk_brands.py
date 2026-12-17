@@ -202,12 +202,59 @@ FIELDS = ["brand", "website", "email", "other_emails", "category", "city", "regi
           "phone", "source_url", "found_via", "mx", "verified_date"]
 
 
+NOT_BRAND = re.compile(r"\.ac\.uk$|\.gov\.uk$|\.nhs\.uk$|\.sch\.uk$|\.police\.uk$|(^|\.)camra\.org\.uk$|theguardian|"
+                       r"farmersguardian|council|^visit[a-z]+\.(com|co\.uk)$|magazine|stormcouriers|dairycouncil|"
+                       r"bbc\.co\.uk|telegraph\.co\.uk|independent\.co\.uk|dailymail|mirror\.co\.uk|thetimes", re.I)
+PLATFORM_EMAIL = re.compile(r"@(wordpress\.com|wix\.com|squarespace\.com|shopify\.com|godaddy\.com|ueni\.com)$", re.I)
+GENERIC_TITLE = re.compile(r"^(home|homepage|home page|welcome|index|shop|about|about us|contact|contact us|"
+                           r"official site|official website)\b", re.I)
+
+
+def clean_brand(name, url):
+    """A short brand name: drop page words ("Home"), pick the title part that matches the domain."""
+    import html as _h
+    name = re.sub(r"\s+", " ", _h.unescape(name or "")).strip()
+    stem = re.sub(r"^www\.", "", domain(url)).split(".")[0].replace("-", "")
+    parts = [p.strip() for p in re.split(r"\s+[|\-–—:•»]\s+", name) if p.strip()]
+    parts = [p for p in parts if not GENERIC_TITLE.match(p)] or parts
+    def score(p):
+        letters = re.sub(r"[^a-z]", "", p.lower())
+        return sum(1 for w in re.findall(r"[a-z]{3,}", p.lower()) if w in stem) - len(p) / 200 - (5 if not letters else 0)
+    best = max(parts, key=score) if parts else ""
+    if not best or GENERIC_TITLE.match(best) and len(best) < 12 or len(best) > 60 and score(best) < 1:
+        best = re.sub(r"[-_]", " ", re.sub(r"^www\.", "", domain(url)).split(".")[0]).title()
+    return best[:80]
+
+
 def write_round(rows, route="Overture Maps"):
     """Next round file. Numbering is under a lock because several UK routes run side by side."""
     import fcntl
     os.makedirs(OUT, exist_ok=True)
     with open("/tmp/uk_round.lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
+        # Several routes run at once, each deduping against what it loaded at its start: check again here
+        # against every round already written, so the same brand never lands in two rounds.
+        ems, doms = set(), set()
+        for f in glob.glob(os.path.join(OUT, "uk_brands_round*.csv")):
+            for r in csv.DictReader(open(f)):
+                ems.update(e.strip().lower() for e in [r["email"]] + r["other_emails"].split(";") if e.strip())
+                doms.add(domain(r["website"]))
+        fresh = []
+        for r in rows:
+            if NOT_BRAND.search(domain(r["website"])) or PLATFORM_EMAIL.search(r["email"]):
+                continue
+            r["brand"] = clean_brand(r["brand"], r["website"])
+            k = {r["email"].lower()} | {e.strip().lower() for e in r["other_emails"].split(";") if e.strip()}
+            if k & ems or domain(r["website"]) in doms:
+                continue
+            ems |= k
+            doms.add(domain(r["website"]))
+            fresh.append(r)
+        if len(fresh) < len(rows):
+            log(f"write_round: {len(rows) - len(fresh)} rows already in an earlier round, dropped")
+        rows = fresh
+        if not rows:
+            return
         n = next_round()
         path = os.path.join(OUT, f"uk_brands_round{n:02d}.csv")
         with open(path, "w", newline="") as f:
