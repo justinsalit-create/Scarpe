@@ -106,8 +106,11 @@ def contact_links(page, base_url, limit=4):
     for href, text in HREF_RX.findall(page):
         if not (CONTACT_HINT.search(href) or CONTACT_HINT.search(re.sub("<[^>]+>", "", text))):
             continue
-        url = urllib.parse.urljoin(base_url, html.unescape(href))
-        parsed = urllib.parse.urlparse(url)
+        try:
+            url = urllib.parse.urljoin(base_url, html.unescape(href))
+            parsed = urllib.parse.urlparse(url)
+        except ValueError:  # malformed href such as "http://[contact-form-7 id=23]"
+            continue
         if parsed.scheme in ("http", "https") and parsed.netloc.lower().removeprefix("www.") == host \
                 and url not in links and url.rstrip("/") != base_url.rstrip("/"):
             links.append(url)

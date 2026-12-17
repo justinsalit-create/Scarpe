@@ -90,6 +90,10 @@ class TestEmails(unittest.TestCase):
         self.assertEqual(emails.contact_links(page, "https://venue.com/"),
                          ["https://venue.com/contact-us", "https://venue.com/about.html"])
 
+    def test_contact_links_skips_malformed_href(self):
+        page = '<a href="http://[contact-form-7 id=23 title=Contact form 1]">Contact</a><a href="/contact">Contact</a>'
+        self.assertEqual(emails.contact_links(page, "https://venue.com/"), ["https://venue.com/contact"])
+
     def test_not_venue_site(self):
         for url in ("https://www.facebook.com/pub", "instagram.com/cafe", "https://x.com/pub", "linktr.ee/bar",
                     "https://www.just-eat.co.uk/restaurants-x", "https://deliveroo.co.uk/menu/x",
