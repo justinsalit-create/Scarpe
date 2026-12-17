@@ -1,0 +1,318 @@
+"""UK food & lifestyle brand lane: NEW UK brands with published business emails, beyond the existing lists.
+
+Source: Overture Maps places in Great Britain / Northern Ireland whose category is a producer or brand-like
+shop (breweries, distilleries, chocolatiers, roasters, delis, health food, farm shops, cosmetics makers...)
+and that list a website. For each site: homepage plus up to 4 same-site contact / about / wholesale / press
+pages. An email is kept only when it was published on the brand's own site and is on the brand's own domain
+(or a free-mail box the site lists); it must pass an MX check. Nothing is guessed, nothing is sent.
+
+Dedupe (by email and by website domain) against: the earlier UK files in results/ (food brands + health
+brands, which the 5,262 send-ready list was built from), the US master list, the excluded brands, and every
+earlier round. Output: muse-claude-handoffs/results/uk/uk_brands_roundNN.csv + STATUS.md, committed per round.
+
+Run: python3 tools/uk_brands.py --max-minutes 100 [--round-size 250]
+"""
+import argparse
+import concurrent.futures as cf
+import csv
+import datetime
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from londonfood import emails, http, overture, validate  # noqa: E402
+
+REPO = "/home/user/hmm-partner-finder"
+HANDOFF = os.path.join(REPO, "muse-claude-handoffs")
+OUT = os.path.join(HANDOFF, "results", "uk")
+CACHE = os.path.expanduser("~/.foodcontacts-cache/uk")
+DONE = os.path.join(CACHE, "sites_done.jsonl")
+EXCLUDED = {"gozney.com", "lovecocoa.com", "boojabooja.com"}
+
+# Category -> lane label. Order is the crawl order (most brand-like first).
+CATEGORIES = {
+    "chocolatier": "Chocolate & confectionery", "coffee_roastery": "Coffee & tea", "coffee_and_tea_supplies": "Coffee & tea",
+    "distillery": "Spirits", "brewery": "Beer & cider", "winery": "Wine", "b2b_food_products": "Food producer",
+    "food_and_beverage_exporter": "Food producer", "beverage_supplier": "Drinks", "food_beverage_distributor": "Food producer",
+    "honey_farm_shop": "Honey & preserves", "herb_and_spice_store": "Spices & sauces", "cheese_shop": "Cheese & dairy",
+    "dairy_store": "Cheese & dairy", "dairy_farm": "Cheese & dairy", "specialty_foods_store": "Speciality food",
+    "candy_store": "Chocolate & confectionery", "delicatessen": "Speciality food", "health_food_store": "Health food",
+    "organic_grocery_store": "Health food", "ethical_grocery_store": "Health food", "health_market": "Health food",
+    "vitamin_and_supplement_store": "Supplements & nutrition", "cosmetic_products_manufacturer": "Beauty & personal care",
+    "food_and_beverage_store": "Speciality food", "food_and_drink": "Food producer", "patisserie_cake_shop": "Bakery",
+    "custom_cakes_shop": "Bakery", "cupcake_shop": "Bakery", "bakery": "Bakery", "farm": "Farm & farm shop",
+    "butcher_shop": "Meat & fish", "fishmonger": "Meat & fish", "meat_wholesaler": "Meat & fish",
+    "seafood_wholesaler": "Meat & fish", "fish_farm": "Meat & fish", "candle_store": "Home & lifestyle",
+    "beer_wine_spirits_store": "Drinks", "wine_wholesaler": "Wine", "frozen_foods_store": "Food producer",
+    "smoothie_juice_bar": "Drinks", "skin_care_and_makeup": "Beauty & personal care",
+    "beauty_product_supplier": "Beauty & personal care", "cosmetics_and_fragrance_store": "Beauty & personal care",
+}
+RANK = ["marketing", "partnership", "partner", "collab", "social", "influencer", "pr@", "press", "media",
+        "brand", "hello", "info", "enquir", "contact", "sales", "trade", "wholesale", "office", "admin", "shop",
+        "orders", "customerservice", "support", "help"]
+PAGE_HINT = re.compile(r"contact|about|wholesale|trade|stockist|press|media|partner|collab|ambassador|get-in-touch",
+                       re.I)
+SKIP_HOST = re.compile(r"facebook|instagram|linktr|google|wix(site)?\.com$|squarespace|shopify\.com|etsy|amazon|ebay|"
+                       r"tripadvisor|yell\.com|justeat|deliveroo|ubereats|untappd|booking\.com|wordpress\.com$|"
+                       r"tesco|sainsburys|waitrose|ocado|asda|morrisons|co-operative|coop\.co\.uk|hollandandbarrett|"
+                       r"nhs\.uk|gov\.uk|business\.site|square\.site|weebly|godaddysites", re.I)
+UK_SIGNAL = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b|united kingdom|\+44|\bengland\b|\bscotland\b|"
+                       r"\bwales\b|northern ireland|\bltd\b|company (no|number)|registered in", re.I)
+lock = threading.Lock()
+
+
+def log(msg):
+    print(f"[{datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5))):%m-%d %H:%M} EST] {msg}",
+          flush=True)
+
+
+def domain(url):
+    h = urllib.parse.urlparse(url if "//" in url else "https://" + url).netloc.lower()
+    return h.removeprefix("www.").split(":")[0]
+
+
+# ---------------------------------------------------------------- dedupe base
+def known():
+    """Emails and site domains already in a list (earlier UK files, US master, excluded, earlier rounds)."""
+    em, dom = set(), set(EXCLUDED)
+    files = [os.path.join(HANDOFF, "results", f) for f in ("au-ca-uk-food-brands-UK.csv", "health-brands-UK.csv")]
+    files += sorted(glob.glob(os.path.join(OUT, "uk_brands_round*.csv")))
+    files += sorted(glob.glob(os.path.join(HANDOFF, "**", "*suppress*.csv"), recursive=True))
+    files += sorted(glob.glob(os.path.join(HANDOFF, "**", "*UK*SEND*READY*.csv"), recursive=True))
+    for f in files:
+        if not os.path.exists(f):
+            continue
+        for r in csv.DictReader(open(f, encoding="utf-8", errors="replace")):
+            for k, v in r.items():
+                v = (v or "").strip().lower()
+                if not k or not v:
+                    continue
+                if "@" in v and re.match(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", v):
+                    em.add(v)
+                    if v.split("@")[1] not in emails.FREEMAIL:
+                        dom.add(v.split("@")[1])
+                elif k.lower() in ("website", "site", "domain", "url"):
+                    dom.add(domain(v))
+    us = os.path.join(HANDOFF, "tasks", "us_master_emails.txt")
+    if os.path.exists(us):
+        for line in open(us, errors="replace"):
+            v = urllib.parse.unquote(line.strip().lower())
+            if "@" in v:
+                em.add(v)
+            elif v:
+                dom.add(domain(v))
+    return em, dom
+
+
+# ---------------------------------------------------------------- sources
+def overture_brands():
+    path = os.path.join(CACHE, "overture_gb_brands.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    rel = overture.latest_release()
+    con = overture.connect()
+    places = overture.files(rel, "places", "place")
+    cats = ", ".join(f"'{c}'" for c in CATEGORIES)
+    cur = con.execute(f"""SELECT names.primary, taxonomy.primary, websites, emails, phones,
+               addresses[1].locality, addresses[1].region, addresses[1].postcode
+        FROM read_parquet({places!r})
+        WHERE bbox.xmin > -8.7 AND bbox.xmax < 1.9 AND bbox.ymin > 49.8 AND bbox.ymax < 60.9
+          AND addresses[1].country = 'GB' AND websites IS NOT NULL AND confidence >= 0.5
+          AND coalesce(operating_status, 'open') = 'open' AND taxonomy.primary IN ({cats})""")
+    rows = [{"name": n, "category": c, "website": (w or [""])[0], "listed_emails": list(e or []),
+             "phone": (p or [""])[0], "city": loc or "", "region": reg or "", "postcode": pc or ""}
+            for n, c, w, e, p, loc, reg, pc in cur.fetchall()]
+    json.dump(rows, open(path, "w"))
+    log(f"Overture {rel}: {len(rows)} GB places in {len(CATEGORIES)} brand-like categories")
+    return rows
+
+
+# ---------------------------------------------------------------- crawl
+def crawl(url):
+    """{'status', 'final', 'found': [(email, page_url)], 'uk': bool, 'title'}"""
+    url = emails.normalize_url(url)
+    out = {"status": "ok", "final": url, "found": [], "uk": False, "title": ""}
+    try:
+        final, page = http.get(url, timeout=15)
+    except Exception as e:  # noqa: BLE001
+        out["status"] = emails.fetch_status(e, url)
+        return out
+    st = emails.site_status(page)
+    if st != "ok":
+        out["status"] = st
+        return out
+    out["final"] = final
+    m = re.search(r"<title[^>]*>(.*?)</title>", page, re.I | re.S)
+    out["title"] = re.sub(r"\s+", " ", m.group(1)).strip()[:120] if m else ""
+    pages = [(final, page)]
+    links = emails.contact_links(page, final, limit=6)
+    links += [urllib.parse.urljoin(final, h) for h in re.findall(r'href="([^"#]+)"', page)
+              if PAGE_HINT.search(h) and domain(urllib.parse.urljoin(final, h)) == domain(final)]
+    for link in list(dict.fromkeys(links))[:5]:
+        try:
+            pages.append(http.get(link, timeout=12))
+        except Exception:  # noqa: BLE001
+            continue
+    for purl, p in pages:
+        if UK_SIGNAL.search(emails.visible_text(p)[:200_000]):
+            out["uk"] = True
+        for e in emails.extract_emails(p):
+            out["found"].append((e, purl))
+    return out
+
+
+def rank(e):
+    local = e.split("@")[0]
+    for i, r in enumerate(RANK):
+        if local.startswith(r.rstrip("@")):
+            return (0 if i < 9 else 1, i)
+    return (1, 50) if "." in local or len(local) < 12 else (2, 0)
+
+
+# ---------------------------------------------------------------- output
+def next_round():
+    nums = [int(m.group(1)) for f in glob.glob(os.path.join(OUT, "uk_brands_round*.csv"))
+            if (m := re.search(r"round(\d+)", f))]
+    return max(nums, default=0) + 1
+
+
+FIELDS = ["brand", "website", "email", "other_emails", "category", "city", "region", "country", "postcode",
+          "phone", "source_url", "found_via", "mx", "verified_date"]
+
+
+def write_round(rows):
+    os.makedirs(OUT, exist_ok=True)
+    n = next_round()
+    path = os.path.join(OUT, f"uk_brands_round{n:02d}.csv")
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    status()
+    subprocess.run(["git", "-C", REPO, "add", "muse-claude-handoffs/results/uk"], check=True)
+    subprocess.run(["git", "-C", REPO, "commit", "-q", "-m", f"UK lane: round {n:02d}, {len(rows)} new brands"],
+                   check=True)
+    for i in range(4):
+        if subprocess.run(["git", "-C", REPO, "pull", "-q", "--rebase"]).returncode == 0 and \
+                subprocess.run(["git", "-C", REPO, "push", "-q", "origin", "HEAD:main"]).returncode == 0:
+            break
+        time.sleep(2 ** (i + 1))
+    log(f"round {n:02d}: {len(rows)} brands written and pushed")
+
+
+def status():
+    files = sorted(glob.glob(os.path.join(OUT, "uk_brands_round*.csv")))
+    rows = [r for f in files for r in csv.DictReader(open(f))]
+    cats = {}
+    for r in rows:
+        cats[r["category"]] = cats.get(r["category"], 0) + 1
+    done = sum(1 for _ in open(DONE)) if os.path.exists(DONE) else 0
+    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5)))
+    lines = [f"# UK brand lane (Claude), status {now:%Y-%m-%d %I:%M %p} EST", "",
+             f"**{len(rows)} new UK brands with a published, MX-checked email** in {len(files)} round files "
+             f"(`uk_brands_roundNN.csv`). Sites checked so far: {done}.", "",
+             "Every row: brand, live website, email published on the brand's own site (source_url is the page),",
+             "UK signal on the site (postcode, +44, UK company details), MX record present. Research only: nothing",
+             "was sent, no forms, no DMs.", "",
+             "Deduped by email and by website domain against: au-ca-uk-food-brands-UK.csv and health-brands-UK.csv",
+             "(the files the 5,262 send-ready list came from), us_master_emails.txt, earlier rounds, and the",
+             "excluded brands (Gozney, Love Cocoa, Booja Booja). The 5,262 send-ready file and the 8,770",
+             "suppression list are held by Muse and are not in this repo: please recheck centrally, or drop a",
+             "key-only CSV (email, domain) into results/uk/ and later rounds will dedupe against it.", "",
+             "| Category | Brands |", "|---|---:|"]
+    lines += [f"| {c} | {n} |" for c, n in sorted(cats.items(), key=lambda kv: -kv[1])]
+    lines += ["", "Source so far: Overture Maps places (GB, brand-like categories with a website), then each",
+              "brand's own site. Next: trade directories, awards lists, markets and retailer brand pages."]
+    open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines) + "\n")
+
+
+# ---------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--max-minutes", type=float, default=100)
+    ap.add_argument("--round-size", type=int, default=250)
+    ap.add_argument("--workers", type=int, default=16)
+    a = ap.parse_args()
+    t0 = time.time()
+    os.makedirs(CACHE, exist_ok=True)
+    mx = validate.MXChecker(os.path.join(CACHE, "mx.jsonl"))
+    em_known, dom_known = known()
+    log(f"dedupe base: {len(em_known)} emails, {len(dom_known)} domains")
+    done = set()
+    if os.path.exists(DONE):
+        done = {json.loads(l)["d"] for l in open(DONE)}
+    order = {c: i for i, c in enumerate(CATEGORIES)}
+    places = sorted(overture_brands(), key=lambda r: order.get(r["category"], 99))
+    todo, seen = [], set()
+    for p in places:
+        d = domain(p["website"])
+        if not d or d in seen or d in done or d in dom_known or SKIP_HOST.search(d) or "." not in d:
+            continue
+        seen.add(d)
+        todo.append(p)
+    log(f"{len(todo)} new brand sites to check ({len(done)} already checked)")
+    batch = []
+
+    def work(p):
+        return p, crawl(p["website"])
+
+    with cf.ThreadPoolExecutor(a.workers) as ex:
+        futs = []
+        it = iter(todo)
+        for p in it:
+            futs.append(ex.submit(work, p))
+            if len(futs) >= a.workers * 4:
+                break
+        while futs:
+            f = futs.pop(0)
+            p, rec = f.result()
+            if time.time() - t0 < a.max_minutes * 60:
+                nxt = next(it, None)
+                if nxt:
+                    futs.append(ex.submit(work, nxt))
+            d = domain(p["website"])
+            with open(DONE, "a") as fh:
+                fh.write(json.dumps({"d": d, "s": rec["status"], "n": len(rec["found"])}) + "\n")
+            if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk") or p["postcode"]):
+                continue
+            fd = domain(rec["final"])
+            if fd in dom_known and fd != d:
+                continue
+            src = {}
+            for e, purl in rec["found"]:
+                src.setdefault(emails.clean(e) or "", purl)
+            good = [e for e in emails.valid_emails(list(src), [p["website"], rec["final"]])
+                    if not emails.NO_OUTREACH.search(e) and e not in em_known]
+            good = sorted(dict.fromkeys(good), key=rank)
+            good = [e for e in good if mx.check(e) == "valid"]
+            if not good:
+                continue
+            with lock:
+                for e in good:
+                    em_known.add(e)
+                dom_known.update({d, fd})
+            batch.append({"brand": p["name"], "website": rec["final"], "email": good[0],
+                          "other_emails": "; ".join(good[1:4]), "category": CATEGORIES.get(p["category"], ""),
+                          "city": p["city"], "region": p["region"], "country": "UK", "postcode": p["postcode"],
+                          "phone": p["phone"], "source_url": src.get(good[0], rec["final"]),
+                          "found_via": f"Overture Maps ({p['category']})", "mx": "ok",
+                          "verified_date": datetime.date.today().isoformat()})
+            if len(batch) >= a.round_size:
+                write_round(batch)
+                batch = []
+    if batch:
+        write_round(batch)
+    status()
+    log("stopped (time limit or list exhausted)")
+
+
+if __name__ == "__main__":
+    main()
