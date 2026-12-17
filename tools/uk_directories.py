@@ -57,8 +57,9 @@ SOURCES = {
                                           "Speciality food"),
     "Deliciously Yorkshire members": (["https://deliciouslyorkshire.co.uk/our-members/"] +
                                       [f"https://deliciouslyorkshire.co.uk/member_category/{r}/page/{n}/"
-                                       for r in ("west-yorkshire-4", "north-yorkshire", "south-yorkshire",
-                                                 "east-yorkshire") for n in range(1, 8)],
+                                       for r in ("west-yorkshire-4", "north-yorkshire-2", "south-yorkshire-2",
+                                                 "east-yorkshire-2", "producer-2", "retailer-2", "bakery-3", "other")
+                                       for n in range(1, 12)],
                                       r"/member/[^/]+/?$", "Speciality food"),
     "Borough Market traders": (["https://boroughmarket.org.uk/sitemap_index.xml"], r"/traders/[^/]+/?$",
                                "Speciality food"),
@@ -77,7 +78,7 @@ SOURCES = {
     "Genuine Jersey producers": (["https://www.genuinejersey.je/members/"], r"/producers/[^/]+/?$",
                                  "Speciality food"),
 }
-SKIP = re.compile(r"facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
+SKIP = re.compile(r"gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
                   r"shopify\.com|squarespace\.com|wix\.com|vimeo|spotify|whatsapp|paypal|stripe|trustpilot|"
