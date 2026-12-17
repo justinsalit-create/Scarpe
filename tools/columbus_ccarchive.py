@@ -79,6 +79,64 @@ def archive(dom):
     return out
 
 
+def columnar(domains, crawls=CRAWLS[:2], log=print):
+    """{domain: [(url, warc_filename, offset, length), ...]} from the Parquet URL index (no CDX server needed).
+    Up to 4 pages per domain, contact first, then other useful pages, then the homepage."""
+    import duckdb
+    con = duckdb.connect()
+    con.execute("INSTALL httpfs; LOAD httpfs; SET threads=4;")
+    con.execute("CREATE TABLE d(dom VARCHAR)")
+    con.executemany("INSERT INTO d VALUES (?)", [(x,) for x in domains])
+    hits = {}
+    for crawl in crawls:
+        paths = uk_cc.all_slices(crawl)
+        for n, p in enumerate(paths):
+            q = f"""SELECT url, url_host_registered_domain, warc_filename, warc_record_offset, warc_record_length
+                    FROM read_parquet('{uk_cc.DATA + p}') WHERE url_host_registered_domain IN (SELECT dom FROM d)
+                    AND fetch_status = 200 AND content_mime_detected = 'text/html'"""
+            for k in range(4):
+                try:
+                    for url, dom, fn, off, ln in con.execute(q).fetchall():
+                        hits.setdefault(dom, []).append((url, fn, off, ln))
+                    break
+                except Exception:  # noqa: BLE001
+                    time.sleep(10 * (k + 1))
+            if n % 50 == 0:
+                log(f"  CC archive {crawl}: {n}/{len(paths)} index files, {len(hits)} venue domains seen")
+    out = {}
+    for dom, hs in hits.items():
+        seen, pick = set(), []
+        for h in sorted(hs, key=lambda h: (0 if re.search(r"contact", h[0], re.I) else
+                                           1 if PAGE.search(urllib.parse.urlparse(h[0]).path) else
+                                           2 if urllib.parse.urlparse(h[0]).path in ("", "/") else 3, len(h[0]))):
+            key = urllib.parse.urlparse(h[0]).path.rstrip("/").lower()
+            if key in seen or (pick and not PAGE.search(key) and key not in ("",)):
+                continue
+            seen.add(key)
+            pick.append(h)
+            if len(pick) >= 4:
+                break
+        out[dom] = pick
+    return out
+
+
+def read_pages(pages):
+    out = {"emails": [], "instagram": [], "pages": []}
+    for url, fn, off, ln in pages:
+        try:
+            html = uk_cc.warc_html(fn, int(off), int(ln))
+        except Exception:  # noqa: BLE001
+            continue
+        found = emails.extract_emails(html)
+        if found:
+            out["pages"].append(url)
+        out["emails"] += found
+        out["instagram"] += [m for m in IG.findall(html) if m.lower() not in ("p", "explore", "accounts", "reel")]
+    out["emails"] = list(dict.fromkeys(out["emails"]))
+    out["instagram"] = list(dict.fromkeys(out["instagram"]))
+    return out
+
+
 class Cache:
     def __init__(self, path):
         self.path, self.d = path, {}

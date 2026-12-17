@@ -26,7 +26,6 @@ import re
 import subprocess
 import sys
 import time
-import urllib.parse
 import threading
 import urllib.error
 import urllib.parse
@@ -835,6 +834,43 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
         finish("deep crawl 3", form_jobs, gained)
     if "rendered crawl 3" not in passes:
         rendered_crawl(state, mx, finish, name="rendered crawl 3")
+
+    # Common Crawl archive: archived contact / about / catering / events pages of venue sites with no email yet
+    # (read from the open Parquet URL index and WARC files; tools/columbus_ccarchive.py).
+    if "cc archive" not in passes:
+        import columbus_ccarchive as cca
+        todo = [r for r in state.rows if r["website"] and not r["email"]]
+        dom_count = {}
+        for r in state.rows:
+            if r["website"]:
+                d = names.site_key(r["website"]).split("/")[0]
+                dom_count[d] = dom_count.get(d, 0) + 1
+        def dom_of(r):
+            return urllib.parse.urlparse(r["website"]).netloc.lower().removeprefix("www.")
+        def reg(d):
+            parts = d.split(".")
+            return ".".join(parts[-2:])
+        todo = [r for r in todo if dom_count.get(names.site_key(r["website"]).split("/")[0], 0) <= 2
+                and not emails.is_aggregator(r["website"]) and len(dom_of(r).split(".")) == 2]  # no hosted subdomains
+        doms = sorted({reg(dom_of(r)) for r in todo})
+        log(f"ENRICH cc archive: {len(todo)} venue sites with no email ({len(doms)} domains)")
+        pages = cca.columnar(doms, log=log)
+        form_jobs, gained = [], 0
+        with cf.ThreadPoolExecutor(8) as ex:
+            recs = dict(zip(pages, ex.map(lambda d: cca.read_pages(pages[d]), pages)))
+        for r in todo:
+            rec = recs.get(reg(dom_of(r)))
+            if not rec or r["email"]:
+                continue
+            found = [e for e in emails.valid_emails(rec["emails"], [r["website"]]) if not emails.NO_OUTREACH.search(e)]
+            good = sorted([e for e in dict.fromkeys(found) if mx.check(e) == "valid"], key=outreach_rank)
+            if good:
+                r["email"], r["other_emails"] = good[0], "; ".join(good[1:4])
+                r["source"] += " + venue website (Common Crawl archive)"
+                gained += 1
+            if not r["instagram"] and rec["instagram"]:
+                r["instagram"] = rec["instagram"][0]
+        finish("cc archive", form_jobs, gained)
 
 
 def rendered_crawl(state, mx, finish, chunk=25, parallel=4, name="rendered crawl"):
