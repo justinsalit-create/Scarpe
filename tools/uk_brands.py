@@ -206,6 +206,9 @@ NOT_BRAND = re.compile(r"\.ac\.uk$|\.gov\.uk$|\.nhs\.uk$|\.sch\.uk$|\.police\.uk
                        r"farmersguardian|council|^visit[a-z]+\.(com|co\.uk)$|magazine|stormcouriers|dairycouncil|"
                        r"bbc\.co\.uk|telegraph\.co\.uk|independent\.co\.uk|dailymail|mirror\.co\.uk|thetimes", re.I)
 PLATFORM_EMAIL = re.compile(r"@(wordpress\.com|wix\.com|squarespace\.com|shopify\.com|godaddy\.com|ueni\.com)$", re.I)
+SERVICE = re.compile(r"salon|\bhair|barber|\bnails?\b|\blash|\bbrows?\b|aesthetic|clinic|therap|massage|tanning|"
+                     r"\bmua\b|makeup artist|make-up artist|beautician|hair removal|\bspa\b|beauty room|"
+                     r"training|academy|holistic|wax(ing)?\b|tattoo|piercing|\bpet\b|\bpets\b|dog food|animal feed", re.I)
 GENERIC_TITLE = re.compile(r"^(home|homepage|home page|welcome|index|shop|about|about us|contact|contact us|"
                            r"official site|official website)\b", re.I)
 
@@ -223,7 +226,7 @@ def clean_brand(name, url):
     best = max(parts, key=score) if parts else ""
     if not best or GENERIC_TITLE.match(best) and len(best) < 12 or len(best) > 60 and score(best) < 1:
         best = re.sub(r"[-_]", " ", re.sub(r"^www\.", "", domain(url)).split(".")[0]).title()
-    return best[:80]
+    return re.sub(r"[,\s]+(limited|ltd\.?|llp|plc)$", "", best, flags=re.I)[:80]
 
 
 def write_round(rows, route="Overture Maps"):
@@ -241,7 +244,9 @@ def write_round(rows, route="Overture Maps"):
                 doms.add(domain(r["website"]))
         fresh = []
         for r in rows:
-            if NOT_BRAND.search(domain(r["website"])) or PLATFORM_EMAIL.search(r["email"]):
+            if NOT_BRAND.search(domain(r["website"])) or PLATFORM_EMAIL.search(r["email"]) or \
+                    SERVICE.search(r["brand"] + " " + domain(r["website"])) or \
+                    re.search(r"/password/?$", r["website"]):
                 continue
             r["brand"] = clean_brand(r["brand"], r["website"])
             k = {r["email"].lower()} | {e.strip().lower() for e in r["other_emails"].split(";") if e.strip()}

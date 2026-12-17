@@ -76,7 +76,7 @@ def ch_companies():
                 r = {k.strip(): (v or "") for k, v in r.items() if k}
                 sics = [r.get(f"SICCode.SicText_{i}") or "" for i in range(1, 5)]
                 sic = next((x for x in sics if CH_SIC.match(x)), "")
-                if not sic or r.get("CompanyStatus") != "Active":
+                if not sic or r.get("CompanyStatus") != "Active" or re.search(r"pet foods|feeds for farm", sic):
                     continue
                 out.append({"name": r["CompanyName"].strip(), "postcode": r.get("RegAddress.PostCode", ""),
                             "phone": "", "area": r.get("RegAddress.PostTown", "").strip(), "type": 7839,
@@ -105,7 +105,7 @@ def main():
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = ch_companies() if ch else makers()
+    allm = [m for m in (ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
