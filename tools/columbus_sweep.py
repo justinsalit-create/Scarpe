@@ -987,12 +987,15 @@ def official_lists(state, mx, workers, all_towns, finish):
         city = town_by_lower.get(city.lower()) or knox_town or f"Rest of {OFFICIAL_COUNTY[x['source']]} County"
         if city not in all_towns:
             continue
+        if x["source"].startswith("Columbus Public Health"):  # licence names: UPPER CASE with store numbers
+            name = re.sub(r"\s*(#\s*\d+|store\s*\d+|\(\d+\)).*$", "", name, flags=re.I).strip(" -")
+            name = re.sub(r"[A-Za-z]+('[A-Za-z]+)?", lambda m: m.group(0).capitalize(), name.lower())
+        name = re.sub(r"\s+[-–]\s+(Pataskala|Johnstown|Granville|Newark|Heath|Buckeye Lake|Mount Vernon|Howard|"
+                      r"Fredericktown|Centerburg|Danville|Apple Valley)$", "", name)
         key = (names.fold(name), city)
         if key in seen:
             continue
         seen.add(key)
-        if x["source"].startswith("Columbus Public Health"):
-            name = name.title()
         p = names.phone_key(x["phone"], "1")
         match = (by_phone.get(p) if p else None) or (by_site.get(names.site_key(w)) if w else None) or next(
             (r for r in by_city.get(city, []) if names.names_match(name, r["name"])), None)
