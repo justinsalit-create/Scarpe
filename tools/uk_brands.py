@@ -168,8 +168,15 @@ def crawl(url):
     out["title"] = re.sub(r"\s+", " ", m.group(1)).strip()[:120] if m else ""
     pages = [(final, page)]
     links = emails.contact_links(page, final, limit=6)
-    links += [urllib.parse.urljoin(final, h) for h in re.findall(r'href="([^"#]+)"', page)
-              if PAGE_HINT.search(h) and domain(urllib.parse.urljoin(final, h)) == domain(final)]
+    for h in re.findall(r'href="([^"#]+)"', page):
+        if not PAGE_HINT.search(h):
+            continue
+        try:
+            u = urllib.parse.urljoin(final, h)
+        except ValueError:  # malformed href, e.g. "http://[contact-form-7 id=23]"
+            continue
+        if domain(u) == domain(final):
+            links.append(u)
     for link in list(dict.fromkeys(links))[:5]:
         try:
             pages.append(http.get(link, timeout=12))
