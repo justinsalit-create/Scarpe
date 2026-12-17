@@ -54,6 +54,18 @@ CATEGORIES = {
     "beer_wine_spirits_store": "Drinks", "wine_wholesaler": "Wine", "frozen_foods_store": "Food producer",
     "smoothie_juice_bar": "Drinks", "skin_care_and_makeup": "Beauty & personal care",
     "beauty_product_supplier": "Beauty & personal care", "cosmetics_and_fragrance_store": "Beauty & personal care",
+    # added 2026-12-17 after the first 44 categories were exhausted
+    "tea_wholesaler": "Coffee & tea", "spices_wholesaler": "Spices & sauces", "imported_food_store": "Speciality food",
+    "japanese_confectionery_shop": "Chocolate & confectionery", "indian_sweets_shop": "Chocolate & confectionery",
+    "olive_oil_store": "Speciality food", "pasta_store": "Speciality food", "cidery": "Beer & cider",
+    "wine_tasting_room": "Wine", "orchard": "Farm & farm shop", "apiary_beekeeper": "Honey & preserves",
+    "b2b_dairy": "Cheese & dairy", "poultry_farm": "Farm & farm shop", "pick_your_own_farm": "Farm & farm shop",
+    "urban_farm": "Farm & farm shop", "fish_farm_hatchery": "Meat & fish", "seafood_market": "Meat & fish",
+    "donut_shop": "Bakery", "gelato_shop": "Ice cream", "ice_cream_shop": "Ice cream", "food_service": "Food producer",
+    "brewing_supply_store": "Beer & cider", "corporate_gift_supplier": "Home & lifestyle",
+    "jewelry_and_watches_manufacturer": "Jewellery", "jewelry_manufacturer": "Jewellery",
+    "clothing_company": "Fashion", "designer_clothing": "Fashion", "home_decor_store": "Home & lifestyle",
+    "cards_and_stationery_store": "Home & lifestyle", "craft_store": "Home & lifestyle",
 }
 RANK = ["marketing", "partnership", "partner", "collab", "social", "influencer", "pr@", "press", "media",
         "brand", "hello", "info", "enquir", "contact", "sales", "trade", "wholesale", "office", "admin", "shop",
@@ -114,7 +126,9 @@ def known():
 
 # ---------------------------------------------------------------- sources
 def overture_brands():
-    path = os.path.join(CACHE, "overture_gb_brands.json")
+    path = os.path.join(CACHE, f"overture_gb_brands_{len(CATEGORIES)}.json")
+    if len(CATEGORIES) == 44:
+        path = os.path.join(CACHE, "overture_gb_brands.json")
     if os.path.exists(path):
         return json.load(open(path))
     rel = overture.latest_release()
