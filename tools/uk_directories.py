@@ -7,6 +7,7 @@ shown on the profile). Each brand site is then checked exactly as in tools/uk_br
 email published on the brand's own site / own domain, MX check, dedupe. Round files go to results/uk/.
 """
 import argparse
+import html as htmlmod
 import concurrent.futures as cf
 import datetime
 import json
@@ -130,6 +131,17 @@ UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, 
 DONE = os.path.join(ub.CACHE, "dir_done.json")
 
 
+MIXED = {"Surrey Hills Enterprises", "Made in Britain members"}  # directories of every sector: food check needed
+FOOD_NAME = re.compile(r"butcher|coffee|kitchen\b|champagne|wine|farm|crepe|brew|bake|cheese|\bgin\b|choc|cake|"
+                       r"honey|preserve|dairy|orchard|distill|cider|deli\b|catering|tea\b|spice|sauce", re.I)
+
+
+def is_food(dom, title):
+    if re.search(r"kitchens\b|design|nutritionist|nutrition\b|account|solicitor|law\b|estate", dom + " " + title, re.I):
+        return False
+    return bool(re.search(uk_cc.HOST_WORDS, dom) or uk_cc.FOOD_PAGE.search(title) or FOOD_NAME.search(dom + " " + title))
+
+
 def fetch(url):
     if "wikidata.org" in url:  # Wikimedia robot policy: an honest tool User-Agent, not a browser one
         return http.get(url, timeout=120, headers={"User-Agent": "foodcontacts-research/1.0"}, max_bytes=20_000_000)
@@ -226,8 +238,8 @@ def main():
                 dom_done.add(d)
                 if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk")):
                     continue
-                if not prof and not (re.search(uk_cc.HOST_WORDS, d) or uk_cc.FOOD_PAGE.search(rec.get("title") or "")):
-                    continue  # listing pages also link designers, councils and sponsors
+                if (not prof or name in MIXED) and not is_food(d, label or rec.get("title") or ""):
+                    continue  # listing pages also link designers, councils and sponsors; mixed-sector directories
                 srcmap = {}
                 for e, purl in rec["found"]:
                     srcmap.setdefault(emails.clean(e) or "", purl)
@@ -240,7 +252,8 @@ def main():
                     continue
                 em_known.update(good)
                 dom_known.update({d, ub.domain(rec["final"])})
-                brand = label or re.split(r"\s+[|\-–:]\s+", rec.get("title") or d)[0][:80] or d
+                brand = htmlmod.unescape(label) if label else None
+                brand = brand or re.split(r"\s+[|\-–:]\s+", rec.get("title") or d)[0][:80] or d
                 site = urllib.parse.urlunparse(urllib.parse.urlparse(rec["final"])._replace(query="", fragment=""))
                 batch.append({"brand": brand, "website": site, "email": good[0], "other_emails": "; ".join(good[1:4]),
                               "category": cat, "city": "", "region": "", "country": "UK", "postcode": "", "phone": "",
