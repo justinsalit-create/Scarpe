@@ -25,6 +25,7 @@ import uk_cc  # noqa: E402
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 # name: (seed urls, profile url regex or None (brand links are on the listing), default category)
+WIKIDATA = "https://query.wikidata.org/sparql?format=json&query={}"
 SOURCES = {
     "Beer Today brewery directory": (
         ["https://beertoday.co.uk/directory/breweries/breweries-1-to-9/",
@@ -115,6 +116,9 @@ SOURCES = {
                                       None, "Speciality food"),
     "Wild About Argyll producers": (["https://www.wildaboutargyll.co.uk/eat-and-drink/local-producers"], None,
                                     "Speciality food"),
+    "Wikidata UK breweries, wineries, distilleries": ([WIKIDATA.format(urllib.parse.quote(
+        "SELECT DISTINCT ?w WHERE { VALUES ?cls {wd:Q131734 wd:Q156362 wd:Q182370} ?item wdt:P31 ?cls; "
+        "wdt:P17 wd:Q145; wdt:P856 ?w. }"))], None, "Drinks"),
 }
 SKIP = re.compile(r"gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
@@ -127,6 +131,8 @@ DONE = os.path.join(ub.CACHE, "dir_done.json")
 
 
 def fetch(url):
+    if "wikidata.org" in url:  # Wikimedia robot policy: an honest tool User-Agent, not a browser one
+        return http.get(url, timeout=120, headers={"User-Agent": "foodcontacts-research/1.0"}, max_bytes=20_000_000)
     try:
         return http.get(url, timeout=25, headers=UA)
     except TypeError:
@@ -136,7 +142,7 @@ def fetch(url):
 def ext_links(page, base):
     host = ub.domain(base)
     out = []
-    for u in re.findall(r'(?:href=|"link"\s*:\s*|"url"\s*:\s*|"website"\s*:\s*)["\']?(https?:\\?/\\?/[^"\'\s<>]+)', page):
+    for u in re.findall(r'(?:href=|"link"\s*:\s*|"url"\s*:\s*|"website"\s*:\s*|"value"\s*:\s*)["\']?(https?:\\?/\\?/[^"\'\s<>]+)', page):
         u = u.replace("\\/", "/")
         d = ub.domain(u)
         if d and d != host and not d.endswith("." + host) and not SKIP.search(d) and "." in d:
