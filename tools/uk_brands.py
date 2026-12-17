@@ -222,7 +222,7 @@ NOT_BRAND = re.compile(r"\.ac\.uk$|\.gov\.uk$|\.nhs\.uk$|\.sch\.uk$|\.police\.uk
 PLATFORM_EMAIL = re.compile(r"@(wordpress\.com|wix\.com|squarespace\.com|shopify\.com|godaddy\.com|ueni\.com)$", re.I)
 SERVICE = re.compile(r"salon|\bhair|barber|\bnails?\b|\blash|\bbrows?\b|aesthetic|clinic|therap|massage|tanning|"
                      r"\bmua\b|makeup artist|make-up artist|beautician|hair removal|\bspa\b|beauty room|"
-                     r"training|academy|holistic|waxing\b|tattoo|piercing|\bpet\b|\bpets\b|dog food|animal feed", re.I)
+                     r"training|academy|holistic|waxing\b|\bhotel|\bgallery|museum|\binn\b|b&b|guest ?house|tattoo|piercing|\bpet\b|\bpets\b|dog food|animal feed", re.I)
 PRODUCT = re.compile(r"distill|cake|food|tea\b|wine|candle|melts?\b|wax\b|butcher|mushroom|sweet|probiotic|ferment|brew|"
                      r"bakery|coffee|choc|christmas|fragrance|herbal|gin\b|cider|honey|cheese|deli\b", re.I)
 
@@ -235,7 +235,7 @@ def is_service(brand, url):
     if re.search(r"aesthetic|clinic|salon|barber|botox|filler", text, re.I):
         return True
     return not PRODUCT.search(text)
-GENERIC_TITLE = re.compile(r"^(home|homepage|home page|welcome|index|shop|about|about us|contact|contact us|"
+GENERIC_TITLE = re.compile(r"^(home|homepage|home page|main home|main page|welcome|index|shop|about|about us|contact|contact us|"
                            r"official site|official website)\b", re.I)
 
 
@@ -250,7 +250,8 @@ def clean_brand(name, url):
         letters = re.sub(r"[^a-z]", "", p.lower())
         return sum(1 for w in re.findall(r"[a-z]{3,}", p.lower()) if w in stem) - len(p) / 200 - (5 if not letters else 0)
     best = max(parts, key=score) if parts else ""
-    if not best or GENERIC_TITLE.match(best) and len(best) < 12 or len(best) > 60 and score(best) < 1:
+    if not best or GENERIC_TITLE.match(best) and len(best) < 12 or score(best) < 0.5 and (
+            len(best.split()) > 3 or len(best) < 7):
         best = re.sub(r"[-_]", " ", re.sub(r"^www\.", "", domain(url)).split(".")[0]).title()
     return re.sub(r"[,\s]+(limited|ltd\.?|llp|plc)$", "", best, flags=re.I)[:80]
 
