@@ -816,6 +816,26 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "rendered crawl 2" not in passes:
         rendered_crawl(state, mx, finish, name="rendered crawl 2")
 
+    # Web Data Commons schema.org Restaurant / LocalBusiness markup with an Ohio address (tools/columbus_wdc.py).
+    # The harvest streams about 190 part files and resumes across runs; the pass runs once it is complete.
+    if "wdc schema.org" not in passes:
+        import columbus_wdc
+        recs, complete = columbus_wdc.harvest(FOOD_WORDS, max_minutes=80, log=log)
+        if not complete:
+            log(f"ENRICH wdc schema.org: harvest continues next run ({len(recs)} Ohio records so far)")
+            return
+        official_lists(state, mx, workers, all_towns, finish, recs, "wdc schema.org")
+    if "deep crawl 3" not in passes:
+        todo = [r for r in state.rows if r["website"] and not r["email"]]
+        log(f"ENRICH deep crawl 3: {len(todo)} venue sites with no email yet")
+        form_jobs, gained = [], 0
+        with cf.ThreadPoolExecutor(workers) as ex:
+            for r, rec in zip(todo, ex.map(lambda r: deep_crawl(r["website"]), todo)):
+                gained += apply_site(r, rec, r["website"], mx, form_jobs)
+        finish("deep crawl 3", form_jobs, gained)
+    if "rendered crawl 3" not in passes:
+        rendered_crawl(state, mx, finish, name="rendered crawl 3")
+
 
 def rendered_crawl(state, mx, finish, chunk=25, parallel=4, name="rendered crawl"):
     """Pass: render venue websites that still have no email in Chromium (emails that builders like Wix or
@@ -936,7 +956,7 @@ def yellowpages_pass(state, mx, workers, all_towns, finish, passes, done_path):
             jobs.append((row, w, True))
     log(f"ENRICH listings: {len(listings)} YellowPages listings, {skipped} non-food skipped, "
         f"{sum(not j[2] for j in jobs)} websites for existing venues, {sum(j[2] for j in jobs)} new venues to check")
-    form_jobs, gained, added = [], 0, 0
+    form_jobs, gained, added = [], direct, 0
     with cf.ThreadPoolExecutor(workers) as ex:
         for (row, w, new), rec in zip(jobs, ex.map(lambda j: crawl_site(j[1]), jobs)):
             if not rec or rec.get("status") != "ok" or state.find_other(row, w):
@@ -978,7 +998,7 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
         if r["website"]:
             by_site.setdefault(names.site_key(r["website"]), r)
         by_city.setdefault(r["city"], []).append(r)
-    jobs, plain, seen = [], [], set()
+    jobs, plain, seen, direct = [], [], set(), 0
     for x in recs:
         w = (re.findall(r"https?://\S+", x["website"] or "") or [""])[-1].strip()
         if w and (OFFICIAL_SKIP.search(w) or emails.is_aggregator(w) or emails.not_venue_site(w)):
@@ -1005,6 +1025,17 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
         match = (by_phone.get(p) if p else None) or (by_site.get(names.site_key(w)) if w else None) or next(
             (r for r in by_city.get(city, []) if names.names_match(name, r["name"])), None)
         if match:
+            e = (x.get("email") or "").strip().lower()
+            msite = match["website"] or w
+            if not match["email"] and e and msite and emails.valid_emails([e], [msite]) \
+                    and not emails.NO_OUTREACH.search(e) and mx.check(e) == "valid":
+                if not match["website"] and site_belongs(match["name"], w):
+                    match["website"] = w
+                if match["website"]:
+                    match["email"] = e
+                    match["source"] += f" + email from {x['source']}"
+                    direct += 1
+                    continue
             if not match["website"] and not match["email"] and w and site_belongs(match["name"], w):
                 jobs.append((match, w, False))
             continue
@@ -1018,7 +1049,7 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
             plain.append(row)
     log(f"ENRICH {pass_name}: {len(recs)} listings, {sum(not j[2] for j in jobs)} websites for existing venues, "
         f"{sum(j[2] for j in jobs)} new venues with a site, {len(plain)} new venues without one")
-    form_jobs, gained, added = [], 0, 0
+    form_jobs, gained, added = [], direct, 0
     with cf.ThreadPoolExecutor(workers) as ex:
         for (row, w, new), rec in zip(jobs, ex.map(lambda j: crawl_site(j[1]), jobs)):
             if not rec or rec.get("status") != "ok" or state.find_other(row, w):
