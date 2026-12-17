@@ -1278,18 +1278,22 @@ def status_md(state, towns_done, all_towns, counts, form_stats, final=False, not
 
 
 def git_commit(msg):
-    repo = "/home/user/hmm-partner-finder"
-    subprocess.run(["git", "-C", repo, "add", "muse-claude-handoffs/results/columbus"], check=True)
-    if subprocess.run(["git", "-C", repo, "diff", "--cached", "--quiet"]).returncode == 0:
-        return
-    subprocess.run(["git", "-C", repo, "commit", "-qm", msg + "\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"
-                    "Claude-Session: https://claude.ai/code/session_01YDdpQgmmn1DfyfSPQzXwa7"], check=True)
-    for _ in range(4):
-        subprocess.run(["git", "-C", repo, "pull", "-q", "--rebase", "origin", "main"])
-        if subprocess.run(["git", "-C", repo, "-c", "push.negotiate=true", "push", "-q", "origin", "HEAD:main"]).returncode == 0:
+    """Commit and push results/columbus only. A lock file keeps this from colliding with the UK lane's commits."""
+    import fcntl
+    repo, path = "/home/user/hmm-partner-finder", "muse-claude-handoffs/results/columbus"
+    with open("/tmp/hmm-partner-finder.git.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        subprocess.run(["git", "-C", repo, "add", path], check=True)
+        if subprocess.run(["git", "-C", repo, "diff", "--cached", "--quiet", "--", path]).returncode == 0:
             return
-    log("push failed")
-
+        subprocess.run(["git", "-C", repo, "commit", "-qm", msg + "\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"
+                        "Claude-Session: https://claude.ai/code/session_01YDdpQgmmn1DfyfSPQzXwa7", "--", path], check=True)
+        for _ in range(4):
+            subprocess.run(["git", "-C", repo, "pull", "-q", "--rebase", "origin", "main"])
+            if subprocess.run(["git", "-C", repo, "push", "-q", "origin", "HEAD:main"]).returncode == 0:
+                return
+            time.sleep(5)
+        log("push failed")
 
 BRIEF = os.path.join(os.path.dirname(os.path.dirname(OUT)), "tasks", "2026-12-14-columbus-venues.md")
 

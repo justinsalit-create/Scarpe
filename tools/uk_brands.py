@@ -197,15 +197,27 @@ def write_round(rows):
         w.writeheader()
         w.writerows(rows)
     status()
-    subprocess.run(["git", "-C", REPO, "add", "muse-claude-handoffs/results/uk"], check=True)
-    subprocess.run(["git", "-C", REPO, "commit", "-q", "-m", f"UK lane: round {n:02d}, {len(rows)} new brands"],
-                   check=True)
-    for i in range(4):
-        if subprocess.run(["git", "-C", REPO, "pull", "-q", "--rebase"]).returncode == 0 and \
-                subprocess.run(["git", "-C", REPO, "push", "-q", "origin", "HEAD:main"]).returncode == 0:
-            break
-        time.sleep(2 ** (i + 1))
+    git_commit(f"UK lane: round {n:02d}, {len(rows)} new brands")
     log(f"round {n:02d}: {len(rows)} brands written and pushed")
+
+
+def git_commit(msg):
+    """Commit and push results/uk only, under the lock the Columbus lane also takes."""
+    import fcntl
+    path = "muse-claude-handoffs/results/uk"
+    with open("/tmp/hmm-partner-finder.git.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        subprocess.run(["git", "-C", REPO, "add", path], check=True)
+        if subprocess.run(["git", "-C", REPO, "diff", "--cached", "--quiet", "--", path]).returncode == 0:
+            return
+        subprocess.run(["git", "-C", REPO, "commit", "-qm", msg + "\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"
+                        "Claude-Session: https://claude.ai/code/session_01YDdpQgmmn1DfyfSPQzXwa7", "--", path], check=True)
+        for i in range(4):
+            subprocess.run(["git", "-C", REPO, "pull", "-q", "--rebase", "origin", "main"])
+            if subprocess.run(["git", "-C", REPO, "push", "-q", "origin", "HEAD:main"]).returncode == 0:
+                return
+            time.sleep(2 ** (i + 1))
+        log("push failed")
 
 
 def status():
