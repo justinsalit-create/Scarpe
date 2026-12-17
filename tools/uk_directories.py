@@ -120,8 +120,55 @@ SOURCES = {
     "Wikidata UK breweries, wineries, distilleries": ([WIKIDATA.format(urllib.parse.quote(
         "SELECT DISTINCT ?w WHERE { VALUES ?cls {wd:Q131734 wd:Q156362 wd:Q182370} ?item wdt:P31 ?cls; "
         "wdt:P17 wd:Q145; wdt:P856 ?w. }"))], None, "Drinks"),
+    # wave 2 (research agent, 2026-12-17)
+    "Make It British best-of-british": (["https://makeitbritish.co.uk/post-sitemap.xml"], "list:/best-of-british/",
+                                        "Home & lifestyle"),
+    "Make It British accelerator brands": (["https://makeitbritish.co.uk/british-brand-accelerator-client-directory/"],
+                                           None, "Home & lifestyle"),
+    "Free From Skincare Awards finalists": ([f"https://freefromskincareawards.co.uk/finalists/finalists-{y}/"
+                                             for y in range(2021, 2026)] +
+                                            [f"https://freefromskincareawards.co.uk/finalists/shortlist-{y}/"
+                                             for y in (2017, 2018)], None, "Beauty & personal care"),
+    "UKFT members": (["https://ukft.org/who-we-are/about-us/members"], None, "Fashion"),
+    "Artisan Founder brand directory": (["https://artisanfounder.com/brand_category-sitemap.xml"],
+                                        "list:/brands/category/", "Home & lifestyle"),
+    "Dumfries & Galloway Food & Drink": (["https://www.dgfoodanddrink.com/post_outlets-sitemap.xml"],
+                                         r"^/outlet/[a-z0-9-]+/?$", "Speciality food"),
+    "Undiscovered Scotland links": ([f"https://www.undiscoveredscotland.co.uk/uslinks/{p}.html" for p in
+                                     ("food", "breweries", "craft", "jewellery", "pottery", "knitwear", "scotch",
+                                      "sweets", "fish", "drinks")], None, "Speciality food"),
+    "Burghley Horse Trials exhibitors": ([f"https://burghley-horse.co.uk/shopping/alpha/{c}" for c in LETTERS] +
+                                         ["https://burghley-horse.co.uk/food-drink"] +
+                                         [f"https://burghley-horse.co.uk/food-drink/p{n}" for n in range(2, 7)],
+                                         None, "Home & lifestyle"),
+    "Highland Food & Drink producers": ([f"https://highlandfoodanddrink.org/wp-json/wp/v2/posts?per_page=100&page={n}"
+                                         f"&categories_exclude=78,57&_fields=link,content" for n in range(1, 5)],
+                                        None, "Speciality food"),
+    "Scottish Food Guide": ([f"https://scottishfoodguide.com/wp-json/geodir/v2/places?per_page=100&page={n}"
+                             for n in (1, 2, 3)], None, "Speciality food"),
+    "Bath Christmas Market stallholders": ([f"https://www.bathchristmasmarket.co.uk/stallholders?page={n}"
+                                            for n in range(0, 10)], r"^/stallholder/[a-z0-9-]+/?$", "Home & lifestyle"),
+    "Positive Luxury brands": (["https://www.positiveluxury.com/our-members-sitemap.xml"],
+                               r"^/brands-to-trust/[a-z0-9-]+/?$", "Home & lifestyle"),
+    "Fairtrade UK brands": (["https://www.fairtrade.org.uk/buying-fairtrade/"], None, "Speciality food"),
+    "Brecon Beacons Food Festival": (["https://breconbeaconsfoodfestival.co.uk/?p=70"], None, "Speciality food"),
+    "Isle of Man Food & Drink exhibitors": (["https://www.iomfoodanddrink.com/exhibitors"], None, "Speciality food"),
+    "Wine of England directory": (["https://wineofengland.co.uk/the-english-wine-directory/"], None, "Wine"),
+    "Living North Yorkshire producers": (["https://livingnorth.com/article/yorkshires-best-artisan-producers"], None,
+                                         "Speciality food"),
+    "Braintree local food suppliers": (["https://www.braintree.gov.uk/directory/125/local-food-suppliers-directory-and-map/category/782"],
+                                       r"^/directory-record/\d+/[a-z0-9-]+/?$", "Speciality food"),
+    "Alcester Food Festival": (["https://www.alcesterfoodfestival.org.uk/exhibitorslisting"], None, "Speciality food"),
+    "Bramham Horse Trials food hall": (["https://bramham-horse.co.uk/foodhall/"], None, "Speciality food"),
 }
-SKIP = re.compile(r"gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
+MIXED = {"Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide"}
+# listing sources whose links are product brands of any kind (lifestyle): no food-word check; services are
+# still dropped at write time (uk_brands.is_service)
+LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator brands", "Free From Skincare Awards finalists",
+             "UKFT members", "Artisan Founder brand directory", "Undiscovered Scotland links",
+             "Burghley Horse Trials exhibitors", "Positive Luxury brands", "Bath Christmas Market stallholders"}
+SKIP = re.compile(r"hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
+                  r"waze\.|surveysolutions|makeitbritish|manufacturingmadeeasy|hiddencuriosities|gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
                   r"shopify\.com|squarespace\.com|wix\.com|vimeo|spotify|whatsapp|paypal|stripe|trustpilot|"
@@ -131,7 +178,6 @@ UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, 
 DONE = os.path.join(ub.CACHE, "dir_done.json")
 
 
-MIXED = {"Surrey Hills Enterprises", "Made in Britain members"}  # directories of every sector: food check needed
 FOOD_NAME = re.compile(r"butcher|coffee|kitchen\b|champagne|wine|farm|crepe|brew|bake|cheese|\bgin\b|choc|cake|"
                        r"honey|preserve|dairy|orchard|distill|cider|deli\b|catering|tea\b|spice|sauce", re.I)
 
@@ -153,6 +199,7 @@ def fetch(url):
 
 def ext_links(page, base):
     host = ub.domain(base)
+    page = page.replace('\\"', '"').replace("\\/", "/")
     out = []
     for u in re.findall(r'(?:href=|"link"\s*:\s*|"url"\s*:\s*|"website"\s*:\s*|"value"\s*:\s*)["\']?(https?:\\?/\\?/[^"\'\s<>]+)', page):
         u = u.replace("\\/", "/")
@@ -178,6 +225,14 @@ def candidates(name, seeds, prof):
                     locs += re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", fetch(sub)[1])
                 except Exception:  # noqa: BLE001
                     pass
+            if prof and prof.startswith("list:"):
+                for l in [l for l in locs if prof[5:] in l][:200]:
+                    try:
+                        f2, pg = fetch(l)
+                        out += [(u, "", l, []) for u in ext_links(pg, f2)]
+                    except Exception:  # noqa: BLE001
+                        pass
+                continue
             profiles += [l for l in locs if prof and re.search(prof, urllib.parse.urlparse(l).path)]
         elif prof:
             profiles += [urllib.parse.urljoin(final, h) for h in re.findall(r'href="([^"#]+)"', page)
@@ -230,7 +285,8 @@ def main():
         found = 0
 
         def work(c):
-            return c, ub.crawl(c[0])
+            u = urllib.parse.urlparse(c[0])
+            return c, ub.crawl(f"{u.scheme}://{u.netloc}/")
 
         with cf.ThreadPoolExecutor(12) as ex:
             for (url, label, src, prof_emails), rec in ex.map(work, uniq.values()):
@@ -238,7 +294,7 @@ def main():
                 dom_done.add(d)
                 if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk")):
                     continue
-                if (not prof or name in MIXED) and not is_food(d, label or rec.get("title") or ""):
+                if (not prof or name in MIXED) and name not in LIFESTYLE and not is_food(d, label or rec.get("title") or ""):
                     continue  # listing pages also link designers, councils and sponsors; mixed-sector directories
                 srcmap = {}
                 for e, purl in rec["found"]:
