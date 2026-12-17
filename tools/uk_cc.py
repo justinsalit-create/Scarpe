@@ -129,20 +129,41 @@ def warc_html(fn, off, ln):
     return (parts[2] if len(parts) > 2 else raw).decode("utf-8", "replace")
 
 
-def category(text):
+def category(text, lane="food"):
+    if lane == "lifestyle":
+        for c, rx in (("Jewellery", r"jewel"), ("Fashion", r"cloth|apparel|fashion|knit|wool|tweed|cashmere|leather|wear"),
+                      ("Beauty & personal care", r"beauty|skin|soap|cosmetic|perfume|fragrance|parfum|hair|body|aroma")):
+            if re.search(rx, text, re.I):
+                return c
+        return "Home & lifestyle"
     for c, rx in CATS:
         if re.search(rx, text, re.I):
             return c
     return "Speciality food"
 
 
+LIFE_HOST = (r"jewel|ceramic|pottery|potter|knit|wool|yarn|leather|homeware|interiors|linen|textile|stationery|"
+             r"perfume|fragrance|parfum|beauty|cosmetic|haircare|bodycare|aromatherapy|gifts|handmade|lifestyle|"
+             r"clothing|apparel|fashion|accessories|candles|soaps|skincare|tableware|glassware|weaving|tweed|cashmere")
+LIFE_PAGE = re.compile(r"\b(handmade|hand made|made in|collection|collections|shop|basket|cart|jewellery|jewelry|ceramic|"
+                       r"ceramics|candle|candles|gift|gifts|stockist|stockists|wholesale|products?|designed|craft|"
+                       r"crafted|natural|organic|sustainable|ethical|leather|wool|knit|knitwear|linen|cotton|fragrance|"
+                       r"skin|skincare|beauty|homeware|interiors|delivery|returns|size guide|new in|bestsellers?)\b", re.I)
+
+
 def main():
+    global HOST_WORDS, FOOD_PAGE, DONE
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=200)
     ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--lane", choices=["food", "lifestyle"], default="food")
     a = ap.parse_args()
     t0 = time.time()
+    tag = ""
+    if a.lane == "lifestyle":  # lifestyle product makers: own host and page words, own progress files
+        HOST_WORDS, FOOD_PAGE, tag = LIFE_HOST, LIFE_PAGE, "_lifestyle"
+        DONE = os.path.join(ub.CACHE, "cc_done_lifestyle.json")
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     ov = os.path.join(ub.CACHE, "overture_gb_brands.json")
@@ -151,7 +172,7 @@ def main():
     done = json.load(open(DONE)) if os.path.exists(DONE) else {"slices": [], "domains": []}
     dom_done = set(done["domains"])
     con = overture.connect()
-    pending = os.path.join(ub.CACHE, "cc_pending.jsonl")
+    pending = os.path.join(ub.CACHE, f"cc_pending{tag}.jsonl")
     batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
     ub.log(f"CC route: dedupe base {len(em_known)} emails, {len(dom_known)} domains; {len(done['slices'])} slices done")
 
@@ -205,9 +226,9 @@ def main():
                     dom_known.add(dom)
                     site = urllib.parse.urlunparse(urllib.parse.urlparse(live["final"])._replace(query="", fragment=""))
                     batch.append({"brand": name, "website": site, "email": good[0], "other_emails": "; ".join(good[1:4]),
-                                  "category": category(dom + " " + name), "city": "", "region": "", "country": "UK",
+                                  "category": category(dom + " " + name, a.lane), "city": "", "region": "", "country": "UK",
                                   "postcode": pc.group(0) if pc else "", "phone": "", "source_url": url,
-                                  "found_via": f"Common Crawl {crawl} contact page", "mx": "ok",
+                                  "found_via": f"Common Crawl {crawl} contact page" + (" (lifestyle)" if a.lane == "lifestyle" else ""), "mx": "ok",
                                   "verified_date": datetime.date.today().isoformat()})
                     found += 1
                     with open(pending, "a") as fh:
