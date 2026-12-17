@@ -21,6 +21,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from londonfood import emails, http, validate  # noqa: E402
 import uk_brands as ub  # noqa: E402
+import uk_cc  # noqa: E402
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 # name: (seed urls, profile url regex or None (brand links are on the listing), default category)
@@ -77,8 +78,45 @@ SOURCES = {
     "English Whisky Guild": (["https://www.englishwhiskyguild.com/"], None, "Spirits"),
     "Genuine Jersey producers": (["https://www.genuinejersey.je/members/"], r"/producers/[^/]+/?$",
                                  "Speciality food"),
+    "Specialist Cheesemakers Association": ([f"https://specialistcheesemakers.co.uk/membership/member-directory?page={n}"
+                                             for n in range(1, 33)] +
+                                            [f"https://specialistcheesemakers.co.uk/membership/order-specialist-cheese-online?page={n}"
+                                             for n in range(1, 10)], None, "Cheese & dairy"),
+    "Love British Food directory": (["https://lovebritishfood.co.uk/sitemap.xml"], r"/food-directory-[a-z-]+/\d+/?$",
+                                    "Speciality food"),
+    "Surrey Hills Enterprises": (["https://surreyhills.org/business-sitemap.xml"], r"^/business/[a-z0-9-]+/?$",
+                                 "Speciality food"),
+    "Visit Lancashire producers": ([f"https://visitlancashire.com/food-and-drink/lancashire-food-produce/lancashire-producers?p={n}"
+                                    for n in range(1, 10)], r"^/business-directory/[a-z0-9-]+/?$", "Speciality food"),
+    "Wikipedia UK cider producers": (["https://en.wikipedia.org/wiki/List_of_cider_and_perry_producers_in_the_United_Kingdom"],
+                                     None, "Beer & cider"),
+    "Somerset Farmers' Markets": ([f"https://www.somersetfarmersmarkets.co.uk/producers/{c}/" for c in
+                                   ("meats", "drinks", "preserves-and-honey", "speciality-products", "bakery",
+                                    "dairy", "fruit-and-vegetables", "fish", "crafts")],
+                                  r"^/(?!producers/)[a-z0-9-]+/?$", "Speciality food"),
+    "Pasture for Life farmers": (["https://www.pastureforlife.org/about-us/our-farmers"], None, "Farm & farm shop"),
+    "Made in Britain members": (["https://madeinbritain.org/sitemap.xml"], r"^/members/[a-z0-9-]+/?$", "Home & lifestyle"),
+    "In North Somerset food": (["https://food.innorthsomerset.co.uk/directory/"], r"^/business/[a-z0-9-]+/?$",
+                               "Speciality food"),
+    "East Lothian food and drink": (["https://scotlandsfooddrinkcounty.com/directory/"], r"^/producers/[a-z0-9-]+/?$",
+                                    "Speciality food"),
+    "Inside Wiltshire producers": (["https://www.insidewiltshire.co.uk/food-and-drink/wiltshire-producers/"], None,
+                                   "Speciality food"),
+    "Badminton food and drink exhibitors": (["https://www.badminton-horse.co.uk/exhibitor/the-world-of-food-and-drink"],
+                                            None, "Speciality food"),
+    "Sussex Winelands": (["https://sussexwinelands.com/"], r"^/location/[a-z-]+/[a-z-]+/?$", "Wine"),
+    "Vineyards of Hampshire": (["https://www.vineyardsofhampshire.co.uk/"], None, "Wine"),
+    "High Peak Produce Showcase": (["https://visitpeakdistrict.com/industry/the-high-peak-produce-showcase"], None,
+                                   "Speciality food"),
+    "Welsh Perry & Cider Society": (["https://www.welshcider.co.uk/welsh-producers"], None, "Beer & cider"),
+    "Product of Cornwall members": (["https://www.cornwall.gov.uk/business-trading-and-licences/business-regulatory-support/our-services/accreditation-schemes/product-of-cornwall/"],
+                                    None, "Speciality food"),
+    "Haverfordwest Farmers' Market": (["https://cms.pembrokeshire.gov.uk/produce/haverfordwest-farmers-market-list-of-traders"],
+                                      None, "Speciality food"),
+    "Wild About Argyll producers": (["https://www.wildaboutargyll.co.uk/eat-and-drink/local-producers"], None,
+                                    "Speciality food"),
 }
-SKIP = re.compile(r"gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
+SKIP = re.compile(r"gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
                   r"shopify\.com|squarespace\.com|wix\.com|vimeo|spotify|whatsapp|paypal|stripe|trustpilot|"
@@ -182,6 +220,8 @@ def main():
                 dom_done.add(d)
                 if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk")):
                     continue
+                if not prof and not (re.search(uk_cc.HOST_WORDS, d) or uk_cc.FOOD_PAGE.search(rec.get("title") or "")):
+                    continue  # listing pages also link designers, councils and sponsors
                 srcmap = {}
                 for e, purl in rec["found"]:
                     srcmap.setdefault(emails.clean(e) or "", purl)
