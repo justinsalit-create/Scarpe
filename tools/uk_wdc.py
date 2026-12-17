@@ -81,7 +81,7 @@ def main():
     for cls in CLASSES:
         want = parts(cls)
         ub.log(f"WDC {cls}: {len(want)} parts with food-word .uk domains ({sum(len(v) for v in want.values())} domains)")
-        for part, plds in sorted(want.items()):
+        for part, plds in sorted(want.items(), key=lambda kv: (-len(kv[1]), kv[0])):
             key = f"{cls}/{part}"
             if key in done:
                 continue
