@@ -757,6 +757,41 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if name not in passes:
         local_directories(state, mx, workers, discover, finish, name, all_towns)
 
+    if "website discovery 2" not in passes:
+        # Second discovery for venues with no site and no email: name + "oh"/"ohio" and name + town domains,
+        # which the first pass did not try. Same proof rule (the site must show the venue's phone or ZIP).
+        discover.configure(city_aliases=["oh", "ohio"])
+        cache = discover.Cache(os.path.join(CACHE, "discover2.jsonl"))
+        dns = discover.DNS()
+        todo = [r for r in state.rows if not r["website"] and not r["email"] and discover.usable(r["name"])]
+        log(f"ENRICH website discovery 2: {len(todo)} venues with no website and no email")
+
+        def work2(r):
+            m = re.search(r"\b(4[3-5]\d{3})\b", r["address"] or "")
+            v = {"name": r["name"], "phone": r["phone"], "postcode": m.group(1) if m else "",
+                 "area": "" if r["city"].startswith("Rest of") else r["city"]}
+            rec = cache.get(v)
+            if rec is None:
+                site, why, tried = discover.discover(v, dns)
+                cache.put(v, site, why, len(tried))
+                rec = cache.get(v)
+            if rec and rec["website"]:
+                return r, rec["website"], crawl_site(rec["website"])
+            return r, "", None
+
+        form_jobs, gained, found = [], 0, 0
+        with cf.ThreadPoolExecutor(workers) as ex:
+            for n, (r, site, crec) in enumerate(ex.map(work2, todo), 1):
+                if site and crec and crec.get("status") == "ok" and not state.find_other(r, site) \
+                        and site_belongs(r["name"], site):
+                    r["website"] = site
+                    r["source"] += " + website found by name (verified)"
+                    found += 1
+                    gained += apply_site(r, crec, site, mx, form_jobs)
+                if n % 250 == 0:
+                    log(f"  discovery 2 {n}/{len(todo)}: {found} websites, +{gained} emails")
+        finish("website discovery 2", form_jobs, gained)
+
     if "producers: osu directory" not in passes:
         osu_producers(state, mx, workers, all_towns, finish)
 
