@@ -263,7 +263,7 @@ EXTRA_FOOD = re.compile(r"cake|bak|bread|patisser|chocolat|sweet|fudge|toffee|co
 
 EXTRA_NOT = re.compile(r"\bcbd\b|sarms?\b|peptide|healthcare|coaching|golf|travel|packaging|entertainment|"
                        r"\btrust\b|apothecary|herbalis|shilajit|hair care|skin care|florist|flowers|discount store|"
-                       r"development|consult|recruit|nad\+", re.I)
+                       r"development|consult|recruit|nad\+|engineer|dubai|\bpark\b|equipment", re.I)
 
 
 def farm_is_food(name, title):
