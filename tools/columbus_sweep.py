@@ -814,6 +814,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "official lists 3" not in passes:
         import columbus_official3
         official_lists(state, mx, workers, all_towns, finish, columbus_official3.harvest(), "official lists 3")
+    if "official lists 5" not in passes:
+        import columbus_official5
+        official_lists(state, mx, workers, all_towns, finish, columbus_official5.harvest(), "official lists 5")
     if "official lists 4" not in passes:
         import columbus_official4
         official_lists(state, mx, workers, all_towns, finish, columbus_official4.harvest(), "official lists 4")
@@ -1058,6 +1061,17 @@ OFFICIAL_SKIP = re.compile(r"restaurantji|menupix|toasttab|toast\.app|clover\.co
                            r"business\.site|doubletree|knox\.net|matterport", re.I)
 
 
+def listing_email_ok(e, name, website, mx):
+    """An email a public listing shows for this venue: on the venue's own domain, free-mail, or a domain that
+    carries the venue's name; never a no-reply or privacy inbox; MX checked."""
+    if emails.NO_OUTREACH.search(e) or not emails.clean(e):
+        return False
+    dom = e.split("@")[1]
+    words = [w for w in re.findall(r"[a-z]{4,}", name.lower()) if w not in ("farm", "farms", "company", "market")]
+    own = (website and emails.valid_emails([e], [website])) or dom in emails.FREEMAIL or any(w in dom for w in words)
+    return bool(own) and mx.check(e) == "valid"
+
+
 def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="official lists"):
     """Health-licence and visitor-bureau lists (tools/columbus_official.py). A listed venue that is already in
     the file gets the listing's website when it has none (site must name it); a new venue is added with its
@@ -1074,7 +1088,7 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
         if r["website"]:
             by_site.setdefault(names.site_key(r["website"]), r)
         by_city.setdefault(r["city"], []).append(r)
-    jobs, plain, seen, direct = [], [], set(), 0
+    jobs, plain, seen, direct, listed = [], [], set(), 0, {}
     for x in recs:
         w = (re.findall(r"https?://\S+", x["website"] or "") or [""])[-1].strip()
         if w and (OFFICIAL_SKIP.search(w) or emails.is_aggregator(w) or emails.not_venue_site(w)):
@@ -1088,6 +1102,8 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
             (town_by_lower[" ".join(city.lower().split()[-k:])] for k in (2, 1)
              if " ".join(city.lower().split()[-k:]) in town_by_lower), "") or knox_town or (
             f"Rest of {OFFICIAL_COUNTY[x['source']]} County" if x["source"] in OFFICIAL_COUNTY else "")
+        if not city and not x["city"].strip() and x.get("fallback_city") in all_towns:
+            city = x["fallback_city"]  # market vendor with no town of its own: the market's town
         if city not in all_towns:
             continue
         if x["source"].startswith("Columbus Public Health"):  # licence names: UPPER CASE with store numbers
@@ -1123,6 +1139,8 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
                "phone": fmt_phone(x["phone"]), "address": x["address"], "city": city,
                "category": x["category"], "source": x["source"], "verified_date": TODAY, "other_emails": "",
                "form_status": "", "lat": None, "lon": None}
+        if x.get("email"):
+            listed[id(row)] = (x["email"].strip().lower(), x["source"])
         if w and site_belongs(name, w):
             jobs.append((row, w, True))
         else:
@@ -1149,6 +1167,14 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
         if not state.find(row):
             state.add(row)
             added += 1
+    for row in [j[0] for j in jobs if j[2]] + plain:  # new venues: the email the listing itself publishes
+        e, src = listed.get(id(row), ("", ""))
+        if row["email"] or not e or not listing_email_ok(e, row["name"], row["website"], mx):
+            continue
+        if any(r is row for r in state.rows):
+            row["email"] = e
+            row["source"] += f" + email published on {src}"
+            gained += 1
     log(f"  {pass_name}: +{added} new venues, +{gained} emails")
     finish(pass_name, form_jobs, gained)
 
