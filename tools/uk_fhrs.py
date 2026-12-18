@@ -138,6 +138,7 @@ CH9_DESIGN = re.compile(r"fashion|clothing|apparel|knit|textile|jewel|ceramic|po
 
 AE_CSV = "https://fsaopendata.blob.core.windows.net/fsaopendatacatalog/source_data.ApprovedEstPublication_Daily.csv"
 AE_LIST = os.path.join(ub.CACHE, "approved_est.csv")
+AE_SCOT = os.path.join(ub.CACHE, "approved_est_scot.csv")  # foodstandards.gov.scot open data portal, monthly
 
 
 def approved_establishments():
@@ -160,6 +161,26 @@ def approved_establishments():
                     "phone": "", "area": (r.get("Town") or "").strip(), "type": 7839,
                     "address": ", ".join(x for x in (r.get("Address1"), r.get("Town")) if x),
                     "id": "AE" + (r.get("AppNo") or "").strip(), "sic": cat})
+    # Scotland: Food Standards Scotland's monthly register (separate since 2022), same activity codes
+    if os.path.exists(AE_SCOT):
+        rows = list(csv.reader(open(AE_SCOT, encoding="utf-8-sig", errors="replace")))
+        hi = next((i for i, r in enumerate(rows) if "Approval Number" in r), None)
+        if hi is not None:
+            h = [c.strip() for c in rows[hi]]
+            for r in rows[hi + 1:]:
+                d = dict(zip(h, r))
+                acts = [a.strip() for a in re.split(r"[\n;]", d.get("All Activities Approved") or "") if a.strip()]
+                if not acts or all(re.search(r"Cold Store|Re-?wrapping|Wholesale Market|Auction|Collection Centre", a,
+                                             re.I) for a in acts):
+                    continue
+                a = " ".join(acts).lower()
+                cat = ("Cheese & dairy" if "milk" in a or "dairy" in a else
+                       "Meat & fish" if re.search(r"fish|mollusc|shell|meat|poultry|game", a) else "Food producer")
+                addr = [d.get(f"Address {i}", "").strip() for i in range(1, 5)]
+                town = next((x for x in reversed(addr) if x), "")
+                out.append({"name": (d.get("Trading Name") or "").strip(), "postcode": (d.get("Post Code") or "").strip(),
+                            "phone": "", "area": town, "type": 7839, "address": ", ".join(x for x in addr if x),
+                            "id": "AES" + (d.get("Approval Number") or "").strip(), "sic": cat})
     return out
 
 
