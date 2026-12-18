@@ -840,6 +840,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     # then older crawls (pages since removed from the live site, or crawled under a different path).
     import columbus_ccarchive as cca
     import uk_cc
+    if "official lists 2" not in passes:
+        import columbus_official2
+        official_lists(state, mx, workers, all_towns, finish, columbus_official2.harvest(), "official lists 2")
     for name, crawls in (("cc archive", cca.CRAWLS[:2]), ("cc archive 2", uk_cc.CRAWLS[2:6]),
                          ("cc archive 3", uk_cc.CRAWLS[6:10]), ("cc archive 4", uk_cc.CRAWLS[10:16])):
         if name not in passes:
@@ -1053,7 +1056,9 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
             continue
         city = x["city"].replace("-", " ").strip()
         knox_town = next((t for t in all_towns if t.lower() in name.lower()), "") if not city else ""
-        city = town_by_lower.get(city.lower()) or knox_town or (
+        city = town_by_lower.get(city.lower()) or next(
+            (town_by_lower[" ".join(city.lower().split()[-k:])] for k in (2, 1)
+             if " ".join(city.lower().split()[-k:]) in town_by_lower), "") or knox_town or (
             f"Rest of {OFFICIAL_COUNTY[x['source']]} County" if x["source"] in OFFICIAL_COUNTY else "")
         if city not in all_towns:
             continue
@@ -1083,6 +1088,8 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
                     continue
             if not match["website"] and not match["email"] and w and site_belongs(match["name"], w):
                 jobs.append((match, w, False))
+            continue
+        if x.get("mixed") and not FOOD_WORDS.search(name):  # all-business directory: food names only
             continue
         row = {"name": name, "email": "", "instagram": "", "website": "", "contact_form_url": "",
                "phone": fmt_phone(x["phone"]), "address": x["address"], "city": city,
