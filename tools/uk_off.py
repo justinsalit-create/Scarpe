@@ -95,6 +95,8 @@ def main():
         b, _ = item
         name = b.title() if b.isupper() or b.islower() else b
         site = gtm_hooks.find_site(name, "UK")
+        if site and gtm_hooks.lookalike(name, site):
+            site = None
         if site and len(re.findall(r"[a-z0-9]+", name.lower())) == 1 and not food_head(site):
             site = None  # one generic word (Premier, Extra, Wonderful): the title or description must say food
         if not site or ub.domain(site) in dom_known:

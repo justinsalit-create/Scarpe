@@ -201,6 +201,19 @@ def find_site(name, country):
     return None
 
 
+def lookalike(name, site):
+    """True when the site is a suffixed / prefixed name domain (thaikitchenco.com) while the bare name domain
+    (thaikitchen.com) also exists: the real brand most likely lives there, so the match is not trusted."""
+    global _dns
+    from londonfood import discover
+    _dns = _dns or discover.DNS()
+    base = re.sub(r"[^a-z0-9]", "", discover.slug(name).replace("-", ""))
+    label = ub.domain(site).split(".")[0]
+    if label == base:
+        return False
+    return any(_dns.exists(f"{base}.{t}") for t in ("com", "co.uk", "ca", "com.au"))
+
+
 def country_of(site, rec, default):
     d = ub.domain(site)
     for c, tlds in OK_TLD.items():

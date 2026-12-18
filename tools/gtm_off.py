@@ -88,6 +88,8 @@ def main():
         b, _, cc = item
         name = b.title() if b.isupper() or b.islower() else b
         site = gh.find_site(name, cc)
+        if site and gh.lookalike(name, site):
+            site = None
         if site and len(re.findall(r"[a-z0-9]+", name.lower())) == 1 and not uk_off.food_head(site):
             site = None
         if not site or ub.domain(site) in dom_known or gh.GOV.search(name + " " + site):
