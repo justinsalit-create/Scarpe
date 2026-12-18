@@ -126,6 +126,9 @@ CH9_SIC = re.compile(r"^(47810|47890|47190|47640|47760|74100) ")
 CH9_NOT = re.compile(r"convenience|supermarket|\bnews|off.?licen|mini.?market|express\b|food and wine|\bcash\b|"
                      r"\bpets?\b|aquatic|reptile|garden cent|nurser|bike|cycle|golf|gun|fishing|tackle|angling|"
                      r"medical|dental|carpet|flooring|discount|pound|vape|tobacco|phone|mobile|computer", re.I)
+CH9_SHOP = re.compile(r"emporium|craft|gift|deli\b|farm shop|home|living|vintage|antique|curio|boutique|candle|"
+                      r"sweet|choc|cake|bake|coffee|tea\b|cheese|wine|gin\b|soap|beauty|toy|book|art\b|maker|"
+                      r"handmade|artisan|eco|zero waste|refill|organic", re.I)
 CH9_DESIGN = re.compile(r"fashion|clothing|apparel|knit|textile|jewel|ceramic|pottery|homeware|interior|candle|"
                         r"leather|shoe|bag|accessor|swim|lingerie|bridal|millin|print|stationer|wallpaper|rug", re.I)
 
@@ -156,7 +159,8 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
                                          re.search(r"medical|dental|carpet|flooring|bed centre|discount|pound", nm, re.I)):
                     continue
                 if path == CH9_LIST and (CH3_INDUSTRIAL.search(nm) or CH6_NOT.search(nm) or CH9_NOT.search(nm) or
-                                         (sic.startswith("74100") and not CH9_DESIGN.search(nm))):
+                                         (sic.startswith("74100") and not CH9_DESIGN.search(nm)) or
+                                         (sic.startswith("47190") and not (CH9_DESIGN.search(nm) or CH9_SHOP.search(nm)))):
                     continue
                 if path == CH7_LIST and (CH3_INDUSTRIAL.search(nm) or CH6_NOT.search(nm) or
                                          re.search(r"pallet|timber|joinery|fencing|medical|dental|surgical", nm, re.I)):
