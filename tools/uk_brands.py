@@ -405,6 +405,8 @@ def status():
               "   whose name says a lifestyle or food product.",
               "18. **Companies House, sixth pass**: brand wholesalers (perfume and cosmetics, watches and",
               "   jewellery, clothing and footwear, household goods) and food and drink sales agents.",
+              "19. **Companies House, seventh pass**: household ceramics and pottery, glassware, stationery and",
+              "   paper goods, toys and games, sports goods, cutlery and wood crafts makers.",
               "Every round passes a final check: not already in an earlier round, not a service business (salon,",
               "clinic, therapist), not a college, council or media site, website not a closed shop page.",
               "Checked and dropped: Great Taste (bot check), asp.events trade-show sites (no websites on profiles),",
