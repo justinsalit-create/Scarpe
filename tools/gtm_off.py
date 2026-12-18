@@ -115,6 +115,9 @@ def main():
             if not rec or rec["status"] != "ok" or ub.domain(rec["final"]) != ub.domain(site):
                 continue
             root = ub.domain(site)
+            tld = root.rsplit(".", 1)[-1]
+            if len(tld) == 2 and tld not in ("uk", "ca", "au", "ie", "nz", "us", "co", "io", "me"):
+                continue  # another country's domain (.gr, .nl, ...)
             if NOT_BRAND.search(rec.get("title") or "") or NOT_BRAND.search(name):
                 continue
             src = {}
