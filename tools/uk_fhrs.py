@@ -64,7 +64,17 @@ CH2_SIC = re.compile(r"^(4631\d|4632\d|4633\d|4634\d|4636\d|4637\d|4638\d|4639\d
                      r"4725\d|4729\d|20420|32120|32130) ")
 
 
-def ch_companies(sic_re=CH_SIC, path=CH_LIST):
+# Third pass: lifestyle makers (clothing, leather goods, textiles, soap, candles and other makers, furniture) and
+# online-only shops (mail order / internet retail) whose company name says food, drink or a lifestyle product.
+CH3_LIST = os.path.join(ub.CACHE, "ch3_lifestyle.json")
+CH3_SIC = re.compile(r"^(13\d\d\d|14\d\d\d|15120|15200|20411|20412|31090|32990|47910) ")
+CH3_NAME = re.compile(r"food|kitchen|bake|cake|choc|sweet|coffee|tea\b|gin\b|spirit|wine|brew|cider|drink|snack|"
+                      r"sauce|spice|honey|jam|preserve|cheese|deli|organic|vegan|nutrition|candle|soap|skin|beauty|"
+                      r"cosmetic|fragrance|jewel|home|living|interior|decor|gift|craft|clothing|apparel|fashion|wear|"
+                      r"knit|wool|leather|ceramic|pottery|design", re.I)
+
+
+def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
     """Active companies with a food or drink manufacturing SIC code (10xxx, 11xxx) from Companies House Basic
     Company Data (free bulk download, Open Government Licence)."""
     if os.path.exists(path):
@@ -83,6 +93,8 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST):
                 sic = next((x for x in sics if sic_re.match(x)), "")
                 if not sic or r.get("CompanyStatus") != "Active" or re.search(r"pet foods|feeds for farm", sic):
                     continue
+                if name_re and sic.startswith("47910") and not name_re.search(r.get("CompanyName", "")):
+                    continue
                 out.append({"name": r["CompanyName"].strip(), "postcode": r.get("RegAddress.PostCode", ""),
                             "phone": "", "area": r.get("RegAddress.PostTown", "").strip(), "type": 7839,
                             "address": ", ".join(x for x in (r.get("RegAddress.AddressLine1", ""),
@@ -98,9 +110,9 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--source", choices=["fhrs", "ch", "ch2"], default="fhrs")
+    ap.add_argument("--source", choices=["fhrs", "ch", "ch2", "ch3"], default="fhrs")
     a = ap.parse_args()
-    ch = a.source in ("ch", "ch2")
+    ch = a.source in ("ch", "ch2", "ch3")
     global DONE
     if ch:
         DONE = os.path.join(ub.CACHE, f"{a.source}_done.jsonl")
@@ -110,7 +122,7 @@ def main():
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = [m for m in (ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
+    allm = [m for m in (ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
@@ -120,7 +132,9 @@ def main():
         seen.add(key)
         todo.append(m)
     label = "Companies House" if ch else "FSA register"
-    via = ("Companies House food/drink wholesaler, specialist retailer or lifestyle maker, website verified by postcode"
+    via = ("Companies House lifestyle maker or online shop (clothing, textiles, leather, soap, candles, furniture, "
+           "internet retail), website verified by postcode" if a.source == "ch3" else
+           "Companies House food/drink wholesaler, specialist retailer or lifestyle maker, website verified by postcode"
            if a.source == "ch2" else
            "Companies House food/drink manufacturer (SIC 10/11), website verified by postcode" if ch else
            "FSA food hygiene register (website verified by postcode)")
