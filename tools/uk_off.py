@@ -14,6 +14,7 @@ import collections
 import concurrent.futures as cf
 import csv
 import datetime
+import html
 import json
 import os
 import re
@@ -25,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import uk_brands as ub  # noqa: E402
 import gtm_hooks  # noqa: E402
-from londonfood import emails, validate  # noqa: E402
+from londonfood import emails, http, validate  # noqa: E402
 
 OFF_TSV = os.path.join(ub.CACHE, "off_uk.tsv")
 DONE = os.path.join(ub.CACHE, "off_done.jsonl")
@@ -61,6 +62,17 @@ def brands():
     return [(show[k], n) for k, n in c.most_common()]
 
 
+def food_head(site):
+    try:
+        _, page = http.get(site, timeout=12)
+    except Exception:  # noqa: BLE001
+        return False
+    t = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+    d = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']*)', page, re.I)
+    head = html.unescape((t.group(1) if t else "") + " " + (d.group(1) if d else "")).lower()
+    return bool(re.search(gtm_hooks.FOODY, head))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
@@ -83,6 +95,8 @@ def main():
         b, _ = item
         name = b.title() if b.isupper() or b.islower() else b
         site = gtm_hooks.find_site(name, "UK")
+        if site and len(re.findall(r"[a-z0-9]+", name.lower())) == 1 and not food_head(site):
+            site = None  # one generic word (Premier, Extra, Wonderful): the title or description must say food
         if not site or ub.domain(site) in dom_known:
             return name, site, None
         return name, site, ub.crawl(site)

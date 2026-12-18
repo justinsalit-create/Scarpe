@@ -153,7 +153,9 @@ NOT_NAME = re.compile(r"^(report|distribution|exclusive|how|why|what|the|a|an|ne
 GOV = re.compile(r"newstraid|charity|benevolent|foundation|brands come true|agency|consult|\.gov\b|\.gc\.ca|ontario\.ca|gov\.uk|government|ministry|ventures?\b|capital\b|partners\b|"
                  r"investments?\b|holdings\b|equity\b", re.I)
 HR = re.compile(r"^(talent|careers?|jobs|recruit|hr|people|hiring|accessibility|privacy|legal|investor|ir)\b", re.I)
-FOODY = r"food|drink|beverage|restaurant|menu|taste|flavou?r|snack|coffee|tea\b|recipe|kitchen|bake|brew|eat"
+FOODY = (r"\b(foods?|drinks?|beverages?|restaurants?|menus?|tast(e|y|ing)|flavou?rs?|snacks?|coffee|teas?|recipes?|"
+         r"kitchen|bakery|baked|baking|brew\w*|eat|chocolates?|sauces?|wines?|beers?|gin|nutrition|protein|cheeses?|"
+         r"dairy|ice cream|cereals?|bread|meals?|grocer\w*|dining|cook\w*)\b")
 
 
 def brand_names(title):
