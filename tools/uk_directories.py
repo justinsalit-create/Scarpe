@@ -316,14 +316,64 @@ SOURCES = {
     "Cider UK members": (["https://cideruk.com/meet-our-members/"], None, "Beer & cider"),
     "Badminton World of Food & Drink": (["https://www.badminton-horse.co.uk/exhibitor/the-world-of-food-and-drink"],
                                         None, "Speciality food"),
+    # wave 4 (2026-12-18)
+    "FarmFirst county producers": (["https://farmfirst.pages.dev/counties"], "sub:/counties/[a-z-]+/?$", "Speciality food"),
+    "Love British Food county directories": (["https://www.lovebritishfood.co.uk/sitemap.xml"], "list:/food-directory-",
+                                             "Speciality food"),
+    "Chocolatier.co.uk regional lists": ([f"https://www.chocolatier.co.uk/local-chocolate-shops/{r}/" for r in
+                                          "london,south-west-england,south-east-england,scotland,wales,yorkshire,north-west-england,north-east-england,east-of-england,east-midlands,west-midlands,northern-ireland".split(",")] + ["https://www.chocolatier.co.uk/bean-to-bar/"],
+                                         None, "Chocolate & sweets"),
+    "Visit Lancashire business directory": (["https://www.visitlancashire.com/sitemaps-1-section-businessDirectory-1-sitemap-p1.xml",
+                                             "https://www.visitlancashire.com/sitemaps-1-section-businessDirectory-1-sitemap-p2.xml"],
+                                            r"/business-directory/[a-z0-9-]+/?$", "Speciality food"),
+    "Visit Worcestershire business directory": (["https://visitworcestershire.org/sitemaps-1-section-businessDirectory-1-sitemap-p1.xml",
+                                                 "https://visitworcestershire.org/sitemaps-1-section-businessDirectory-1-sitemap-p2.xml"],
+                                                r"/business-directory/[a-z0-9-]+/?$", "Speciality food"),
+    "Dorset Food & Drink": ([f"https://dorsetfoodanddrink.org/{k}_listings-sitemap.xml" for k in ("food", "drinks", "farm")],
+                            r"/(food|drinks|farm)_listings/[a-z0-9-]+/?$", "Speciality food"),
+    "Shropshire Food & Drink": ([f"https://www.shropshirefoodanddrink.co.uk/shropshire-producers/?p={n}" for n in range(1, 12)],
+                                r"/producers/[a-z0-9-]+/?$", "Speciality food"),
+    "Hampshire Farmers' Markets": (["https://www.hampshirefarmersmarkets.co.uk/"], r"/producers/[a-z0-9-]+/?$",
+                                   "Speciality food"),
+    "Food from Argyll": (["https://foodfromargyll.com/wp-sitemap-posts-member-1.xml"], r"/member/[a-z0-9-]+/?$",
+                         "Speciality food"),
+    "Edinburgh Farmers' Market": ([f"https://www.edinburghfarmersmarket.co.uk/producers/{c}/" for c in
+                                   ("meat-fish-dairy", "fruit-veg-plants", "juices-drinks", "bakery-confectionery",
+                                    "deli-preserves", "hot-food", "other")], None, "Speciality food"),
+    "BBC Good Food Show exhibitors": ([f"https://www.goodfoodshow.com/{e}/exhibitor-list/?pageOn={n}" for e in
+                                       ("festive", "summer", "winter") for n in range(1, 5)],
+                                      r"/(festive|summer|winter)/exhibitor-list/[a-z0-9-]+/?$", "Speciality food"),
+    "London Coffee Festival exhibitors": (["https://www.londoncoffeefestival.com/exhibitors"], "fn:asp", "Coffee & tea"),
+    "Cake & Bake Show exhibitors": (["https://www.thecakeandbakeshow.co.uk/exhibitors"], "fn:asp", "Bakery"),
+    "Top Drawer brands": ([f"https://www.topdrawer.co.uk/atozbrands?page={n}" for n in range(1, 25)], "fn:asp",
+                          "Home & lifestyle"),
+    "Mission Ventures portfolio": (["https://www.missionventures.co.uk/portfolio"], None, "Speciality food"),
+    "Visit Worcestershire producers": (["https://visitworcestershire.org/blog/discover-the-best-worcestershire-food-producers-a-taste-of-local-excellence"],
+                                       None, "Speciality food"),
+    "Find a Maker": (["https://findamaker.co.uk/wp-sitemap-posts-at_biz_dir-1.xml"], r"/directory/[a-z0-9-]+/?$",
+                     "Home & lifestyle"),
+    "Cockpit Studios makers": (["https://cockpitstudios.org/makers-sitemap.xml"], r"/maker/[a-z0-9-]+/?$", "Jewellery"),
+    "Design Nation": ([f"https://designnation.co.uk/work/{c}/" for c in ("jewellery", "ceramics", "textiles", "glass")],
+                      r"/profile/[a-z0-9-]+/?$", "Home & lifestyle"),
+    "Craft NI directory": (["https://craftni.org/directory/"], r"/makers/[a-z0-9-]+/?$", "Home & lifestyle"),
+    "Ceramic Art London": ([f"https://www.ceramicartlondon.com/exhibitor-archive/{y}/" for y in
+                            ("2025-archive", "2026-archive", "exhibitors-2027")], r"/exhibitors/[a-z0-9-]+/?$",
+                           "Home & lifestyle"),
+    "Handmade in Britain fairs": ([f"https://www.handmadeinbritain.co.uk/event/{e}/" for e in
+                                   ("handmade-chelsea-the-contemporary-craft-and-design-fair", "handmade-oxford",
+                                    "handmade-christmas")], None, "Home & lifestyle"),
+    "Made in Cumbria": (["https://madeincumbria.co.uk/directory-sitemap.xml"], r"/directory/[a-z0-9-]+/?$",
+                        "Speciality food"),
 }
-MIXED = {"Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide"}
+MIXED = {"Visit Lancashire business directory", "Visit Worcestershire business directory", "Made in Cumbria",
+         "Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide"}
 # listing sources whose links are product brands of any kind (lifestyle): no food-word check; services are
 # still dropped at write time (uk_brands.is_service)
 LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator brands", "Free From Skincare Awards finalists",
              "UKFT members", "Artisan Founder brand directory", "Undiscovered Scotland links",
-             "Burghley Horse Trials exhibitors", "Spirit of Christmas Fair brands", "Love From Scotland gift guide", "Positive Luxury brands", "Bath Christmas Market stallholders"}
-SKIP = re.compile(r"fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
+             "Burghley Horse Trials exhibitors", "Top Drawer brands", "Find a Maker", "Cockpit Studios makers",
+             "Design Nation", "Craft NI directory", "Ceramic Art London", "Handmade in Britain fairs", "Spirit of Christmas Fair brands", "Love From Scotland gift guide", "Positive Luxury brands", "Bath Christmas Market stallholders"}
+SKIP = re.compile(r"hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
                   r"waze\.|surveysolutions|makeitbritish|manufacturingmadeeasy|hiddencuriosities|gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
@@ -393,6 +443,21 @@ def special(kind, seeds):
                 return (links[0], htmlmod.unescape(htmlmod.unescape(x[1])), "", emails.extract_emails(p)) if links else None
             with cf.ThreadPoolExecutor(4) as ex:
                 out += [r for r in ex.map(one, ids) if r]
+        elif kind == "asp":  # asp.events fairs: exhibitor profiles open as XHR modals
+            base = "{0.scheme}://{0.netloc}".format(urllib.parse.urlparse(final))
+            slugs = sorted({x for x in re.findall(r"exhibitors/([a-z0-9-]+)", page) if not x.endswith("logo")})
+            def one(slug):
+                try:
+                    f, p = http.get(f"{base}/exhibitors/{slug}", timeout=25,
+                                    headers=dict(UA, **{"X-Requested-With": "XMLHttpRequest"}))
+                except Exception:  # noqa: BLE001
+                    return None
+                links = ext_links(p, base)
+                t = re.search(r"<h[12][^>]*>(.*?)</h[12]>", p, re.S)
+                return (links[0], re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip() if t else "", "",
+                        emails.extract_emails(p)) if links else None
+            with cf.ThreadPoolExecutor(2) as ex:
+                out += [r for r in ex.map(one, slugs) if r]
         elif kind == "domains":  # one page naming every brand's domain
             for d in sorted(set(re.findall(r"(?:https?://)?(?:www\.)?([a-z0-9][a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:co\.uk|uk|com|beer|co|org\.uk|net|scot|wales|london|pub))\b", page))):
                 if not SKIP.search(d) and "indiebeer" not in d and "siba" not in d:
@@ -404,6 +469,16 @@ def candidates(name, seeds, prof):
     """[(brand site url, label, profile page url or '', emails on profile)]"""
     if prof and prof.startswith("fn:"):
         return special(prof[3:], seeds)
+    if prof and prof.startswith("sub:"):  # an index of listing pages: each sub-page carries brand links
+        subs = []
+        for s in seeds:
+            try:
+                final, page = fetch(s)
+            except Exception:  # noqa: BLE001
+                continue
+            subs += [urllib.parse.urljoin(final, h) for h in re.findall(r'href="([^"#]+)"', page)
+                     if re.search(prof[4:], urllib.parse.urlparse(urllib.parse.urljoin(final, h)).path)]
+        return candidates(prof, list(dict.fromkeys(subs)), None)
     out, profiles = [], []
     for s in seeds:
         try:
@@ -445,7 +520,15 @@ def candidates(name, seeds, prof):
         t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S) or re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
         label = re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip() if t else ""
         label = re.split(r"\s+[|\-–]\s+", label)[0]
-        return links[0], label, p, emails.extract_emails(page)
+        if re.search(r"insert/edit|^edit link$|^menu$|^home$", label, re.I):
+            t = re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
+            label = re.split(r"\s+[|\-–]\s+", re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip())[0] if t else ""
+        words = [w for w in re.findall(r"[a-z]{4,}", label.lower()) if w not in ("farm", "shop", "company", "limited")]
+        best = next((u for u in links if any(w in ub.domain(u) for w in words)), None)
+        if not best and words and re.search(r"digital|design|web|creative|media|agency|accountant|solicitor|"
+                                            r"marketing|studio", ub.domain(links[0])):
+            return None  # only a site-credit link: no brand website on this profile
+        return best or links[0], label, p, emails.extract_emails(page)
 
     with cf.ThreadPoolExecutor(8) as ex:
         out += [r for r in ex.map(prof_page, profiles) if r]
