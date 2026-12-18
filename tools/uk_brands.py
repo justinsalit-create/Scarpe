@@ -397,6 +397,8 @@ def status():
               "   Cumbria, Visit Lancashire and Visit Worcestershire directories, Folksy maker shops.",
               "15. **Web Data Commons, older releases** (2023-12 and 2022-12): schema.org email records of .uk",
               "   food and lifestyle sites that may have dropped out of the 2024 extraction.",
+              "16. **Companies House, fourth pass**: farms and growers (crops, fruit, dairy, livestock, mixed",
+              "   farming, fish farming) whose own website is verified by registered postcode.",
               "Every round passes a final check: not already in an earlier round, not a service business (salon,",
               "clinic, therapist), not a college, council or media site, website not a closed shop page.",
               "Checked and dropped: Great Taste (bot check), asp.events trade-show sites (no websites on profiles),",

@@ -78,6 +78,12 @@ CH3_INDUSTRIAL = re.compile(r"sign|print|coat|fibreglass|plastic|metal|engineer|
                             r"packag|foam|rubber|cable|electr|machin|tool|fabricat|weld", re.I)
 
 
+# Fourth pass: farms and growers (crops, fruit, vegetables, dairy, livestock, mixed farming, aquaculture) that
+# sell their own produce; the site must still be verified by registered postcode.
+CH4_LIST = os.path.join(ub.CACHE, "ch4_farms.json")
+CH4_SIC = re.compile(r"^(011\d\d|012\d\d|014\d\d|01500|03220|03210) ")
+
+
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
     """Active companies with a food or drink manufacturing SIC code (10xxx, 11xxx) from Companies House Basic
     Company Data (free bulk download, Open Government Licence)."""
@@ -115,9 +121,9 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--source", choices=["fhrs", "ch", "ch2", "ch3"], default="fhrs")
+    ap.add_argument("--source", choices=["fhrs", "ch", "ch2", "ch3", "ch4"], default="fhrs")
     a = ap.parse_args()
-    ch = a.source in ("ch", "ch2", "ch3")
+    ch = a.source in ("ch", "ch2", "ch3", "ch4")
     global DONE
     if ch:
         DONE = os.path.join(ub.CACHE, f"{a.source}_done.jsonl")
@@ -127,7 +133,7 @@ def main():
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = [m for m in (ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
+    allm = [m for m in (ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
@@ -137,7 +143,9 @@ def main():
         seen.add(key)
         todo.append(m)
     label = "Companies House" if ch else "FSA register"
-    via = ("Companies House lifestyle maker or online shop (clothing, textiles, leather, soap, candles, furniture, "
+    via = ("Companies House farm or grower (crops, fruit, dairy, livestock, aquaculture), website verified by postcode"
+           if a.source == "ch4" else
+           "Companies House lifestyle maker or online shop (clothing, textiles, leather, soap, candles, furniture, "
            "internet retail), website verified by postcode" if a.source == "ch3" else
            "Companies House food/drink wholesaler, specialist retailer or lifestyle maker, website verified by postcode"
            if a.source == "ch2" else
