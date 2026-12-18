@@ -252,6 +252,11 @@ def write_round(rows, what="fresh-hook contacts"):
     os.makedirs(OUT, exist_ok=True)
     lk = open("/tmp/gtm_round.lock", "w")
     fcntl.flock(lk, fcntl.LOCK_EX)  # two GTM routes write rounds side by side
+    em, dom = known()  # other lanes write while a run is going: recheck at write time
+    rows = [r for r in rows if r["email"].lower() not in em and ub.domain(r["website"]) not in dom]
+    if not rows:
+        lk.close()
+        return
     n = next_round()
     path = os.path.join(OUT, f"gtm_round{n:02d}.csv")
     with open(path, "w", newline="") as fh:
