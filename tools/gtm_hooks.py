@@ -209,7 +209,8 @@ STRONG_FOOD = re.compile(
 NON_FOOD = re.compile(r"sunscreen|tanning|tobacco|rolling papers|skincare|cosmetic|bed ?(and|&) ?breakfast|"
                       r"holiday cottage|\bpets?\b|dog food|cat food|garden centre|wedding venue|gym\b|cannabis|\bcbd\b|thc\b|"
                       r"weight loss|lose weight|private jet|airline|payment|merchant services|carbon|souvenir|"
-                      r"experience days|gift experiences|software|saas|platform for|insurance|mortgage", re.I)
+                      r"experience days|gift experiences|software|saas|platform for|insurance|mortgage|packaging|fundrais|"
+                      r"product development|equipment|machinery", re.I)
 PLACEHOLDER = re.compile(r"^(john\.?doe|jane\.?doe|johndoe|janedoe|yourname|your\.?name|name|example|email|user|test)@", re.I)
 
 
