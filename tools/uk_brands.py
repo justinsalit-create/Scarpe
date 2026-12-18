@@ -377,7 +377,7 @@ def git_commit(msg):
         subprocess.run(["git", "-C", REPO, "commit", "-qm", msg + "\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"
                         "Claude-Session: https://claude.ai/code/session_01YDdpQgmmn1DfyfSPQzXwa7", "--", path], check=True)
         for i in range(4):
-            subprocess.run(["git", "-C", REPO, "pull", "-q", "--rebase", "origin", "main"])
+            subprocess.run(["git", "-C", REPO, "pull", "-q", "--rebase", "--autostash", "origin", "main"])
             if subprocess.run(["git", "-C", REPO, "push", "-q", "origin", "HEAD:main"]).returncode == 0:
                 return
             time.sleep(2 ** (i + 1))

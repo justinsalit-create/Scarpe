@@ -1615,7 +1615,7 @@ def git_commit(msg):
         subprocess.run(["git", "-C", repo, "commit", "-qm", msg + "\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"
                         "Claude-Session: https://claude.ai/code/session_01YDdpQgmmn1DfyfSPQzXwa7", "--", path], check=True)
         for _ in range(4):
-            subprocess.run(["git", "-C", repo, "pull", "-q", "--rebase", "origin", "main"])
+            subprocess.run(["git", "-C", repo, "pull", "-q", "--rebase", "--autostash", "origin", "main"])
             if subprocess.run(["git", "-C", repo, "push", "-q", "origin", "HEAD:main"]).returncode == 0:
                 return
             time.sleep(5)
@@ -1627,7 +1627,7 @@ BRIEF = os.path.join(os.path.dirname(os.path.dirname(OUT)), "tasks", "2026-12-14
 def check_muse_brief():
     """Pull the shared handoffs repo and log when Muse's brief (or any new task file) changed since last run."""
     repo = os.path.dirname(os.path.dirname(os.path.dirname(OUT)))
-    subprocess.run(["git", "-C", repo, "pull", "-q", "--rebase"], capture_output=True)
+    subprocess.run(["git", "-C", repo, "pull", "-q", "--rebase", "--autostash"], capture_output=True)
     tasks = os.path.dirname(BRIEF)
     seen_path = os.path.join(CACHE, "muse_tasks_seen.json")
     seen = json.load(open(seen_path)) if os.path.exists(seen_path) else {}
