@@ -87,7 +87,10 @@ def log(msg):
 
 
 def domain(url):
-    h = urllib.parse.urlparse(url if "//" in url else "https://" + url).netloc.lower()
+    try:
+        h = urllib.parse.urlparse(url if "//" in url else "https://" + url).netloc.lower()
+    except ValueError:  # malformed link (e.g. a stray "[" in the host)
+        return ""
     return h.removeprefix("www.").split(":")[0]
 
 
