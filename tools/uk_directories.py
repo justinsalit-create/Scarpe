@@ -437,8 +437,25 @@ SOURCES = {
                                           "Speciality food"),
     "Chilled Food Association members": (["https://www.chilledfood.org/members/"], None, "Food producer"),
     "Seasoning & Spice Association members": (["https://seasoningandspice.org.uk/members"], None, "Spices & sauces"),
+    # wave 9 (2026-12-18, food and kitchen only): cider and gin producer profiles, cookshop suppliers, food markets
+    "CAMRA cider and perry producers": (["https://camra.org.uk/sitemaps/cider_producers_0.xml"],
+                                        r"^/producer/[a-z0-9-]+$", "Beer & cider"),
+    "Gin Foundry gin profiles": (["https://www.ginfoundry.com/sitemap.xml"], r"^/gin/[a-z0-9-]+/?$", "Spirits"),
+    "Bira cookshop suppliers": (["https://bira.co.uk/sitemap.xml"], r"^/suppliers/[a-z0-9-]+/?$",
+                                "Kitchen & cookware"),
+    "Frome Independent food and drink traders": ([f"https://thefromeindependent.org.uk/sector/food-drink?page={n}"
+                                                  for n in range(1, 6)], r"^/trader/[a-z0-9-]+/?$", "Speciality food"),
+    "Appetite for Angus members": (["https://www.appetiteforangus.com/our-members/"], r"^/atc-member/[a-z0-9-]+/?$",
+                                   "Speciality food"),
+    "Vegan Recipe Club vegan food companies": (["https://www.veganrecipeclub.org.uk/articles/big-list-vegan-food-companies/"],
+                                               None, "Health food"),
+    "Three Counties Cider & Perry members": (["https://tccpa.co.uk/wp-sitemap-posts-member-1.xml"],
+                                             r"^/member/[a-z0-9-]+/?$", "Beer & cider"),
+    "Food from Fife members": ([f"https://foodfromfife.co.uk/wp-json/wp/v2/meet-the-member?per_page=100"], "wp:",
+                               "Speciality food"),
 }
-MIXED = {"British Frozen Food Federation members", "NI Food & Drink Association members", "Caffe Culture Show exhibitors",
+KITCHEN_SRC = {"Bira cookshop suppliers"}
+MIXED = {"Bira cookshop suppliers", "Appetite for Angus members", "British Frozen Food Federation members", "NI Food & Drink Association members", "Caffe Culture Show exhibitors",
          "Chilled Food Association members", "Visit Lancashire business directory", "Visit Worcestershire business directory", "Made in Cumbria",
          "Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide",
          "Chatsworth Country Fair stands", "Royal Cornwall Show trade stands"}
@@ -691,7 +708,9 @@ def main():
                 dom_done.add(d)
                 if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk")):
                     continue
-                if (not prof or name in MIXED) and name not in LIFESTYLE and not is_food(d, label or rec.get("title") or ""):
+                kitchen = name in KITCHEN_SRC and re.search(ub.COOKWARE, d + " " + (label or rec.get("title") or ""), re.I)
+                if (not prof or name in MIXED) and name not in LIFESTYLE and not kitchen \
+                        and not is_food(d, label or rec.get("title") or ""):
                     continue  # listing pages also link designers, councils and sponsors; mixed-sector directories
                 srcmap = {}
                 for e, purl in rec["found"]:
