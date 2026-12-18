@@ -201,6 +201,26 @@ def find_site(name, country):
     return None
 
 
+STRONG_FOOD = re.compile(
+    r"\b(foods?|snacks?|chocolates?|coffee|teas?|bakery|bread|sauces?|cheeses?|dairy|beers?|wines?|gin|ciders?|"
+    r"brew(ery|ing|ed)?|recipes?|meals?|cereals?|ice cream|crisps|biscuits?|cakes?|juices?|drinks?|spirits|whisky|"
+    r"vodka|rum|pasta|rice|spices?|honey|jam|chutney|pickles?|nuts|granola|protein|tofu|meat|sausages?|bacon|fish|"
+    r"seafood|butchers?|grocer\w*|delicatessen|deli)\b", re.I)
+NON_FOOD = re.compile(r"sunscreen|tanning|tobacco|rolling papers|skincare|cosmetic|bed ?(and|&) ?breakfast|"
+                      r"holiday cottage|\bpets?\b|dog food|cat food|garden centre|wedding venue|gym\b", re.I)
+
+
+def food_site(site, name=""):
+    """The brand's home page reads as food or drink: strong food words, none of the non-food signs that name
+    matches also land on (sunscreen, tobacco, B&Bs, pet food, gyms)."""
+    try:
+        _, page = http.get(site, timeout=12)
+    except Exception:  # noqa: BLE001
+        return False
+    t = emails.visible_text(page)[:8000]
+    return bool(STRONG_FOOD.search(t)) and not NON_FOOD.search(t + " " + name)
+
+
 def lookalike(name, site):
     """True when the site is a suffixed / prefixed name domain (thaikitchenco.com) while the bare name domain
     (thaikitchen.com) also exists: the real brand most likely lives there, so the match is not trusted."""

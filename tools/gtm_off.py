@@ -94,7 +94,7 @@ def main():
         site = gh.find_site(name, cc)
         if site and gh.lookalike(name, site):
             site = None
-        if site and len(re.findall(r"[a-z0-9]+", name.lower())) == 1 and not uk_off.food_head(site):
+        if site and not gh.food_site(site, name):
             site = None
         if not site or ub.domain(site) in dom_known or gh.GOV.search(name + " " + site):
             return name, cc, site, None

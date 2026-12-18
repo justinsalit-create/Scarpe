@@ -100,8 +100,8 @@ def main():
         site = gtm_hooks.find_site(name, "UK")
         if site and gtm_hooks.lookalike(name, site):
             site = None
-        if site and len(re.findall(r"[a-z0-9]+", name.lower())) == 1 and not food_head(site):
-            site = None  # one generic word (Premier, Extra, Wonderful): the title or description must say food
+        if site and not gtm_hooks.food_site(site, name):
+            site = None  # the title or description must say food (name matches also hit sunscreen, tobacco, B&Bs)
         if not site or ub.domain(site) in dom_known:
             return name, site, None
         return name, site, ub.crawl(site)
