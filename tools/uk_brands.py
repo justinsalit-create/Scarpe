@@ -135,6 +135,17 @@ def known():
 
 
 # ---------------------------------------------------------------- sources
+def overture_extra():
+    """Overture GB places in the same food categories that the main route left out: confidence 0.25 to 0.5
+    with a website, or no website but a listed email (the site is then the email's own domain)."""
+    rows = json.load(open(os.path.join(CACHE, "overture_gb_extra.json")))
+    for r in rows:
+        if not r["website"]:
+            own = [e for e in r["listed_emails"] if "@" in e and e.split("@")[1].lower() not in emails.FREEMAIL]
+            r["website"] = "https://" + own[0].split("@")[1].lower() + "/" if own else ""
+    return rows
+
+
 def overture_brands():
     path = os.path.join(CACHE, f"overture_gb_brands_{len(CATEGORIES)}.json")
     if len(CATEGORIES) == 44:
@@ -485,6 +496,7 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=250)
     ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--extra", action="store_true", help="lower-confidence and email-only Overture places")
     a = ap.parse_args()
     t0 = time.time()
     os.makedirs(CACHE, exist_ok=True)
@@ -495,7 +507,7 @@ def main():
     if os.path.exists(DONE):
         done = {json.loads(l)["d"] for l in open(DONE)}
     order = {c: i for i, c in enumerate(CATEGORIES)}
-    places = sorted(overture_brands(), key=lambda r: order.get(r["category"], 99))
+    places = sorted(overture_extra() if a.extra else overture_brands(), key=lambda r: order.get(r["category"], 99))
     todo, seen = [], set()
     for p in places:
         d = domain(p["website"])
@@ -504,7 +516,7 @@ def main():
         seen.add(d)
         todo.append(p)
     log(f"{len(todo)} new brand sites to check ({len(done)} already checked)")
-    pending = os.path.join(CACHE, "pending.jsonl")  # rows found but not yet in a round file (survive a kill)
+    pending = os.path.join(CACHE, "pending_extra.jsonl" if a.extra else "pending.jsonl")  # rows found but not yet in a round file (survive a kill)
     batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
     if len(batch) >= a.round_size:
         write_round(batch)
@@ -556,7 +568,7 @@ def main():
                           "other_emails": "; ".join(good[1:4]), "category": CATEGORIES.get(p["category"], ""),
                           "city": p["city"], "region": p["region"], "country": "UK", "postcode": p["postcode"],
                           "phone": p["phone"], "source_url": src.get(good[0], rec["final"]),
-                          "found_via": f"Overture Maps ({p['category']})", "mx": "ok",
+                          "found_via": f"Overture Maps{', lower-confidence or email-only' if a.extra else ''} ({p['category']})", "mx": "ok",
                           "verified_date": datetime.date.today().isoformat()})
             with open(pending, "a") as fh:
                 fh.write(json.dumps(batch[-1]) + "\n")
