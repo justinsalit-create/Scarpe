@@ -82,6 +82,9 @@ CH3_INDUSTRIAL = re.compile(r"sign|print|coat|fibreglass|plastic|metal|engineer|
 # sell their own produce; the site must still be verified by registered postcode.
 CH4_LIST = os.path.join(ub.CACHE, "ch4_farms.json")
 CH4_SIC = re.compile(r"^(011\d\d|012\d\d|014\d\d|01500|03220|03210) ")
+CH4_NOT = re.compile(r"contract|haulage|\bhire\b|services|\btrust\b|consult|agronom|machinery|plant\b|"
+                     r"property|properties|investment|holdings|management|developments?\b|energy|solar|equestrian|"
+                     r"livery|stud\b|racing|kennels", re.I)
 
 
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
@@ -104,6 +107,8 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
                 if not sic or r.get("CompanyStatus") != "Active" or re.search(r"pet foods|feeds for farm", sic):
                     continue
                 nm = r.get("CompanyName", "")
+                if path == CH4_LIST and CH4_NOT.search(nm):
+                    continue
                 if name_re and (CH3_INDUSTRIAL.search(nm) or not (CH3_ALWAYS.search(sic) or name_re.search(nm))):
                     continue
                 out.append({"name": r["CompanyName"].strip(), "postcode": r.get("RegAddress.PostCode", ""),
