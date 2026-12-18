@@ -250,6 +250,8 @@ def clean_brand(name, url):
     """A short brand name: drop page words ("Home"), pick the title part that matches the domain."""
     import html as _h
     name = re.sub(r"\s+", " ", _h.unescape(name or "")).strip()
+    name = re.sub(r"\s*\((uk|gb|europe|holdings|trading|procurement|blackburn|london|scotland|wales|[a-z ]+ branch)\)$",
+                  "", name, flags=re.I) or name
     stem = re.sub(r"^www\.", "", domain(url)).split(".")[0].replace("-", "")
     parts = [p.strip() for p in re.split(r"\s+[|\-–—:•»]\s+", name) if p.strip()]
     parts = [p for p in parts if not GENERIC_TITLE.match(p)] or parts
