@@ -1453,7 +1453,9 @@ CHAIN_DOMAINS = {"dairyqueen": ["dq", "dairy queen"], "checkers": ["rally"], "bk
                  "tumbleweedrestaurants": ["tumbleweed", "tunbleweed"]}
 HOST_NOISE = {"www", "m", "order", "orders", "online", "locations", "menu", "local", "forms", "restaurants"}
 NOT_FOOD_NAME = re.compile(r"chiropractic|\bsalon\b|marshal|aviation|dental|auto mods|\bmarine\b|manufacturing|"
-                           r"service systems|beverage systems|high school|school closet|box office", re.I)
+                           r"service systems|beverage systems|high school|school closet|box office|kratom|herbal science|"
+                           r"paint bar|throw nation|axe throw|raw ?pet ?food|blue ridge beef|\bcbd\b|vape|smoke shop",
+                           re.I)
 
 
 # National organisation or other-business sites the map data attaches to local venues.
