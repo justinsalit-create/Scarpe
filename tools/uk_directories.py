@@ -566,6 +566,12 @@ def special(kind, seeds):
     return out
 
 
+def prof_match(prof, url):
+    """Profile-page pattern against the link's path, or path plus query for directories with ?id= profiles."""
+    u = urllib.parse.urlparse(url)
+    return bool(re.search(prof, u.path) or (u.query and re.search(prof, u.path + "?" + u.query)))
+
+
 def candidates(name, seeds, prof):
     """[(brand site url, label, profile page url or '', emails on profile)]"""
     if prof and prof.startswith("fn:"):
@@ -616,7 +622,7 @@ def candidates(name, seeds, prof):
             profiles += [l for l in locs if prof and re.search(prof, urllib.parse.urlparse(l).path)]
         elif prof:
             profiles += [urllib.parse.urljoin(final, h) for h in re.findall(r'href="([^"#]+)"', page)
-                         if re.search(prof, urllib.parse.urlparse(urllib.parse.urljoin(final, h)).path)]
+                         if prof_match(prof, urllib.parse.urljoin(final, htmlmod.unescape(h)))]
         else:
             out += [(u, "", s, []) for u in ext_links(page, final)]
     profiles = list(dict.fromkeys(profiles))
@@ -633,7 +639,7 @@ def candidates(name, seeds, prof):
         label = re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip() if t else ""
         label = re.split(r"\s+[|\-–]\s+", label)[0]
         label = re.sub(r"\s+is\s+(cruelty-free|vegan)\b.*$", "", label, flags=re.I)
-        if re.search(r"^brand detail$|^company detail$|^exhibitors?$|^traders?$|^shops?$|^tenants?$", label, re.I):
+        if re.search(r"^brand detail$|^company detail$|^exhibitors?$|^traders?$|^shops?$|^tenants?$|^members?$|^member directory$|^producers?$", label, re.I):
             label = ""  # generic profile heading: the brand site's own title names it
         if re.search(r"insert/edit|^edit link$|^menu$|^home$", label, re.I):
             t = re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
