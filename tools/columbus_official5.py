@@ -76,7 +76,7 @@ def market(map_id, source, town):
         shown = str(x.get("permission")).lower() == "true"
         city = (x.get("city") or "").strip()
         state = (x.get("state") or "").strip().upper()
-        r = rec(source, x["company"], f"{city}, {state}".strip(", "), city if state in ("OH", "") else "",
+        r = rec(source, x["company"], f"{city}, {state}".strip(", "), city if state in ("OH", "", "0") else "",
                 x.get("phone") if shown else "", (x.get("website") or "").strip(), "Farmers market vendor",
                 (x.get("email") or "").strip() if shown else "")
         r["fallback_city"] = town
@@ -97,7 +97,7 @@ def harvest_old(refresh=False):
         for r in got:
             if not r["website"]:
                 r["email"] = ""  # older season: no live site, so no proof the vendor still trades
-            if r["city"] == "" and r["address"] and not r["address"].endswith("OH"):
+            if r["city"] == "" and r["address"] and not re.search(r", (OH|0)$", r["address"]):
                 r["fallback_city"] = ""  # vendor from another state (e.g. a Newark outside Ohio)
         print(f"official6 {source} ({map_id}): {len(got)} food vendors", file=sys.stderr)
         recs += got

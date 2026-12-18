@@ -814,6 +814,32 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "official lists 3" not in passes:
         import columbus_official3
         official_lists(state, mx, workers, all_towns, finish, columbus_official3.harvest(), "official lists 3")
+    if "vendor towns fix" not in passes:
+        # official lists 5 read the marketplace's Ohio state code "0" as unknown and filed those vendors under the
+        # market's town: put each in its own town, or drop it when that town is Columbus or outside the ring.
+        import json as _json
+        import columbus_official5
+        own = {}
+        for x in _json.load(open(columbus_official5.CACHE)):
+            m = re.match(r"^(.+?), (\w+)$", x["address"] or "")
+            if m and not x["city"]:
+                own[x["name"].strip().lower()] = (m.group(1).strip(), m.group(2))
+        moved, dropped = 0, 0
+        for r in list(state.rows):
+            o = own.get(r["name"].strip().lower())
+            if not o or "Market" not in r["source"] and "Farmers" not in r["source"]:
+                continue
+            town, st = o
+            t = next((x for x in all_towns if x.lower() == town.lower()), None)
+            if st in ("0", "OH") and t:
+                if r["city"] != t:
+                    r["city"] = t
+                    moved += 1
+            else:
+                state.rows.remove(r)
+                dropped += 1
+        log(f"ENRICH vendor towns fix: {moved} vendors moved to their own town, {dropped} dropped (Columbus or outside ring)")
+        finish("vendor towns fix", [], 0)
     if "official lists 6" not in passes:
         import columbus_official5
         official_lists(state, mx, workers, all_towns, finish, columbus_official5.harvest_old(), "official lists 6")
