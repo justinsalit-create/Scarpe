@@ -150,9 +150,9 @@ NOT_NAME = re.compile(r"^(report|distribution|exclusive|how|why|what|the|a|an|ne
                       r"walmart|target|kroger|costco|loblaw|sobeys|tesco|sainsbury'?s?|woolworths|coles|amazon|"
                       r"pepsico|nestle|nestlé|unilever|kraft|mondelez|hershey|starbucks|mcdonald'?s|general mills|"
                       r"kellogg|coca-cola|danone|tyson|smucker|campbell|conagra|ab inbev|diageo)$", re.I)
-GOV = re.compile(r"newstraid|charity|benevolent|foundation|brands come true|agency|consult|\.gov\b|\.gc\.ca|ontario\.ca|gov\.uk|government|ministry|ventures?\b|capital\b|partners\b|"
+GOV = re.compile(r"\bpet\b|pet ?food|petfood|\bassociation\b|\bfederation\b|\bcouncil\b|newstraid|charity|benevolent|foundation|brands come true|agency|consult|\.gov\b|\.gc\.ca|ontario\.ca|gov\.uk|government|ministry|ventures?\b|capital\b|partners\b|"
                  r"investments?\b|holdings\b|equity\b", re.I)
-HR = re.compile(r"^(talent|careers?|jobs|recruit|hr|people|hiring|accessibility|privacy|legal|investor|ir)\b", re.I)
+HR = re.compile(r"^(talent|careers?|jobs|recruit|hr|people|hiring|accessibility|privacy|legal|investor|ir|security|\w*securityreporting|compliance|ethics|whistle\w*)\b", re.I)
 FOODY = (r"\b(foods?|drinks?|beverages?|restaurants?|menus?|tast(e|y|ing)|flavou?rs?|snacks?|coffee|teas?|recipes?|"
          r"kitchen|bakery|baked|baking|brew\w*|eat|chocolates?|sauces?|wines?|beers?|gin|nutrition|protein|cheeses?|"
          r"dairy|ice cream|cereals?|bread|meals?|grocer\w*|dining|cook\w*)\b")

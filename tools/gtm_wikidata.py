@@ -64,6 +64,9 @@ def sparql(q):
 
 
 def country(site, qid):
+    tld = ub.domain(site).rsplit(".", 1)[-1]
+    if len(tld) == 2 and tld not in ("uk", "ca", "au", "ie", "nz", "us", "co", "io", "me", "tv", "st"):
+        return ""  # another country's domain (.sa, .de, ...): not this lane's market
     if qid in COUNTRY:
         return COUNTRY[qid]
     d = ub.domain(site)
