@@ -234,6 +234,11 @@ EXTRA_FOOD = re.compile(r"cake|bak|bread|patisser|chocolat|sweet|fudge|toffee|co
                         r"vegan|organic|grocer|larder|pantry|foods?\b|drinks?\b|eat", re.I)
 
 
+EXTRA_NOT = re.compile(r"\bcbd\b|sarms?\b|peptide|healthcare|coaching|golf|travel|packaging|entertainment|"
+                       r"\btrust\b|apothecary|herbalis|shilajit|hair care|skin care|florist|flowers|discount store|"
+                       r"development|consult|recruit|nad\+", re.I)
+
+
 def farm_is_food(name, title):
     """Farms count only when they sell food: farm shop, meat, eggs, dairy, honey, produce. Livestock breeders,
     alpacas, hay, Christmas trees, holiday lets and petting farms are not food brands."""
@@ -578,6 +583,8 @@ def main():
             if a.extra and not (FARM_FOOD.search(p["name"] + " " + (rec.get("title") or "")) or EXTRA_FOOD.search(
                     p["name"] + " " + (rec.get("title") or ""))):
                 continue  # lower-confidence map rows: the name or title must read as food or drink
+            if a.extra and EXTRA_NOT.search(p["name"] + " " + (rec.get("title") or "")):
+                continue
             if not name_on_site(p["name"], fd, rec.get("title") or ""):
                 continue  # map data sometimes links another business's site
             src = {}
