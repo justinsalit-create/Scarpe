@@ -843,6 +843,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "official lists 2" not in passes:
         import columbus_official2
         official_lists(state, mx, workers, all_towns, finish, columbus_official2.harvest(), "official lists 2")
+    if "official lists 3" not in passes:
+        import columbus_official3
+        official_lists(state, mx, workers, all_towns, finish, columbus_official3.harvest(), "official lists 3")
     for name, crawls in (("cc archive", cca.CRAWLS[:2]), ("cc archive 2", uk_cc.CRAWLS[2:6]),
                          ("cc archive 3", uk_cc.CRAWLS[6:10]), ("cc archive 4", uk_cc.CRAWLS[10:16])):
         if name not in passes:
