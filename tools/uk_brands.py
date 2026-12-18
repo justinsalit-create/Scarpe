@@ -232,7 +232,7 @@ NOT_BRAND = re.compile(r"\.ac\.uk$|\.gov\.uk$|\.nhs\.uk$|\.sch\.uk$|\.police\.uk
 PLATFORM_EMAIL = re.compile(r"@(wordpress\.com|wix\.com|squarespace\.com|shopify\.com|godaddy\.com|ueni\.com)$", re.I)
 SERVICE = re.compile(r"salon|\bhair|barber|\bnails?\b|\blash|\bbrows?\b|aesthetic|clinic|therap|massage|tanning|"
                      r"\bmua\b|makeup artist|make-up artist|beautician|hair removal|\bspa\b|beauty room|"
-                     r"fireplace|\bgrates\b|\bblinds\b|\bprojects\b|glazing|\bwindows\b|\bdoors\b|removals|plumb|electrical|pawnbrok|bullion|we buy gold|gold buyer|training|academy|holistic|waxing\b|\bhotel|\bgallery|museum|\binn\b|b&b|guest ?house|tattoo|piercing|\bpet\b|\bpets\b|dog food|animal feed", re.I)
+                     r"swimming|\bclub\b|entertainment|propert(y|ies)|lettings|fire stop|fire protection|stock sales|fireplace|\bgrates\b|\bblinds\b|\bprojects\b|glazing|\bwindows\b|\bdoors\b|removals|plumb|electrical|pawnbrok|bullion|we buy gold|gold buyer|training|academy|holistic|waxing\b|\bhotel|\bgallery|museum|\binn\b|b&b|guest ?house|tattoo|piercing|\bpet\b|\bpets\b|dog food|animal feed", re.I)
 PRODUCT = re.compile(r"dairy|jewel|furniture|chair|distill|cake|food|tea\b|wine|candle|melts?\b|wax\b|butcher|mushroom|sweet|probiotic|ferment|brew|"
                      r"bakery|coffee|choc|christmas|fragrance|herbal|gin\b|cider|honey|cheese|deli\b", re.I)
 
