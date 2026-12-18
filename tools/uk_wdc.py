@@ -26,7 +26,8 @@ from londonfood import emails, http, validate  # noqa: E402
 import uk_brands as ub  # noqa: E402
 import uk_cc  # noqa: E402
 
-BASE = "https://data.dws.informatik.uni-mannheim.de/structureddata/2024-12/quads/classspecific/"
+ROOT = "https://data.dws.informatik.uni-mannheim.de/structureddata/{}/quads/classspecific/"
+BASE = ROOT.format("2024-12")
 CLASSES = ["LocalBusiness", "Restaurant", "Organization", "Product"]
 DIR = os.path.join(ub.CACHE, "wdc")
 DONE = os.path.join(DIR, "done.json")
@@ -71,12 +72,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
+    ap.add_argument("--release", default="2024-12", help="WDC release, e.g. 2023-12 or 2022-12")
     a = ap.parse_args()
+    global BASE, DIR, DONE
+    if a.release != "2024-12":  # older releases: own lookup files and done list
+        BASE = ROOT.format(a.release)
+        DIR = os.path.join(ub.CACHE, f"wdc_{a.release}")
+        DONE = os.path.join(DIR, "done.json")
+        os.makedirs(DIR, exist_ok=True)
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = json.load(open(DONE)) if os.path.exists(DONE) else []
-    pending = os.path.join(ub.CACHE, "wdc_pending.jsonl")
+    pending = os.path.join(ub.CACHE, "wdc_pending.jsonl" if a.release == "2024-12" else f"wdc_{a.release}_pending.jsonl")
     batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
     for cls in CLASSES:
         want = parts(cls)
