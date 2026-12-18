@@ -121,7 +121,7 @@ def main():
                 continue
             em_known.update(good)
             dom_known.add(root)
-            batch.append({"name": name, "email": good[0], "website": rec["final"], "city": "", "country": cc,
+            batch.append({"name": name, "email": good[0], "website": re.sub(r":(443|80)(?=/|$)", "", rec["final"]), "city": "", "country": cc,
                           "category": "food and beverage brand", "contact_name": "", "role": "", "hook": "",
                           "source": src.get(good[0], rec["final"]), "instagram": "", "kind": "brand",
                           "hook_url": "", "found_via": "Open Food Facts product brand; site found from the brand name "
