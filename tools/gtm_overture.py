@@ -42,6 +42,13 @@ PAY_HOST = re.compile(r"paypal|stripe|venmo|cash\.app|toasttab|clover|doordash|g
                       r"wine\.com|caskers|flaviar|minibar|geni\.us|bit\.ly|linktr|questoapp|liquor|majesticwine", re.I)
 
 
+# drinks makers only: water stores, delivery, ice, bottlers and distributors share these two map categories
+DIST = re.compile(r"distribut|imports?\b|importer|delivery|water ?store|store\b|shop\b|\bice\b|culligan|bottling|pepsi|"
+                  r"coca-?cola|storage|trading|\.gov\b|service|suppl(y|ies)|wholesale|refill|spas?\b|tech\b|vending|"
+                  r"purif|filtration|treatment|\bbev\b|beverage (co|company|inc)\b|wines? (\+|&|and) spirits", re.I)
+DRINK_BRAND = re.compile(r"kombucha|seltzer|tequila|soda co|sodas|cocktail|coffee|tea\b|juice|cold brew|kefir|cider", re.I)
+
+
 def makers():
     if os.path.exists(LIST):
         return json.load(open(LIST))
@@ -105,6 +112,9 @@ def main():
             if len(tld) == 2 and tld not in ("ca", "au", "ie", "nz", "us", "co", "io", "me"):
                 continue
             title = rec.get("title") or ""
+            if p["leaf"] in ("bottled_water_company", "beverage_supplier") and DIST.search(
+                    p["name"] + " " + d + " " + title) and not DRINK_BRAND.search(p["name"]):
+                continue
             if not ub.name_on_site(p["name"], d, title):
                 continue  # map data sometimes links another business's site
             if gtm_off.NOT_BRAND.search(title) or gtm_off.NOT_BRAND.search(p["name"]) \
