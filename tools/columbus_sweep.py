@@ -840,6 +840,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
                 dropped += 1
         log(f"ENRICH vendor towns fix: {moved} vendors moved to their own town, {dropped} dropped (Columbus or outside ring)")
         finish("vendor towns fix", [], 0)
+    if "official lists 7" not in passes:
+        import columbus_official7
+        official_lists(state, mx, workers, all_towns, finish, columbus_official7.harvest(), "official lists 7")
     if "official lists 6" not in passes:
         import columbus_official5
         official_lists(state, mx, workers, all_towns, finish, columbus_official5.harvest_old(), "official lists 6")
