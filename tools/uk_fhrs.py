@@ -124,7 +124,7 @@ CH8_SIC = re.compile(r"^(47710|47720|47599|47650) ")
 CH9_LIST = os.path.join(ub.CACHE, "ch9_stalls_gifts.json")
 CH9_SIC = re.compile(r"^(47810|47890|47190|47640|47760|74100) ")
 CH9_NOT = re.compile(r"convenience|supermarket|\bnews|off.?licen|mini.?market|express\b|food and wine|\bcash\b|"
-                     r"\bpets?\b|aquatic|reptile|garden cent|nurser|bike|cycle|golf|gun|fishing|tackle|angling|"
+                     r"\bpets?\b|aquatic|reptile|garden cent|nurser|bike|cycl|fone|lubricant|watercraft|kayak|golf|gun|fishing|tackle|angling|"
                      r"medical|dental|carpet|flooring|discount|pound|vape|tobacco|phone|mobile|computer|stock|clearance|swim|club\b|"
                      r"entertain|events?\b|fire|marine|feeds?\b|saddler|equestrian|tents?\b|propert|darts|pool tables?|"
                      r"\blocal\b|stores?\b|mart\b|motor|tyre|auto|caravan|scooter|mobility|hobbies|models?\b|"
