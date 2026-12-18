@@ -38,7 +38,8 @@ CHAIN = re.compile(r"^(coca-?cola|pepsi|keurig|nestl|anheuser|molson|miller|cons
 
 
 PAY_HOST = re.compile(r"paypal|stripe|venmo|cash\.app|toasttab|clover|doordash|grubhub|yelp|chownow|"
-                      r"order\.online|menufy|slicelife|bentobox|popmenu|spoton", re.I)
+                      r"order\.online|menufy|slicelife|bentobox|popmenu|spoton|reservebar|bourbonoutfitter|drizly|totalwine|"
+                      r"wine\.com|caskers|flaviar|minibar", re.I)
 
 
 def makers():
