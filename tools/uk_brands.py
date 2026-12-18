@@ -409,6 +409,8 @@ def status():
               "   paper goods, toys and games, sports goods and cutlery makers.",
               "20. **Companies House, eighth pass**: independent clothing and footwear boutiques, homeware,",
               "   furniture and lighting shops, and toy shops.",
+              "21. **Companies House, ninth pass**: market stall traders, independent gift and sports shops,",
+              "   florists, and fashion and product designers whose company name says a product.",
               "Every round passes a final check: not already in an earlier round, not a service business (salon,",
               "clinic, therapist), not a college, council or media site, website not a closed shop page.",
               "Checked and dropped: Great Taste (bot check), asp.events trade-show sites (no websites on profiles),",

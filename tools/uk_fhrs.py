@@ -119,6 +119,17 @@ CH8_LIST = os.path.join(ub.CACHE, "ch8_boutiques.json")
 CH8_SIC = re.compile(r"^(47710|47720|47599|47650) ")
 
 
+# Ninth pass: market stall traders (food and other goods), gift and general independent shops, sports shops,
+# florists, and fashion / product designers whose company name says a product.
+CH9_LIST = os.path.join(ub.CACHE, "ch9_stalls_gifts.json")
+CH9_SIC = re.compile(r"^(47810|47890|47190|47640|47760|74100) ")
+CH9_NOT = re.compile(r"convenience|supermarket|\bnews|off.?licen|mini.?market|express\b|food and wine|\bcash\b|"
+                     r"\bpets?\b|aquatic|reptile|garden cent|nurser|bike|cycle|golf|gun|fishing|tackle|angling|"
+                     r"medical|dental|carpet|flooring|discount|pound|vape|tobacco|phone|mobile|computer", re.I)
+CH9_DESIGN = re.compile(r"fashion|clothing|apparel|knit|textile|jewel|ceramic|pottery|homeware|interior|candle|"
+                        r"leather|shoe|bag|accessor|swim|lingerie|bridal|millin|print|stationer|wallpaper|rug", re.I)
+
+
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
     """Active companies with a food or drink manufacturing SIC code (10xxx, 11xxx) from Companies House Basic
     Company Data (free bulk download, Open Government Licence)."""
@@ -143,6 +154,9 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
                     continue
                 if path == CH8_LIST and (CH3_INDUSTRIAL.search(nm) or CH6_NOT.search(nm) or
                                          re.search(r"medical|dental|carpet|flooring|bed centre|discount|pound", nm, re.I)):
+                    continue
+                if path == CH9_LIST and (CH3_INDUSTRIAL.search(nm) or CH6_NOT.search(nm) or CH9_NOT.search(nm) or
+                                         (sic.startswith("74100") and not CH9_DESIGN.search(nm))):
                     continue
                 if path == CH7_LIST and (CH3_INDUSTRIAL.search(nm) or CH6_NOT.search(nm) or
                                          re.search(r"pallet|timber|joinery|fencing|medical|dental|surgical", nm, re.I)):
@@ -169,9 +183,9 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--source", choices=["fhrs", "ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8"], default="fhrs")
+    ap.add_argument("--source", choices=["fhrs", "ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9"], default="fhrs")
     a = ap.parse_args()
-    ch = a.source in ("ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8")
+    ch = a.source in ("ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9")
     global DONE
     if ch:
         DONE = os.path.join(ub.CACHE, f"{a.source}_done.jsonl")
@@ -181,7 +195,7 @@ def main():
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = [m for m in (ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
+    allm = [m for m in (ch_companies(CH9_SIC, CH9_LIST) if a.source == "ch9" else ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
@@ -191,7 +205,9 @@ def main():
         seen.add(key)
         todo.append(m)
     label = "Companies House" if ch else "FSA register"
-    via = ("Companies House independent boutique (clothing, footwear, homeware, toys), website verified by postcode"
+    via = ("Companies House market stall trader, independent gift or sports shop, florist or fashion and product "
+           "designer, website verified by postcode" if a.source == "ch9" else
+           "Companies House independent boutique (clothing, footwear, homeware, toys), website verified by postcode"
            if a.source == "ch8" else
            "Companies House lifestyle maker (ceramics, glassware, stationery, toys, sports goods, cutlery"
            "), website verified by postcode" if a.source == "ch7" else
