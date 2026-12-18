@@ -150,6 +150,9 @@ NOT_NAME = re.compile(r"^(report|distribution|exclusive|how|why|what|the|a|an|ne
                       r"walmart|target|kroger|costco|loblaw|sobeys|tesco|sainsbury'?s?|woolworths|coles|amazon|"
                       r"pepsico|nestle|nestlé|unilever|kraft|mondelez|hershey|starbucks|mcdonald'?s|general mills|"
                       r"kellogg|coca-cola|danone|tyson|smucker|campbell|conagra|ab inbev|diageo)$", re.I)
+GOV = re.compile(r"newstraid|charity|benevolent|foundation|brands come true|agency|consult|\.gov\b|\.gc\.ca|ontario\.ca|gov\.uk|government|ministry|ventures?\b|capital\b|partners\b|"
+                 r"investments?\b|holdings\b|equity\b", re.I)
+HR = re.compile(r"^(talent|careers?|jobs|recruit|hr|people|hiring|accessibility|privacy|legal|investor|ir)\b", re.I)
 FOODY = r"food|drink|beverage|restaurant|menu|taste|flavou?r|snack|coffee|tea\b|recipe|kitchen|bake|brew|eat"
 
 
@@ -189,9 +192,9 @@ def find_site(name, country):
             if emails.is_aggregator(final) or emails.site_status(page) != "ok":
                 continue
             t = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
-            head = (t.group(1) if t else "") + " " + emails.visible_text(page)[:4000]
-            flat = re.sub(r"[^a-z0-9]", "", head.lower())
-            if base in flat and re.search(FOODY, head, re.I):
+            title = html.unescape(t.group(1)) if t else ""
+            head = title + " " + emails.visible_text(page)[:4000]
+            if base in re.sub(r"[^a-z0-9]", "", title.lower()) and re.search(FOODY, head, re.I):
                 return final
     return None
 
@@ -201,8 +204,8 @@ def country_of(site, rec, default):
     for c, tlds in OK_TLD.items():
         if d.endswith(tlds):
             return c
-    if rec.get("uk"):
-        return "UK"
+    if not default and rec.get("uk"):
+        return "UK"  # pan-European feeds: a UK site signal decides
     return default
 
 
@@ -339,7 +342,15 @@ def main():
             em_known.update(good)
             dom_known.add(ub.domain(rec["final"]))
             dt = when(pubdate)
-            name = re.split(r"\s+[|\-–:]\s+", rec.get("title") or d)[0][:80] or d
+            if GOV.search(d) or GOV.search(title):
+                continue
+            good = [e for e in good if not HR.match(e)]
+            if not good:
+                continue
+            heads = [nm for nm in brand_names(title) if re.sub(r"[^a-z0-9]", "", nm.lower())[:5] in d.replace("-", "")]
+            name = heads[0] if heads else re.split(r"\s+[|\-–:]\s+", rec.get("title") or d)[0][:80]
+            if not name or re.match(r"^(home|welcome|homepage|index)\b", name, re.I):
+                name = d.split(".")[0].replace("-", " ").title()
             hook = re.sub(r"\s*[—–]\s*", ", ", title).strip()
             batch.append({"name": html.unescape(name), "email": good[0], "website": rec["final"], "city": "",
                           "country": country, "category": cat, "contact_name": "", "role": "",
