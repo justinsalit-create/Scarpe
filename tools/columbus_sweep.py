@@ -904,6 +904,11 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
                 if n % 250 == 0:
                     log(f"  pdf menus {n}/{len(todo)}: +{gained} emails")
         finish("pdf menus", form_jobs, gained)
+    if "overture extra" not in passes:
+        # Overture places the town sweep left out: lower-confidence food places, food shops and caterers.
+        import columbus_overture2
+        official_lists(state, mx, workers, all_towns, finish,
+                       columbus_overture2.harvest(sys.modules[__name__], boundaries()), "overture extra", keep_plain=False)
     if "official lists 7" not in passes:
         import columbus_official7
         official_lists(state, mx, workers, all_towns, finish, columbus_official7.harvest(), "official lists 7")
@@ -1168,7 +1173,7 @@ def listing_email_ok(e, name, website, mx):
     return bool(own) and mx.check(e) == "valid"
 
 
-def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="official lists"):
+def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="official lists", keep_plain=True):
     """Health-licence and visitor-bureau lists (tools/columbus_official.py). A listed venue that is already in
     the file gets the listing's website when it has none (site must name it); a new venue is added with its
     website when the site loads and names it, or without contacts (for the social lane) when the listing is a
@@ -1259,6 +1264,17 @@ def official_lists(state, mx, workers, all_towns, finish, recs=None, pass_name="
             else:
                 row["source"] += f" + website from official list"
             gained += apply_site(row, rec, w, mx, form_jobs)
+    if not keep_plain:  # map rows alone are not enough: only a listed email that checks out adds the venue
+        for row in plain:
+            e, src = listed.get(id(row), ("", ""))
+            if e and e.split("@")[-1] not in emails.FREEMAIL and not state.find(row) \
+                    and listing_email_ok(e, row["name"], row["website"], mx):
+                row["email"] = e
+                row["source"] += f" + email published on {src}"
+                state.add(row)
+                added += 1
+                gained += 1
+        plain = []
     for row in plain:
         if not state.find(row):
             state.add(row)
