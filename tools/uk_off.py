@@ -46,6 +46,9 @@ GIANT = re.compile(
     r"generic|unknown|n/?a|none)\b", re.I)
 
 
+NOT_UK_BRAND = re.compile(r"\bpets?\b|vet\b|viovet|veterinary|pharmacy|prescription|hotel|vending", re.I)
+
+
 def brands():
     """Brand name -> product count, first listed brand of each UK product."""
     c, show = collections.Counter(), {}
@@ -118,6 +121,9 @@ def main():
             if not rec or rec["status"] != "ok" or not rec.get("uk"):
                 continue
             d = ub.domain(site)
+            tld = d.rsplit(".", 1)[-1]
+            if (len(tld) == 2 and tld != "uk") or NOT_UK_BRAND.search(name + " " + d + " " + (rec.get("title") or "")):
+                continue  # another country's domain, or not a food brand (pet, vet, pharmacy)
             if d in dom_known or ub.domain(rec["final"]) in dom_known:
                 continue
             src = {}
@@ -125,6 +131,7 @@ def main():
                 src.setdefault(emails.clean(e) or "", purl)
             good = [e for e in emails.valid_emails(list(src), [site, rec["final"]])
                     if not emails.NO_OUTREACH.search(e) and e not in em_known]
+            good = [e for e in good if e.split("@")[1] == d or e.split("@")[1].endswith("." + d)]
             good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
             if not good:
                 continue
