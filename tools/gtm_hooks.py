@@ -207,7 +207,10 @@ STRONG_FOOD = re.compile(
     r"vodka|rum|pasta|rice|spices?|honey|jam|chutney|pickles?|nuts|granola|protein|tofu|meat|sausages?|bacon|fish|"
     r"seafood|butchers?|grocer\w*|delicatessen|deli)\b", re.I)
 NON_FOOD = re.compile(r"sunscreen|tanning|tobacco|rolling papers|skincare|cosmetic|bed ?(and|&) ?breakfast|"
-                      r"holiday cottage|\bpets?\b|dog food|cat food|garden centre|wedding venue|gym\b", re.I)
+                      r"holiday cottage|\bpets?\b|dog food|cat food|garden centre|wedding venue|gym\b|cannabis|\bcbd\b|thc\b|"
+                      r"weight loss|lose weight|private jet|airline|payment|merchant services|carbon|souvenir|"
+                      r"experience days|gift experiences|software|saas|platform for|insurance|mortgage", re.I)
+PLACEHOLDER = re.compile(r"^(john\.?doe|jane\.?doe|johndoe|janedoe|yourname|your\.?name|name|example|email|user|test)@", re.I)
 
 
 def food_site(site, name=""):
@@ -218,7 +221,13 @@ def food_site(site, name=""):
     except Exception:  # noqa: BLE001
         return False
     t = emails.visible_text(page)[:8000]
-    return bool(STRONG_FOOD.search(t)) and not NON_FOOD.search(t + " " + name)
+    m = re.search(r"<title[^>]*>(.*?)</title>", page or "", re.I | re.S)
+    head = (m.group(1) if m else "") + " " + " ".join(re.findall(
+        r'<meta[^>]+(?:name|property)=["\'](?:description|og:description|og:title)["\'][^>]+content=["\']([^"\']*)', page or "", re.I))
+    if NON_FOOD.search(head + " " + name) or NON_FOOD.search(t[:3000]):
+        return False
+    words = {m.group(0).lower() for m in STRONG_FOOD.finditer(t)}
+    return bool(STRONG_FOOD.search(head)) or len(words) >= 3
 
 
 def lookalike(name, site):
@@ -273,7 +282,8 @@ def write_round(rows, what="fresh-hook contacts"):
     lk = open("/tmp/gtm_round.lock", "w")
     fcntl.flock(lk, fcntl.LOCK_EX)  # two GTM routes write rounds side by side
     em, dom = known()  # other lanes write while a run is going: recheck at write time
-    rows = [r for r in rows if r["email"].lower() not in em and ub.domain(r["website"]) not in dom]
+    rows = [r for r in rows if r["email"].lower() not in em and ub.domain(r["website"]) not in dom
+            and not PLACEHOLDER.search(r["email"])]
     if not rows:
         lk.close()
         return
