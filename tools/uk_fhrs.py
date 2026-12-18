@@ -136,6 +136,33 @@ CH9_DESIGN = re.compile(r"fashion|clothing|apparel|knit|textile|jewel|ceramic|po
                         r"leather|shoe|bag|accessor|swim|lingerie|bridal|millin|print|stationer|wallpaper|rug", re.I)
 
 
+AE_CSV = "https://fsaopendata.blob.core.windows.net/fsaopendatacatalog/source_data.ApprovedEstPublication_Daily.csv"
+AE_LIST = os.path.join(ub.CACHE, "approved_est.csv")
+
+
+def approved_establishments():
+    """FSA approved food establishments (England and Wales; meat, dairy, fish and egg plants), daily CSV under
+    the Open Government Licence. Cold stores and re-wrapping depots only are left out: they make nothing."""
+    import csv
+    if not os.path.exists(AE_LIST):
+        import urllib.request
+        urllib.request.urlretrieve(AE_CSV, AE_LIST)
+    out = []
+    for r in csv.DictReader(open(AE_LIST, encoding="utf-8-sig", errors="replace")):
+        acts = [a.strip() for a in (r.get("All_Activities") or "").split("||") if a.strip()]
+        if not acts or all(re.match(r"Cold Store|Re-?Wrapping|Wholesale Market|Auction|Collection Centre", a, re.I)
+                           for a in acts):
+            continue
+        a = " ".join(acts).lower()
+        cat = ("Cheese & dairy" if "milk" in a or "dairy" in a else "Meat & fish" if re.search(r"fish|mollusc|shell", a)
+               else "Food producer" if "egg" in a else "Meat & fish")
+        out.append({"name": (r.get("TradingName") or "").strip(), "postcode": (r.get("Postcode") or "").strip(),
+                    "phone": "", "area": (r.get("Town") or "").strip(), "type": 7839,
+                    "address": ", ".join(x for x in (r.get("Address1"), r.get("Town")) if x),
+                    "id": "AE" + (r.get("AppNo") or "").strip(), "sic": cat})
+    return out
+
+
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
     """Active companies with a food or drink manufacturing SIC code (10xxx, 11xxx) from Companies House Basic
     Company Data (free bulk download, Open Government Licence)."""
@@ -190,11 +217,11 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--source", choices=["fhrs", "ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9"], default="fhrs")
+    ap.add_argument("--source", choices=["fhrs", "ae", "ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9"], default="fhrs")
     a = ap.parse_args()
     ch = a.source in ("ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9")
     global DONE
-    if ch:
+    if ch or a.source == "ae":
         DONE = os.path.join(ub.CACHE, f"{a.source}_done.jsonl")
     t0 = time.time()
     discover.configure(city_word="", country_code="44")
@@ -202,7 +229,7 @@ def main():
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = [m for m in (ch_companies(CH9_SIC, CH9_LIST) if a.source == "ch9" else ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
+    allm = [m for m in (approved_establishments() if a.source == "ae" else ch_companies(CH9_SIC, CH9_LIST) if a.source == "ch9" else ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
@@ -211,8 +238,10 @@ def main():
             continue
         seen.add(key)
         todo.append(m)
-    label = "Companies House" if ch else "FSA register"
-    via = ("Companies House market stall trader, independent gift or sports shop, florist or fashion and product "
+    label = "Companies House" if ch else "FSA approved establishments" if a.source == "ae" else "FSA register"
+    via = ("FSA approved food establishment (meat, dairy, fish or egg plant), website verified by postcode"
+           if a.source == "ae" else
+           "Companies House market stall trader, independent gift or sports shop, florist or fashion and product "
            "designer, website verified by postcode" if a.source == "ch9" else
            "Companies House independent boutique (clothing, footwear, homeware, toys), website verified by postcode"
            if a.source == "ch8" else
