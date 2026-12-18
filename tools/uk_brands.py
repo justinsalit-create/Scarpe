@@ -403,6 +403,8 @@ def status():
               "   verified by registered postcode. Nurseries, lawn firms, aviaries and contractors excluded.",
               "17. **Companies House, fifth pass**: cosmetics and jewellery retailers, and gift or homeware shops",
               "   whose name says a lifestyle or food product.",
+              "18. **Companies House, sixth pass**: brand wholesalers (perfume and cosmetics, watches and",
+              "   jewellery, clothing and footwear, household goods) and food and drink sales agents.",
               "Every round passes a final check: not already in an earlier round, not a service business (salon,",
               "clinic, therapist), not a college, council or media site, website not a closed shop page.",
               "Checked and dropped: Great Taste (bot check), asp.events trade-show sites (no websites on profiles),",

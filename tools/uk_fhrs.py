@@ -98,6 +98,12 @@ CH5_LIST = os.path.join(ub.CACHE, "ch5_retail_lifestyle.json")
 CH5_SIC = re.compile(r"^(47750|47770|47789) ")
 
 
+# Sixth pass: brand wholesalers (perfume and cosmetics, watches and jewellery, clothing and footwear, household
+# goods) and food and drink sales agents; many small brands register under these codes.
+CH6_LIST = os.path.join(ub.CACHE, "ch6_brand_wholesale.json")
+CH6_SIC = re.compile(r"^(46450|46480|46420|46170|46440|46160|46150) ")
+
+
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
     """Active companies with a food or drink manufacturing SIC code (10xxx, 11xxx) from Companies House Basic
     Company Data (free bulk download, Open Government Licence)."""
@@ -120,6 +126,8 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
                 nm = r.get("CompanyName", "")
                 if path == CH4_LIST and (CH4_NOT.search(nm) or not CH4_FOOD.search(nm)):
                     continue
+                if path == CH6_LIST and CH3_INDUSTRIAL.search(nm):
+                    continue
                 if path == CH5_LIST:
                     if CH3_INDUSTRIAL.search(nm) or (sic.startswith("47789") and not CH3_NAME.search(nm)):
                         continue
@@ -140,9 +148,9 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--source", choices=["fhrs", "ch", "ch2", "ch3", "ch4", "ch5"], default="fhrs")
+    ap.add_argument("--source", choices=["fhrs", "ch", "ch2", "ch3", "ch4", "ch5", "ch6"], default="fhrs")
     a = ap.parse_args()
-    ch = a.source in ("ch", "ch2", "ch3", "ch4", "ch5")
+    ch = a.source in ("ch", "ch2", "ch3", "ch4", "ch5", "ch6")
     global DONE
     if ch:
         DONE = os.path.join(ub.CACHE, f"{a.source}_done.jsonl")
@@ -152,7 +160,7 @@ def main():
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = [m for m in (ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
+    allm = [m for m in (ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
@@ -162,7 +170,9 @@ def main():
         seen.add(key)
         todo.append(m)
     label = "Companies House" if ch else "FSA register"
-    via = ("Companies House cosmetics, jewellery or gift retailer, website verified by postcode"
+    via = ("Companies House brand wholesaler (cosmetics, jewellery, clothing, household goods) or food and drink "
+           "sales agent, website verified by postcode" if a.source == "ch6" else
+           "Companies House cosmetics, jewellery or gift retailer, website verified by postcode"
            if a.source == "ch5" else
            "Companies House farm or grower (crops, fruit, dairy, livestock, aquaculture), website verified by postcode"
            if a.source == "ch4" else
