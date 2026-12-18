@@ -826,7 +826,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
         log(f"ENRICH website discovery 3: cleared {cleared} listing-site placeholders")
         website_discovery(state, mx, workers, finish, "website discovery 3")
     for name, crawls in (("cc archive", cca.CRAWLS[:2]), ("cc archive 2", uk_cc.CRAWLS[2:6]),
-                         ("cc archive 3", uk_cc.CRAWLS[6:10]), ("cc archive 4", uk_cc.CRAWLS[10:16])):
+                         ("cc archive 3", uk_cc.CRAWLS[6:10]), ("cc archive 4", uk_cc.CRAWLS[10:16]),
+                         ("cc archive 5", uk_cc.CRAWLS[16:24]), ("cc archive 6", uk_cc.CRAWLS[24:33]),
+                         ("cc archive 7", uk_cc.CRAWLS[33:38])):
         if name not in passes:
             cc_archive(state, mx, finish, name, crawls)
 
