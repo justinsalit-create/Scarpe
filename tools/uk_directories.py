@@ -709,6 +709,8 @@ def main():
                 if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk")):
                     continue
                 kitchen = name in KITCHEN_SRC and ub.COOKWARE.search(d + " " + (label or rec.get("title") or ""))
+                if name in KITCHEN_SRC and not kitchen:
+                    continue  # cookshop suppliers also list DIY, garden and pet brands: cookware only
                 if (not prof or name in MIXED) and name not in LIFESTYLE and not kitchen \
                         and not is_food(d, label or rec.get("title") or ""):
                     continue  # listing pages also link designers, councils and sponsors; mixed-sector directories
