@@ -29,6 +29,7 @@ import time
 import threading
 import urllib.error
 import urllib.parse
+import urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
@@ -659,6 +660,52 @@ def deep_crawl(url):
     return rec
 
 
+PDF_LINK = re.compile(r'href=["\']([^"\']+?\.pdf(?:\?[^"\']*)?)["\']', re.I)
+PDF_HOSTS = re.compile(r"wixstatic\.com|squarespace-cdn\.com|sqspcdn\.com|weebly\.com|godaddysites|img1\.wsimg\.com|"
+                       r"amazonaws\.com|cloudfront\.net|wp-content", re.I)
+
+
+def pdf_crawl(url, max_pdfs=4):
+    """Menus, catering and event sheets published as PDFs on the venue's own site (or its site builder's file
+    host): pdftotext, then the same email rules as crawl_site. Home page plus the usual contact / catering paths."""
+    url = emails.normalize_url(url)
+    rec = {"emails": [], "instagram": [], "forms": [], "contact_pages": []}
+    try:
+        final, page = http.get(url, timeout=12)
+    except Exception:
+        return rec
+    root = "{0.scheme}://{0.netloc}".format(urllib.parse.urlparse(final))
+    pages = [(final, page)]
+    for path in ("/menu/", "/menus/", "/catering/", "/events/", "/private-events/", "/contact/"):
+        try:
+            f2, p2 = http.get(root + path, timeout=8)
+            if f2.rstrip("/") != final.rstrip("/"):
+                pages.append((f2, p2))
+        except Exception:
+            pass
+    pdfs = []
+    for base, p in pages:
+        for href in PDF_LINK.findall(p):
+            u = urllib.parse.urljoin(base, html.unescape(href))
+            same = emails.site_root(u) == emails.site_root(final) or PDF_HOSTS.search(u)
+            if same and u not in pdfs:
+                pdfs.append(u)
+    rec["final_url"] = final
+    for u in pdfs[:max_pdfs]:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": http.USER_AGENT})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = resp.read(8_000_000)
+            if not data.startswith(b"%PDF"):
+                continue
+            text = subprocess.run(["pdftotext", "-l", "6", "-", "-"], input=data, capture_output=True,
+                                  timeout=30).stdout.decode("utf-8", "replace")
+        except Exception:
+            continue
+        rec["emails"] += [e for e in emails.extract_emails(text) if e not in rec["emails"]]
+    return rec
+
+
 def apply_site(row, rec, website, mx, form_jobs):
     """Fill a row's blanks from a crawl record. True if it gained an email."""
     gained = False
@@ -840,6 +887,23 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
                 dropped += 1
         log(f"ENRICH vendor towns fix: {moved} vendors moved to their own town, {dropped} dropped (Columbus or outside ring)")
         finish("vendor towns fix", [], 0)
+    if "pdf menus" not in passes:
+        # Menus and catering / event sheets published as PDFs: the HTML crawls never read them.
+        per_site = {}
+        for r in state.rows:
+            if r["website"]:
+                k = emails.site_root(r["website"])
+                per_site[k] = per_site.get(k, 0) + 1
+        todo = [r for r in state.rows if r["website"] and not r["email"] and not emails.not_venue_site(r["website"])
+                and per_site[emails.site_root(r["website"])] <= 2]  # chains' location pages carry no menus PDFs
+        log(f"ENRICH pdf menus: {len(todo)} venue sites with no email yet")
+        form_jobs, gained = [], 0
+        with cf.ThreadPoolExecutor(workers) as ex:
+            for n, (r, rec) in enumerate(zip(todo, ex.map(lambda r: pdf_crawl(r["website"]), todo)), 1):
+                gained += apply_site(r, rec, r["website"], mx, form_jobs)
+                if n % 250 == 0:
+                    log(f"  pdf menus {n}/{len(todo)}: +{gained} emails")
+        finish("pdf menus", form_jobs, gained)
     if "official lists 7" not in passes:
         import columbus_official7
         official_lists(state, mx, workers, all_towns, finish, columbus_official7.harvest(), "official lists 7")
