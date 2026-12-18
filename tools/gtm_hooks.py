@@ -155,7 +155,7 @@ GOV = re.compile(r"\bpet\b|pet ?food|petfood|\bassociation\b|\bfederation\b|\bco
 HR = re.compile(r"^(talent|careers?|jobs|recruit|hr|people|hiring|accessibility|privacy|legal|investor|ir|security|\w*securityreporting|compliance|ethics|whistle\w*)\b", re.I)
 FOODY = (r"\b(foods?|drinks?|beverages?|restaurants?|menus?|tast(e|y|ing)|flavou?rs?|snacks?|coffee|teas?|recipes?|"
          r"kitchen|bakery|baked|baking|brew\w*|eat|chocolates?|sauces?|wines?|beers?|gin|nutrition|protein|cheeses?|"
-         r"dairy|ice cream|cereals?|bread|meals?|grocer\w*|dining|cook\w*)\b")
+         r"dairy|ice cream|cereals?|bread|meals?|grocer\w*|dining|cook(?!ie)\w*)\b")
 
 
 def brand_names(title):
