@@ -31,7 +31,8 @@ OFF_TSV = os.path.join(ub.CACHE, "off_uk.tsv")
 DONE = os.path.join(ub.CACHE, "off_done.jsonl")
 PENDING = os.path.join(ub.CACHE, "off_pending.jsonl")
 GIANT = re.compile(
-    r"^(tesco|sainsbury|asda|morrisons|waitrose|m ?& ?s|marks|co-?op|aldi|lidl|iceland|ocado|boots|spar|"
+    r"^(nestl\w*|sainsbury\w*|co[ -]?op\w*|farmfoods|holland ?& ?barrett|myprotein|hotel chocolat|marks ?(&|and) ?spencer|m&s|cook|bulk|jack's|"
+    r"booths|poundland|home bargains|b&m|wilko|tesco|sainsbury|asda|morrisons|waitrose|m ?& ?s|marks|co-?op|aldi|lidl|iceland|ocado|boots|spar|"
     r"budgens|nisa|costco|amazon|heinz|nestl|kellogg|cadbury|mondelez|unilever|pepsi|coca|walkers|mars|"
     r"kraft|danone|mcvitie|warburtons|hovis|kingsmill|mccain|birds eye|young's|muller|arla|cathedral city|"
     r"quaker|weetabix|nescaf|kenco|twinings|pg tips|yorkshire tea|tetley|lipton|knorr|colman|hellmann|"
