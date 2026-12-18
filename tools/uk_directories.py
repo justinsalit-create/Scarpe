@@ -427,8 +427,19 @@ SOURCES = {
                               "Home & lifestyle"),
     "Leaping Bunny brands": ([f"https://www.leapingbunny.org/ShopBrandDetail?BrandId={n}" for n in range(1, 3001)],
                              "direct:", "Beauty"),
+    # wave 8 (2026-12-18, food only): trade associations, wine producers, coffee show, farm shop suppliers
+    "WineGB producer directory": (["https://winegb.co.uk/producer-directory/"], None, "Wine"),
+    "British Frozen Food Federation members": (["https://bfff.co.uk/members/"], r"\?mb=\d+$", "Food producer"),
+    "NI Food & Drink Association members": (["https://nifda.co.uk/members-directory/"], None, "Food producer"),
+    "Caffe Culture Show exhibitors": (["https://www.caffecultureshow.com/exhibitors"], r"/exhibitors/[a-z0-9-]+/?$",
+                                      "Coffee & tea"),
+    "Barton Grange farm shop suppliers": (["https://www.bartongrange.co.uk/farm-shop-local-suppliers/"], None,
+                                          "Speciality food"),
+    "Chilled Food Association members": (["https://www.chilledfood.org/members/"], None, "Food producer"),
+    "Seasoning & Spice Association members": (["https://seasoningandspice.org.uk/members"], None, "Spices & sauces"),
 }
-MIXED = {"Visit Lancashire business directory", "Visit Worcestershire business directory", "Made in Cumbria",
+MIXED = {"British Frozen Food Federation members", "NI Food & Drink Association members", "Caffe Culture Show exhibitors",
+         "Chilled Food Association members", "Visit Lancashire business directory", "Visit Worcestershire business directory", "Made in Cumbria",
          "Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide",
          "Chatsworth Country Fair stands", "Royal Cornwall Show trade stands"}
 # listing sources whose links are product brands of any kind (lifestyle): no food-word check; services are
