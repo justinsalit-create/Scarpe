@@ -82,9 +82,14 @@ CH3_INDUSTRIAL = re.compile(r"sign|print|coat|fibreglass|plastic|metal|engineer|
 # sell their own produce; the site must still be verified by registered postcode.
 CH4_LIST = os.path.join(ub.CACHE, "ch4_farms.json")
 CH4_SIC = re.compile(r"^(011\d\d|012\d\d|014\d\d|01500|03220|03210) ")
+CH4_FOOD = re.compile(r"farm|vineyard|winery|wine|orchard|dairy|creamery|cheese|honey|apiar|\bbees?\b|cider|brew|"
+                      r"meat|beef|lamb|pork|butcher|venison|\beggs?\b|veg|fruit|berry|berries|mushroom|herb|produce|"
+                      r"larder|kitchen|food|organic|\bmill\b|bakery|smokehouse|shellfish|oyster|mussel|seafood|trout|"
+                      r"salmon|garlic|tomato|asparagus|potato|apple|lavender|grower|harvest|pantry|grazing|graziers", re.I)
 CH4_NOT = re.compile(r"contract|haulage|\bhire\b|services|\btrust\b|consult|agronom|machinery|plant\b|"
                      r"property|properties|investment|holdings|management|developments?\b|energy|solar|equestrian|"
-                     r"livery|stud\b|racing|kennels", re.I)
+                     r"livery|stud\b|racing|kennels|nurser|lawn|turf|aviar|landscap|garden centre|tree|seed|cattle sales|"
+                     r"auction|fisheries|angling|alpaca|equine|pet\b", re.I)
 
 
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
@@ -107,7 +112,7 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
                 if not sic or r.get("CompanyStatus") != "Active" or re.search(r"pet foods|feeds for farm", sic):
                     continue
                 nm = r.get("CompanyName", "")
-                if path == CH4_LIST and CH4_NOT.search(nm):
+                if path == CH4_LIST and (CH4_NOT.search(nm) or not CH4_FOOD.search(nm)):
                     continue
                 if name_re and (CH3_INDUSTRIAL.search(nm) or not (CH3_ALWAYS.search(sic) or name_re.search(nm))):
                     continue
