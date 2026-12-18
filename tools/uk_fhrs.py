@@ -72,6 +72,10 @@ CH3_NAME = re.compile(r"food|kitchen|bake|cake|choc|sweet|coffee|tea\b|gin\b|spi
                       r"sauce|spice|honey|jam|preserve|cheese|deli|organic|vegan|nutrition|candle|soap|skin|beauty|"
                       r"cosmetic|fragrance|jewel|home|living|interior|decor|gift|craft|clothing|apparel|fashion|wear|"
                       r"knit|wool|leather|ceramic|pottery|design", re.I)
+CH3_ALWAYS = re.compile(r"wearing apparel|outerwear|underwear|workwear|knitted|leather|luggage|handbag|footwear|soap|"
+                        r"detergent|perfume|furniture", re.I)
+CH3_INDUSTRIAL = re.compile(r"sign|print|coat|fibreglass|plastic|metal|engineer|steel|industrial|diving|adhesive|label|"
+                            r"packag|foam|rubber|cable|electr|machin|tool|fabricat|weld", re.I)
 
 
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
@@ -93,7 +97,8 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
                 sic = next((x for x in sics if sic_re.match(x)), "")
                 if not sic or r.get("CompanyStatus") != "Active" or re.search(r"pet foods|feeds for farm", sic):
                     continue
-                if name_re and sic.startswith("47910") and not name_re.search(r.get("CompanyName", "")):
+                nm = r.get("CompanyName", "")
+                if name_re and (CH3_INDUSTRIAL.search(nm) or not (CH3_ALWAYS.search(sic) or name_re.search(nm))):
                     continue
                 out.append({"name": r["CompanyName"].strip(), "postcode": r.get("RegAddress.PostCode", ""),
                             "phone": "", "area": r.get("RegAddress.PostTown", "").strip(), "type": 7839,
