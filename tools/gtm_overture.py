@@ -39,7 +39,7 @@ CHAIN = re.compile(r"^(coca-?cola|pepsi|keurig|nestl|anheuser|molson|miller|cons
 
 PAY_HOST = re.compile(r"paypal|stripe|venmo|cash\.app|toasttab|clover|doordash|grubhub|yelp|chownow|"
                       r"order\.online|menufy|slicelife|bentobox|popmenu|spoton|reservebar|bourbonoutfitter|drizly|totalwine|"
-                      r"wine\.com|caskers|flaviar|minibar|geni\.us|bit\.ly|linktr|questoapp|liquor|majesticwine|lepointdevente|eventbrite|ticket|digest|news|trust\.org", re.I)
+                      r"wine\.com|caskers|flaviar|minibar|geni\.us|bit\.ly|linktr|questoapp|liquor|majesticwine|lepointdevente|eventbrite|ticket|digest|news|trust\.org|airnav", re.I)
 
 
 # drinks makers only: water stores, delivery, ice, bottlers and distributors share these two map categories
