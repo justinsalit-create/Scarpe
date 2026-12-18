@@ -57,13 +57,18 @@ def makers():
 CH_URL = "https://download.companieshouse.gov.uk/"
 CH_LIST = os.path.join(ub.CACHE, "ch_food.json")
 CH_SIC = re.compile(r"^(10\d\d\d|11\d\d\d) ")
+# Second Companies House pass: food and drink wholesalers (tea, coffee, sugar, chocolate, wine, specialist food),
+# specialist food and drink retailers, and lifestyle makers (cosmetics and toiletries, jewellery).
+CH2_LIST = os.path.join(ub.CACHE, "ch2_food_retail.json")
+CH2_SIC = re.compile(r"^(4631\d|4632\d|4633\d|4634\d|4636\d|4637\d|4638\d|4639\d|4721\d|4722\d|4723\d|4724\d|"
+                     r"4725\d|4729\d|20420|32120|32130) ")
 
 
-def ch_companies():
+def ch_companies(sic_re=CH_SIC, path=CH_LIST):
     """Active companies with a food or drink manufacturing SIC code (10xxx, 11xxx) from Companies House Basic
     Company Data (free bulk download, Open Government Licence)."""
-    if os.path.exists(CH_LIST):
-        return json.load(open(CH_LIST))
+    if os.path.exists(path):
+        return json.load(open(path))
     import csv, io, zipfile, urllib.request
     _, page = http.get(CH_URL + "en_output.html", timeout=60)
     files = sorted(set(re.findall(r"BasicCompanyData-[\d-]+-part\d+_\d+\.zip", page)))
@@ -75,7 +80,7 @@ def ch_companies():
             for r in csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]), encoding="utf-8", errors="replace")):
                 r = {k.strip(): (v or "") for k, v in r.items() if k}
                 sics = [r.get(f"SICCode.SicText_{i}") or "" for i in range(1, 5)]
-                sic = next((x for x in sics if CH_SIC.match(x)), "")
+                sic = next((x for x in sics if sic_re.match(x)), "")
                 if not sic or r.get("CompanyStatus") != "Active" or re.search(r"pet foods|feeds for farm", sic):
                     continue
                 out.append({"name": r["CompanyName"].strip(), "postcode": r.get("RegAddress.PostCode", ""),
@@ -84,7 +89,7 @@ def ch_companies():
                                                              r.get("RegAddress.PostTown", "")) if x),
                             "id": "CH" + r.get("CompanyNumber", "").strip(), "sic": sic.split(" - ")[-1]})
         os.remove(tmp)
-    json.dump(out, open(CH_LIST, "w"))
+    json.dump(out, open(path, "w"))
     return out
 
 
@@ -93,19 +98,19 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--source", choices=["fhrs", "ch"], default="fhrs")
+    ap.add_argument("--source", choices=["fhrs", "ch", "ch2"], default="fhrs")
     a = ap.parse_args()
-    ch = a.source == "ch"
+    ch = a.source in ("ch", "ch2")
     global DONE
     if ch:
-        DONE = os.path.join(ub.CACHE, "ch_done.jsonl")
+        DONE = os.path.join(ub.CACHE, f"{a.source}_done.jsonl")
     t0 = time.time()
     discover.configure(city_word="", country_code="44")
     dns = discover.DNS()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = [m for m in (ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
+    allm = [m for m in (ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
@@ -115,7 +120,9 @@ def main():
         seen.add(key)
         todo.append(m)
     label = "Companies House" if ch else "FSA register"
-    via = ("Companies House food/drink manufacturer (SIC 10/11), website verified by postcode" if ch else
+    via = ("Companies House food/drink wholesaler, specialist retailer or lifestyle maker, website verified by postcode"
+           if a.source == "ch2" else
+           "Companies House food/drink manufacturer (SIC 10/11), website verified by postcode" if ch else
            "FSA food hygiene register (website verified by postcode)")
     ub.log(f"{label} route: {len(allm)} food makers listed; {len(todo)} to look up")
     pending = os.path.join(ub.CACHE, f"{a.source}_pending.jsonl")
