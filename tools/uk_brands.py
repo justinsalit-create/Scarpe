@@ -216,6 +216,24 @@ GENERIC_WORDS = {"the", "and", "ltd", "limited", "company", "bakery", "bakers", 
                  "roasters", "roastery", "house", "uk", "co", "of", "&"}
 
 
+FARM_FOOD = re.compile(r"farm ?shop|butcher|meat|beef|pork|lamb|mutton|venison|poultry|chicken|eggs?\b|dairy|milk|"
+                       r"cheese|ice cream|honey|bees?\b|apiar|produce|veg|fruit|berr|apple|orchard|cider|juice|"
+                       r"potato|pick your own|\bpyo\b|asparagus|mushroom|herbs?\b|flour|mill\b|oats|grain|"
+                       r"smokehouse|charcuterie|organic box|veg box|food|kitchen|bakery|preserves|jam\b", re.I)
+NOT_FOOD_FARM = re.compile(r"alpaca|llama|haylage|\bhay\b|straw|christmas tree|cattle sales|livestock|breed|"
+                           r"society|holiday|cottage|glamping|camping|caravan|\bstay\b|wedding|petting|mobile farm|"
+                           r"care farm|experiences?\b|equestrian|livery|stables|horse|pony|travel|contractor|"
+                           r"machinery|agricultural (services|engineer)|lavender|flowers?\b|nursery|garden centre|"
+                           r"tree surgeon|fencing|kennels|cattery|dog|pet\b", re.I)
+
+
+def farm_is_food(name, title):
+    """Farms count only when they sell food: farm shop, meat, eggs, dairy, honey, produce. Livestock breeders,
+    alpacas, hay, Christmas trees, holiday lets and petting farms are not food brands."""
+    hay = f"{name} {title}"
+    return bool(FARM_FOOD.search(hay)) and not NOT_FOOD_FARM.search(hay)
+
+
 def name_on_site(name, dom, title):
     """True when a distinctive word of the listed name is in the domain or the homepage title."""
     words = [w for w in re.findall(r"[a-z0-9]+", name.lower().replace("'", "")) if len(w) >= 4 and w not in GENERIC_WORDS]
@@ -547,6 +565,8 @@ def main():
                 continue
             fd = domain(rec["final"])
             if fd in dom_known and fd != d:
+                continue
+            if p["category"] == "farm" and not farm_is_food(p["name"], rec.get("title") or ""):
                 continue
             if not name_on_site(p["name"], fd, rec.get("title") or ""):
                 continue  # map data sometimes links another business's site
