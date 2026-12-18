@@ -61,7 +61,7 @@ CH_SIC = re.compile(r"^(10\d\d\d|11\d\d\d) ")
 # specialist food and drink retailers, and lifestyle makers (cosmetics and toiletries, jewellery).
 CH2_LIST = os.path.join(ub.CACHE, "ch2_food_retail.json")
 CH2_SIC = re.compile(r"^(4631\d|4632\d|4633\d|4634\d|4636\d|4637\d|4638\d|4639\d|4721\d|4722\d|4723\d|4724\d|"
-                     r"4725\d|4729\d|20420|32120|32130) ")
+                     r"4725\d|4729\d) ")
 
 
 # Third pass: lifestyle makers (clothing, leather goods, textiles, soap, candles and other makers, furniture) and
@@ -105,7 +105,7 @@ CH6_NOT = re.compile(r"medical|pharma|kitchens?\b|bathroom|suppl(y|ies)|volts?|e
                      r"uniform|workwear|promotion|custom|merch|trading|import|export|global|international|"
                      r"logistic|distribution|wholesale|solutions|services|group|enterprises?|ventures?|sourcing|music|"
                      r"agency|agents?\b|freight|packaging", re.I)
-CH6_SIC = re.compile(r"^(46450|46480|46420|46170|46440|46160|46150) ")
+CH6_SIC = re.compile(r"^(46170) ")
 
 
 # Seventh pass: more lifestyle makers: household ceramics and pottery, glassware, stationery and paper goods,
@@ -122,7 +122,7 @@ CH8_SIC = re.compile(r"^(47710|47720|47599|47650) ")
 # Ninth pass: market stall traders (food and other goods), gift and general independent shops, sports shops,
 # florists, and fashion / product designers whose company name says a product.
 CH9_LIST = os.path.join(ub.CACHE, "ch9_stalls_gifts.json")
-CH9_SIC = re.compile(r"^(47810|47890|47190|47640|47760|74100) ")
+CH9_SIC = re.compile(r"^(47810) ")
 CH9_NOT = re.compile(r"convenience|supermarket|\bnews|off.?licen|mini.?market|express\b|food and wine|\bcash\b|"
                      r"\bpets?\b|aquatic|reptile|garden cent|nurser|bike|cycl|fone|lubricant|watercraft|kayak|golf|gun|fishing|tackle|angling|"
                      r"medical|dental|carpet|flooring|discount|pound|vape|tobacco|phone|mobile|computer|stock|clearance|swim|club\b|"

@@ -1,4 +1,4 @@
-"""UK food & lifestyle brand lane: NEW UK brands with published business emails, beyond the existing lists.
+"""UK food, beverage and kitchen brand lane (food only since 2026-12-18; non-food parked separately): NEW UK brands with published business emails, beyond the existing lists.
 
 Source: Overture Maps places in Great Britain / Northern Ireland whose category is a producer or brand-like
 shop (breweries, distilleries, chocolatiers, roasters, delis, health food, farm shops, cosmetics makers...)
@@ -34,6 +34,7 @@ REPO = "/home/user/hmm-partner-finder"
 HANDOFF = os.path.join(REPO, "muse-claude-handoffs")
 OUT = os.path.join(HANDOFF, "results", "uk")
 CACHE = os.path.expanduser("~/.foodcontacts-cache/uk")
+NONFOOD_DIR = os.path.join(OUT, "nonfood_separate")  # parked non-food rows: a different outreach, never mixed back
 DONE = os.path.join(CACHE, "sites_done.jsonl")
 EXCLUDED = {"gozney.com", "lovecocoa.com", "boojabooja.com"}
 
@@ -81,6 +82,11 @@ UK_SIGNAL = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b|united kingdom|\+
 lock = threading.Lock()
 
 
+# Food only since 2026-12-18: lifestyle Overture categories are no longer crawled.
+CATEGORIES = {k: v for k, v in CATEGORIES.items()
+              if v not in ("Home & lifestyle", "Fashion", "Jewellery", "Beauty & personal care", "Beauty")}
+
+
 def log(msg):
     print(f"[{datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5))):%m-%d %H:%M} EST] {msg}",
           flush=True)
@@ -100,6 +106,7 @@ def known():
     em, dom = set(), set(EXCLUDED)
     files = [os.path.join(HANDOFF, "results", f) for f in ("au-ca-uk-food-brands-UK.csv", "health-brands-UK.csv")]
     files += sorted(glob.glob(os.path.join(OUT, "uk_brands_round*.csv")))
+    files += sorted(glob.glob(os.path.join(NONFOOD_DIR, "*.csv")))
     files += sorted(glob.glob(os.path.join(HANDOFF, "**", "*suppress*.csv"), recursive=True))
     files += sorted(glob.glob(os.path.join(HANDOFF, "**", "*UK*SEND*READY*.csv"), recursive=True))
     for f in files:
@@ -237,6 +244,49 @@ PRODUCT = re.compile(r"dairy|jewel|furniture|chair|distill|cake|food|tea\b|wine|
                      r"bakery|coffee|choc|christmas|fragrance|herbal|gin\b|cider|honey|cheese|deli\b", re.I)
 
 
+# Food-only outreach (Justin, 2026-12-18): food, beverage and kitchen / cookware brands only. Non-food rows found
+# before that date are parked in results/uk/nonfood_separate/ and never written to food round files again.
+NONFOOD_CAT = re.compile(r"flowers|clothing|apparel|wearing|jewel|watch|perfume|cosmetic|toilet|furniture|lighting|"
+                         r"textile|footwear|leather|sports|toys|games|lifestyle|beauty|fashion|soap|workwear|"
+                         r"design activities|glass|ceramic|pottery|stationery|paper|household|hardware|china|"
+                         r"skin|personal care|homeware|craft|gift|candle|art\b|pet\b", re.I)
+FOOD_CAT = re.compile(r"food|bak|bread|cake|confection|beer|cider|wine|spirit|distill|brew|meat|fish|coffee|tea\b|"
+                      r"cocoa|choc|drink|beverage|juice|water|dairy|cheese|ice cream|honey|preserve|spice|sauce|"
+                      r"farm|supplement|nutrition|fruit|veg|egg|oils and fats|sugar|deli|butcher|grocer|kitchen|"
+                      r"cookware", re.I)
+MIXED_CAT = re.compile(r"mail order|internet|non-specialised stores|other retail sale of new goods|"
+                       r"other manufacturing|stalls and markets of other", re.I)
+FOOD_WORDS = re.compile(r"food|bak|bread|cake|brownie|cookie|biscuit|choc|cocoa|sweet|fudge|candy|confection|"
+                        r"coffee|roast|\btea\b|teas\b|brew|beer|\bales?\b|cider|wine|\bgin\b|\brum\b|vodka|"
+                        r"whisk|spirit|distill|drink|juice|kombucha|soda|\bwater\b|milk|dairy|cheese|yogh|butter|"
+                        r"honey|\bjams?\b|preserve|chutney|pickle|sauce|spice|chill?i|olive|vinegar|pasta|pizza|"
+                        r"granola|snack|crisp|\bnuts?\b|grain|flour|meat|butcher|bacon|sausage|charcut|\bfish|"
+                        r"smokehouse|deli\b|farm|orchard|kitchen|\bcook|\bchef|\bbbq|grill|pantry|larder|grocer|"
+                        r"vegan|nutrition|protein|tasty|\beats?\b|bites?\b|treats?\b|patisserie|gelato|ice ?cream|"
+                        r"bakery|creamery|cellar|vineyard|brewery|bistro|catering", re.I)
+KITCHEN_WORDS = re.compile(r"kitchen(?!s\b)|cookware|bakeware|knife|knives|\bpans?\b|\bovens?\b|cutlery|cast.?iron|"
+                           r"\bgrills?\b|\bbbq\b|barbecue|utensil|cookshop|kitchen ?shop|kitchen ?store|chef", re.I)
+
+
+FITTED = re.compile(r"kitchens|kitchen ?(centre|center|design|fitter|construct|studio)|bathroom|fitted|joinery|"
+                    r"worktop|plykitchen|candle|scent|\bwax\b|construct|interiors|bedroom|flooring", re.I)
+COOKWARE = re.compile(r"cookware|kitchenware|bakeware|knives|cutlery|cast.?iron|utensil|cookshop|\bpans\b", re.I)
+
+
+def food_class(brand, url, category):
+    """'food' (food, beverage or kitchen / cookware brand) or 'nonfood'."""
+    text = f"{brand} {domain(url)}"
+    if FITTED.search(text):
+        return "nonfood"  # fitted kitchens, kitchen-scented candles and the like are not kitchen brands
+    if NONFOOD_CAT.search(category or ""):
+        return "food" if COOKWARE.search(text) else "nonfood"
+    if KITCHEN_WORDS.search(text):
+        return "food"
+    if FOOD_CAT.search(category or "") and not MIXED_CAT.search(category or ""):
+        return "food"
+    return "food" if FOOD_WORDS.search(text) else "nonfood"
+
+
 def is_service(brand, url):
     """Salons, clinics, therapists and similar services (not brands). Product words win, except clinics."""
     text = brand + " " + domain(url)
@@ -277,16 +327,19 @@ def write_round(rows, route="Overture Maps"):
         # Several routes run at once, each deduping against what it loaded at its start: check again here
         # against every round already written, so the same brand never lands in two rounds.
         ems, doms = set(), set()
-        for f in glob.glob(os.path.join(OUT, "uk_brands_round*.csv")):
+        for f in glob.glob(os.path.join(OUT, "uk_brands_round*.csv")) + glob.glob(os.path.join(NONFOOD_DIR, "*.csv")):
             for r in csv.DictReader(open(f)):
                 ems.update(e.strip().lower() for e in [r["email"]] + r["other_emails"].split(";") if e.strip())
                 doms.add(domain(r["website"]))
-        fresh = []
+        fresh, nonfood = [], 0
         for r in rows:
             if NOT_BRAND.search(domain(r["website"])) or PLATFORM_EMAIL.search(r["email"]) or \
                     is_service(r["brand"], r["website"]) or \
                     re.search(r"/password/?$", r["website"]):
                 continue
+            if food_class(r["brand"], r["website"], r.get("category", "")) != "food":
+                nonfood += 1
+                continue  # food, beverage and kitchen only (Justin, 2026-12-18)
             r["brand"] = clean_brand(r["brand"], r["website"])
             k = {r["email"].lower()} | {e.strip().lower() for e in r["other_emails"].split(";") if e.strip()}
             if k & ems or domain(r["website"]) in doms:
@@ -294,8 +347,10 @@ def write_round(rows, route="Overture Maps"):
             ems |= k
             doms.add(domain(r["website"]))
             fresh.append(r)
-        if len(fresh) < len(rows):
-            log(f"write_round: {len(rows) - len(fresh)} rows already in an earlier round, dropped")
+        if nonfood:
+            log(f"write_round: {nonfood} non-food rows dropped (food, beverage and kitchen only)")
+        if len(fresh) + nonfood < len(rows):
+            log(f"write_round: {len(rows) - len(fresh) - nonfood} rows already in an earlier round or not brands, dropped")
         rows = fresh
         if not rows:
             return
@@ -356,7 +411,13 @@ def status():
         k = re.sub(r"CC-MAIN-\S+ ", "", k)
         via[k] = via.get(k, 0) + 1
     lines += ["", "| Route | Brands |", "|---|---:|"] + [f"| {k} | {n} |" for k, n in sorted(via.items(), key=lambda kv: -kv[1])]
-    lines += ["", "## Routes", "",
+    lines += ["", "## Food only (since Dec 18, 2026)", "",
+              "Justin: keep non-food separate; this outreach is food, beverage and kitchen / cookware only. The",
+              "non-food rows found before that (15,837) are parked in nonfood_separate/ (nothing deleted) and every",
+              "new round is filtered to food before it is written. Routes below marked lifestyle are stopped; mixed",
+              "routes now run on food codes only (Companies House pass 2 without perfume and jewellery, pass 6 food",
+              "sales agents only, pass 9 food market stalls only).",
+              "", "## Routes", "",
               "1. **Overture Maps places** (open map data): GB places in 44 brand-like categories that list a website;",
               "   each brand's own homepage plus contact, about, wholesale, trade, press and partner pages.",
               "2. **Common Crawl** (open web archive, 3 most recent crawls): .uk contact, about, wholesale and press",
