@@ -172,6 +172,7 @@ def main():
     done = json.load(open(DONE)) if os.path.exists(DONE) else {"slices": [], "domains": []}
     dom_done = set(done["domains"])
     con = overture.connect()
+    con.execute("SET memory_limit='1500MB'; SET preserve_insertion_order=false;")  # several routes share 16 GB
     pending = os.path.join(ub.CACHE, f"cc_pending{tag}.jsonl")
     batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
     ub.log(f"CC route: dedupe base {len(em_known)} emails, {len(dom_known)} domains; {len(done['slices'])} slices done")
