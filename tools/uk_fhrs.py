@@ -109,9 +109,9 @@ CH6_SIC = re.compile(r"^(46450|46480|46420|46170|46440|46160|46150) ")
 
 
 # Seventh pass: more lifestyle makers: household ceramics and pottery, glassware, stationery and paper goods,
-# toys and games, sports goods, cutlery, wood crafts.
+# toys and games, sports goods, cutlery.
 CH7_LIST = os.path.join(ub.CACHE, "ch7_lifestyle_makers.json")
-CH7_SIC = re.compile(r"^(23410|23130|17230|17220|32400|32300|25710|16290|23490|32500) ")
+CH7_SIC = re.compile(r"^(23410|23130|17230|17220|32400|32300|25710) ")
 
 
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
@@ -183,8 +183,8 @@ def main():
         seen.add(key)
         todo.append(m)
     label = "Companies House" if ch else "FSA register"
-    via = ("Companies House lifestyle maker (ceramics, glassware, stationery, toys, sports goods, cutlery, wood "
-           "crafts), website verified by postcode" if a.source == "ch7" else
+    via = ("Companies House lifestyle maker (ceramics, glassware, stationery, toys, sports goods, cutlery"
+           "), website verified by postcode" if a.source == "ch7" else
            "Companies House brand wholesaler (cosmetics, jewellery, clothing, household goods) or food and drink "
            "sales agent, website verified by postcode" if a.source == "ch6" else
            "Companies House cosmetics, jewellery or gift retailer, website verified by postcode"
