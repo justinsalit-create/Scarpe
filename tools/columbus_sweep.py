@@ -757,39 +757,7 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
         local_directories(state, mx, workers, discover, finish, name, all_towns)
 
     if "website discovery 2" not in passes:
-        # Second discovery for venues with no site and no email: name + "oh"/"ohio" and name + town domains,
-        # which the first pass did not try. Same proof rule (the site must show the venue's phone or ZIP).
-        discover.configure(city_aliases=["oh", "ohio"])
-        cache = discover.Cache(os.path.join(CACHE, "discover2.jsonl"))
-        dns = discover.DNS()
-        todo = [r for r in state.rows if not r["website"] and not r["email"] and discover.usable(r["name"])]
-        log(f"ENRICH website discovery 2: {len(todo)} venues with no website and no email")
-
-        def work2(r):
-            m = re.search(r"\b(4[3-5]\d{3})\b", r["address"] or "")
-            v = {"name": r["name"], "phone": r["phone"], "postcode": m.group(1) if m else "",
-                 "area": "" if r["city"].startswith("Rest of") else r["city"]}
-            rec = cache.get(v)
-            if rec is None:
-                site, why, tried = discover.discover(v, dns)
-                cache.put(v, site, why, len(tried))
-                rec = cache.get(v)
-            if rec and rec["website"]:
-                return r, rec["website"], crawl_site(rec["website"])
-            return r, "", None
-
-        form_jobs, gained, found = [], 0, 0
-        with cf.ThreadPoolExecutor(workers) as ex:
-            for n, (r, site, crec) in enumerate(ex.map(work2, todo), 1):
-                if site and crec and crec.get("status") == "ok" and not state.find_other(r, site) \
-                        and site_belongs(r["name"], site):
-                    r["website"] = site
-                    r["source"] += " + website found by name (verified)"
-                    found += 1
-                    gained += apply_site(r, crec, site, mx, form_jobs)
-                if n % 250 == 0:
-                    log(f"  discovery 2 {n}/{len(todo)}: {found} websites, +{gained} emails")
-        finish("website discovery 2", form_jobs, gained)
+        website_discovery(state, mx, workers, finish, "website discovery 2")
 
     if "official lists" not in passes:
         official_lists(state, mx, workers, all_towns, finish)
@@ -846,10 +814,62 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "official lists 3" not in passes:
         import columbus_official3
         official_lists(state, mx, workers, all_towns, finish, columbus_official3.harvest(), "official lists 3")
+    if "website discovery 3" not in passes:
+        # Listing-site placeholders (xyz.localsearch.com and the like) are directory pages, not venue websites:
+        # clear them so those venues get a real website search, together with venues added since discovery 2.
+        cleared = 0
+        for r in state.rows:
+            if r["website"] and not r["email"] and PLACEHOLDER_SITE.search(
+                    urllib.parse.urlparse(r["website"]).netloc.lower()):
+                r["website"], r["contact_form_url"], r["form_status"] = "", "", ""
+                cleared += 1
+        log(f"ENRICH website discovery 3: cleared {cleared} listing-site placeholders")
+        website_discovery(state, mx, workers, finish, "website discovery 3")
     for name, crawls in (("cc archive", cca.CRAWLS[:2]), ("cc archive 2", uk_cc.CRAWLS[2:6]),
                          ("cc archive 3", uk_cc.CRAWLS[6:10]), ("cc archive 4", uk_cc.CRAWLS[10:16])):
         if name not in passes:
             cc_archive(state, mx, finish, name, crawls)
+
+
+PLACEHOLDER_SITE = re.compile(r"(^|\.)(localsearch\.com|hub\.biz|dinehere\.us|placeweb\.site)$")
+
+
+def website_discovery(state, mx, workers, finish, name):
+    """Venues with no site and no email: name + "oh"/"ohio" and name + town domains. The site must show the
+    venue's phone or ZIP (discover.discover) and name the venue (site_belongs)."""
+    from londonfood import discover
+    discover.configure(city_aliases=["oh", "ohio"])
+    cache = discover.Cache(os.path.join(CACHE, "discover2.jsonl"))
+    dns = discover.DNS()
+    todo = [r for r in state.rows if not r["website"] and not r["email"] and discover.usable(r["name"])]
+    log(f"ENRICH {name}: {len(todo)} venues with no website and no email")
+
+    def work2(r):
+        m = re.search(r"\b(4[3-5]\d{3})\b", r["address"] or "")
+        v = {"name": r["name"], "phone": r["phone"], "postcode": m.group(1) if m else "",
+             "area": "" if r["city"].startswith("Rest of") else r["city"]}
+        rec = cache.get(v)
+        if rec is None:
+            site, why, tried = discover.discover(v, dns)
+            cache.put(v, site, why, len(tried))
+            rec = cache.get(v)
+        if rec and rec["website"]:
+            return r, rec["website"], crawl_site(rec["website"])
+        return r, "", None
+
+    form_jobs, gained, found = [], 0, 0
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for n, (r, site, crec) in enumerate(ex.map(work2, todo), 1):
+            if site and crec and crec.get("status") == "ok" and not state.find_other(r, site) \
+                    and site_belongs(r["name"], site):
+                r["website"] = site
+                r["source"] += " + website found by name (verified)"
+                found += 1
+                gained += apply_site(r, crec, site, mx, form_jobs)
+            if n % 250 == 0:
+                log(f"  {name} {n}/{len(todo)}: {found} websites, +{gained} emails")
+    log(f"  {name}: {found} websites found")
+    finish(name, form_jobs, gained)
 
 
 def cc_archive(state, mx, finish, name, crawls):
