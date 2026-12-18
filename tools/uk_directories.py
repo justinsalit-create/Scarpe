@@ -494,7 +494,7 @@ def candidates(name, seeds, prof):
                 except Exception:  # noqa: BLE001
                     pass
             if prof and prof.startswith("list:"):
-                for l in [l for l in locs if prof[5:] in l][:200]:
+                for l in [l for l in locs if prof[5:] in l][:1000]:
                     try:
                         f2, pg = fetch(l)
                         out += [(u, "", l, []) for u in ext_links(pg, f2)]
