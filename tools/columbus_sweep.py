@@ -814,6 +814,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "official lists 3" not in passes:
         import columbus_official3
         official_lists(state, mx, workers, all_towns, finish, columbus_official3.harvest(), "official lists 3")
+    if "official lists 6" not in passes:
+        import columbus_official5
+        official_lists(state, mx, workers, all_towns, finish, columbus_official5.harvest_old(), "official lists 6")
     if "official lists 5" not in passes:
         import columbus_official5
         official_lists(state, mx, workers, all_towns, finish, columbus_official5.harvest(), "official lists 5")
