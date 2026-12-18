@@ -45,10 +45,10 @@ for u in ["https://www.fooddive.com/feeds/news/", "https://www.grocerydive.com/f
     FEEDS[u] = ("Food Dive" if "food" in u else "Grocery Dive", "US", "brand", "food and beverage brand")
 FEEDS["https://www.restaurantdive.com/feeds/news/"] = ("Restaurant Dive", "US", "restaurant", "restaurant chain")
 FEEDS["https://www.nrn.com/rss.xml"] = ("Nation's Restaurant News", "US", "restaurant", "restaurant chain")
-for u in WP("https://www.qsrmagazine.com/feed/", 6):
+for u in WP("https://www.qsrmagazine.com/feed/", 15):
     FEEDS[u] = ("QSR Magazine", "US", "restaurant", "restaurant chain")
 FEEDS["https://www.fastcasual.com/rss/"] = ("Fast Casual", "US", "restaurant", "restaurant chain")
-for u in WP("https://www.foodincanada.com/feed/", 6):
+for u in WP("https://www.foodincanada.com/feed/", 15):
     FEEDS[u] = ("Food in Canada", "CA", "brand", "food and beverage brand")
 for u in ["https://www.foodnavigator-usa.com/arc/outboundfeeds/rss/", "https://www.bevnet.com/feed",
           "https://www.nosh.com/feed", "https://thespoon.tech/feed/"]:
@@ -137,6 +137,62 @@ def brand_site(article_url, title):
         label = re.sub(r"[^a-z0-9]", "", d.split(".")[0] if not d.startswith("shop.") else d.split(".")[1])
         if len(label) >= 4 and any(w in label or (len(label) >= 5 and label in w) for w in ws):
             return "https://" + d + "/"
+    return None
+
+
+VERBS = (r"makes|opens|open|launches|launch|debuts|debut|raises|raise|secures|lands|land|enters|expands|extends|"
+         r"rolls|hits|adds|unveils|introduces|brings|does|becomes|taps|plans|signs|closes|acquires|to acquire|"
+         r"invests|backs|partners|teams|celebrates|continues|announces|returns|reveals|grows|goes|bets|eyes|"
+         r"arrives|heads|readies|targets|boosts|scores|wins|nabs|bags|inks|clinches|joins")
+NAME_RE = re.compile(r"(?:^|[,:;]\s*)([A-Z0-9][\w'’&.!+-]*(?:\s+[\w'’&.!+-]+){0,3}?)\s+(?:has\s+|have\s+|is\s+)?"
+                     r"(?i:%s|expanded|launched|raised|opened|debuted|secured)\b" % VERBS)
+NOT_NAME = re.compile(r"^(report|distribution|exclusive|how|why|what|the|a|an|new|uk|us|u\.s\.|canada|ottawa|"
+                      r"walmart|target|kroger|costco|loblaw|sobeys|tesco|sainsbury'?s?|woolworths|coles|amazon|"
+                      r"pepsico|nestle|nestlé|unilever|kraft|mondelez|hershey|starbucks|mcdonald'?s|general mills|"
+                      r"kellogg|coca-cola|danone|tyson|smucker|campbell|conagra|ab inbev|diageo)$", re.I)
+FOODY = r"food|drink|beverage|restaurant|menu|taste|flavou?r|snack|coffee|tea\b|recipe|kitchen|bake|brew|eat"
+
+
+def brand_names(title):
+    out = []
+    for m in NAME_RE.finditer(title):
+        nm = re.sub(r"['’]s$", "", m.group(1)).strip(" .,'’")
+        if len(nm) >= 4 and not NOT_NAME.match(nm) and not re.match(r"^\d+$", nm):
+            out.append(nm)
+    return list(dict.fromkeys(out))
+
+
+_dns = None
+
+
+def find_site(name, country):
+    """The brand's own site: a domain built from its name (bare, or with the drink / eat / get / try prefixes and
+    usa / foods / co / hq suffixes brands use) that resolves, and whose home page shows the name and food words."""
+    global _dns
+    from londonfood import discover
+    _dns = _dns or discover.DNS()
+    base = re.sub(r"[^a-z0-9]", "", discover.slug(name).replace("-", ""))
+    if len(base) < 4:
+        return None
+    tlds = {"UK": ("co.uk", "com"), "CA": ("ca", "com"), "AU": ("com.au", "com")}.get(country, ("com",))
+    stems = [base] + [p + base for p in ("drink", "eat", "get", "try", "the")] + \
+            [base + x for x in ("usa", "foods", "food", "co", "drinks", "hq", "brand", "brands")]
+    for stem in stems:
+        for tld in tlds:
+            dom = f"{stem}.{tld}"
+            try:
+                if not _dns.exists(dom):
+                    continue
+                final, page = http.get(f"https://{dom}/", timeout=12)
+            except Exception:  # noqa: BLE001
+                continue
+            if emails.is_aggregator(final) or emails.site_status(page) != "ok":
+                continue
+            t = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+            head = (t.group(1) if t else "") + " " + emails.visible_text(page)[:4000]
+            flat = re.sub(r"[^a-z0-9]", "", head.lower())
+            if base in flat and re.search(FOODY, head, re.I):
+                return final
     return None
 
 
@@ -257,6 +313,11 @@ def main():
         for title, link, pubdate in hooks:
             seen.add(link)
             site = brand_site(link, title)
+            if not site:
+                for nm in brand_names(title):
+                    site = find_site(nm, default_country or "US")
+                    if site:
+                        break
             if not site or ub.domain(site) in dom_known:
                 continue
             rec = ub.crawl(site)
