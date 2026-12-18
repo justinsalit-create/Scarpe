@@ -84,14 +84,26 @@ def listing():
             site = b["w"]["value"]
             c = country(site, b.get("c", {}).get("value", "").rsplit("/", 1)[-1])
             d = ub.domain(site)
-            if not c or d in seen:
+            qid = b["i"]["value"]
+            if not c or d in seen or qid in seen:
                 continue
-            seen.add(d)
+            seen.update({d, qid})
             out.append({"name": b.get("l", {}).get("value") or d, "site": site, "country": c, "category": cat,
                         "qid": b["i"]["value"].rsplit("/", 1)[-1]})
     os.makedirs(gh.CACHE, exist_ok=True)
     json.dump(out, open(LIST, "w"))
     return out
+
+
+def own_email(e, b):
+    """On the brand's listed domain (or a subdomain of it), or free-mail whose local part carries the name."""
+    dom = e.split("@")[1]
+    root = ub.domain(b["site"])
+    if dom == root or dom.endswith("." + root):
+        return True
+    words = [w for w in re.findall(r"[a-z]{4,}", b["name"].lower()) if w not in ("chicken", "pizza", "grill", "cafe",
+                                                                              "restaurant", "burger", "foods")]
+    return dom in emails.FREEMAIL and any(w in e.split("@")[0] for w in words)
 
 
 def main():
@@ -131,14 +143,16 @@ def main():
             for e, purl in rec["found"]:
                 src.setdefault(emails.clean(e) or "", purl)
             good = [e for e in emails.valid_emails(list(src), [b["site"], rec["final"]])
-                    if not emails.NO_OUTREACH.search(e) and not gh.HR.search(e) and e not in em_known]
+                    if not emails.NO_OUTREACH.search(e) and not gh.HR.search(e) and e not in em_known
+                    and own_email(e, b)]
             good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
             if not good:
                 continue
             em_known.update(good)
             dom_known.update({ub.domain(b["site"]), ub.domain(rec["final"])})
             chain = b["category"] == "restaurant chain"
-            batch.append({"name": b["name"], "email": good[0], "website": rec["final"], "city": "",
+            site = rec["final"] if ub.domain(rec["final"]) == ub.domain(b["site"]) else b["site"]
+            batch.append({"name": b["name"], "email": good[0], "website": site, "city": "",
                           "country": b["country"], "category": b["category"].replace(" company", " brand"),
                           "contact_name": "", "role": "", "hook": "",
                           "source": src.get(good[0], rec["final"]), "instagram": "",
