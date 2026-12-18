@@ -197,7 +197,12 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
     """Active companies with a food or drink manufacturing SIC code (10xxx, 11xxx) from Companies House Basic
     Company Data (free bulk download, Open Government Licence)."""
     if os.path.exists(path):
-        return json.load(open(path))
+        rows = json.load(open(path))
+        if path == CH10_LIST:  # event companies share these codes: the name must say food
+            rows = [r for r in rows if ub.FOOD_WORDS.search(r["name"]) and not CH10_NOT.search(r["name"])
+                    and not re.search(r"events?\b|tickets?|conference|venue|media|entertain|party|wedding|"
+                                      r"garden|estate|hall\b|house\b|trading|services?\b|connections", r["name"], re.I)]
+        return rows
     import csv, io, zipfile, urllib.request
     _, page = http.get(CH_URL + "en_output.html", timeout=60)
     files = sorted(set(re.findall(r"BasicCompanyData-[\d-]+-part\d+_\d+\.zip", page)))
