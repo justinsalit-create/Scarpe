@@ -65,6 +65,7 @@ def decode_cfemail(hexstr):
 def clean(email):
     email = urllib.parse.unquote(html.unescape(email)).strip().strip(".").lower()
     email = re.sub(r"^(?:u003[ce]|x3[ce]|u0022|20)+", "", email)  # JSON / URL escape debris
+    email = email.lstrip("'\"-_.")  # quote or dash debris before the address (e.g. 'info@x.com in page script)
     if not EMAIL_RX.fullmatch(email):
         return None
     if email.endswith(JUNK_SUFFIX) or any(j in email for j in JUNK_DOMAINS) or NO_OUTREACH.match(email):
