@@ -84,7 +84,8 @@ def columnar(domains, crawls=CRAWLS[:2], log=print):
     Up to 4 pages per domain, contact first, then other useful pages, then the homepage."""
     import duckdb
     con = duckdb.connect()
-    con.execute("INSTALL httpfs; LOAD httpfs; SET threads=4;")
+    con.execute("INSTALL httpfs; LOAD httpfs; SET threads=2; SET memory_limit='1500MB'; "
+                "SET preserve_insertion_order=false;")
     con.execute("CREATE TABLE d(dom VARCHAR)")
     con.executemany("INSERT INTO d VALUES (?)", [(x,) for x in domains])
     hits = {}
@@ -93,11 +94,14 @@ def columnar(domains, crawls=CRAWLS[:2], log=print):
         for n, p in enumerate(paths):
             q = f"""SELECT url, url_host_registered_domain, warc_filename, warc_record_offset, warc_record_length
                     FROM read_parquet('{uk_cc.DATA + p}') WHERE url_host_registered_domain IN (SELECT dom FROM d)
-                    AND fetch_status = 200 AND content_mime_detected = 'text/html'"""
+                    AND fetch_status = 200 AND content_mime_detected = 'text/html'
+                    AND (url_path IN ('/', '') OR regexp_matches(url_path, '(?i){PAGE.pattern}'))"""
             for k in range(4):
                 try:
                     for url, dom, fn, off, ln in con.execute(q).fetchall():
-                        hits.setdefault(dom, []).append((url, fn, off, ln))
+                        lst = hits.setdefault(dom, [])
+                        if len(lst) < 12:  # a few pages per venue are enough; keeps memory flat
+                            lst.append((url, fn, off, ln))
                     break
                 except Exception:  # noqa: BLE001
                     time.sleep(10 * (k + 1))
