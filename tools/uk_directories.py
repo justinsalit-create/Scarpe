@@ -708,7 +708,7 @@ def main():
                 dom_done.add(d)
                 if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk")):
                     continue
-                kitchen = name in KITCHEN_SRC and re.search(ub.COOKWARE, d + " " + (label or rec.get("title") or ""), re.I)
+                kitchen = name in KITCHEN_SRC and ub.COOKWARE.search(d + " " + (label or rec.get("title") or ""))
                 if (not prof or name in MIXED) and name not in LIFESTYLE and not kitchen \
                         and not is_food(d, label or rec.get("title") or ""):
                     continue  # listing pages also link designers, councils and sponsors; mixed-sector directories
