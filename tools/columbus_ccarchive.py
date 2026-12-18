@@ -89,7 +89,17 @@ def columnar(domains, crawls=CRAWLS[:2], log=print):
     con.execute("CREATE TABLE d(dom VARCHAR)")
     con.executemany("INSERT INTO d VALUES (?)", [(x,) for x in domains])
     hits = {}
+    cdir = os.path.expanduser("~/.foodcontacts-cache/columbus/sources/ccarchive")
+    os.makedirs(cdir, exist_ok=True)
     for crawl in crawls:
+        cpath = os.path.join(cdir, f"{crawl}.json")
+        if os.path.exists(cpath):  # finished crawl from an earlier (interrupted) run
+            for dom, hs in json.load(open(cpath)).items():
+                lst = hits.setdefault(dom, [])
+                lst += [tuple(h) for h in hs][:max(0, 12 - len(lst))]
+            log(f"  CC archive {crawl}: from cache")
+            continue
+        chits = {}
         paths = uk_cc.all_slices(crawl)
         for n, p in enumerate(paths):
             q = f"""SELECT url, url_host_registered_domain, warc_filename, warc_record_offset, warc_record_length
@@ -102,11 +112,15 @@ def columnar(domains, crawls=CRAWLS[:2], log=print):
                         lst = hits.setdefault(dom, [])
                         if len(lst) < 12:  # a few pages per venue are enough; keeps memory flat
                             lst.append((url, fn, off, ln))
+                        cl = chits.setdefault(dom, [])
+                        if len(cl) < 12:
+                            cl.append((url, fn, off, ln))
                     break
                 except Exception:  # noqa: BLE001
                     time.sleep(10 * (k + 1))
             if n % 50 == 0:
                 log(f"  CC archive {crawl}: {n}/{len(paths)} index files, {len(hits)} venue domains seen")
+        json.dump(chits, open(cpath, "w"))
     out = {}
     for dom, hs in hits.items():
         seen, pick = set(), []
