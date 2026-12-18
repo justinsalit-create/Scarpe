@@ -364,6 +364,8 @@ SOURCES = {
                                     "handmade-christmas")], None, "Home & lifestyle"),
     "Made in Cumbria": (["https://madeincumbria.co.uk/directory-sitemap.xml"], r"/directory/[a-z0-9-]+/?$",
                         "Speciality food"),
+    "Folksy maker shops": ([f"https://folksy.com/sitemaps/shops/{n}.xml" for n in range(1, 19)],
+                           r"^/shops/[A-Za-z0-9_-]+/?$", "Home & lifestyle"),
 }
 MIXED = {"Visit Lancashire business directory", "Visit Worcestershire business directory", "Made in Cumbria",
          "Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide"}
@@ -371,9 +373,9 @@ MIXED = {"Visit Lancashire business directory", "Visit Worcestershire business d
 # still dropped at write time (uk_brands.is_service)
 LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator brands", "Free From Skincare Awards finalists",
              "UKFT members", "Artisan Founder brand directory", "Undiscovered Scotland links",
-             "Burghley Horse Trials exhibitors", "Top Drawer brands", "Find a Maker", "Cockpit Studios makers",
+             "Burghley Horse Trials exhibitors", "Folksy maker shops", "Top Drawer brands", "Find a Maker", "Cockpit Studios makers",
              "Design Nation", "Craft NI directory", "Ceramic Art London", "Handmade in Britain fairs", "Spirit of Christmas Fair brands", "Love From Scotland gift guide", "Positive Luxury brands", "Bath Christmas Market stallholders"}
-SKIP = re.compile(r"hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
+SKIP = re.compile(r"uservoice|linktr\.ee|folksy|hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
                   r"waze\.|surveysolutions|makeitbritish|manufacturingmadeeasy|hiddencuriosities|gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
