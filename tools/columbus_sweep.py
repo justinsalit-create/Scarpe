@@ -909,6 +909,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
         import columbus_overture2
         official_lists(state, mx, workers, all_towns, finish,
                        columbus_overture2.harvest(sys.modules[__name__], boundaries()), "overture extra", keep_plain=False)
+    if "website discovery 4" not in passes:
+        # venues added by the official-list and Overture passes since discovery 3 (the cache skips the rest)
+        website_discovery(state, mx, workers, finish, "website discovery 4")
     if "official lists 7" not in passes:
         import columbus_official7
         official_lists(state, mx, workers, all_towns, finish, columbus_official7.harvest(), "official lists 7")
