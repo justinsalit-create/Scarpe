@@ -27,6 +27,8 @@ import uk_cc  # noqa: E402
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 # name: (seed urls, profile url regex or None (brand links are on the listing), default category)
 WIKIDATA = "https://query.wikidata.org/sparql?format=json&query={}"
+WINCATS = ("food-and-drink", "accessories-and-clothing", "decorations-and-homeware", "makers-market", "bath-and-body",
+           "childrens", "sustainable", "new", "other", "hampshire-fare-chalet")
 SOURCES = {
     "Beer Today brewery directory": (
         ["https://beertoday.co.uk/directory/breweries/breweries-1-to-9/",
@@ -400,12 +402,35 @@ SOURCES = {
     "Crafty Fox Market makers": (["https://www.craftyfoxmarket.co.uk/directory/?view=all"], None, "Home & lifestyle"),
     "BABA blacksmiths": (["https://www.baba.org.uk/Member-Directory"], r"/details/\d+", "Home & lifestyle"),
     "Cumbria Crafts exhibitors": (["https://www.cumbriacrafts.co.uk/2026-exhibitors"], None, "Home & lifestyle"),
+    # wave 7 (2026-12-18): food festival exhibitors, market traders, Christmas market stallholders
+    "Foodies Festival exhibitors": ([f"https://foodiesfestival.com/wp-json/wp/v2/exhibitors?per_page=100&page={n}"
+                                     for n in range(1, 5)], "wp:", "Speciality food"),
+    "Broadway Market traders": (["https://broadwaymarket.co.uk/wp-sitemap-posts-w2dc_listing-1.xml"],
+                                r"/directory/business-listings/[a-z0-9-]+/?$", "Speciality food"),
+    "Camden Market shops and food": (["https://www.camdenmarket.com/shops-sitemap.xml",
+                                      "https://www.camdenmarket.com/food-drink-sitemap.xml"],
+                                     r"^/(shops|food-drink)/[a-z0-9-]+/?$", "Home & lifestyle"),
+    "Covent Garden brand directory": (["https://www.coventgarden.london/sitemap.xml"], r"^/brand-directory/[a-z0-9-]+/?$",
+                                      "Home & lifestyle"),
+    "Royal Cornwall Show trade stands": ([f"https://royalcornwallshow.org/trade-stands-listings?872d5af7_page={n}"
+                                          for n in range(1, 40)], None, "Speciality food"),
+    "Winchester Cathedral Christmas Market": ([f"https://www.winchester-cathedral.org.uk/christmas/christmas-market/christmas-traders/{c}/"
+                                               for c in WINCATS], None, "Home & lifestyle"),
+    "Aldeburgh Food & Drink producers": (["https://aldeburghfoodanddrink.co.uk/producers/"], None, "Speciality food"),
+    "Dartmouth Food Festival exhibitors": (["https://www.dartmouthfoodfestival.com/exhibitors/"], None, "Speciality food"),
+    "Ludlow Food Festival exhibitors": (["https://www.ludlowfoodfestival.co.uk/exhibitors-and-vendors"], None,
+                                        "Speciality food"),
+    "Shrewsbury Market Hall traders": (["https://www.shrewsburymarkethall.co.uk/traders/"], None, "Speciality food"),
+    "Guildford Farmers' Market": (["https://www.guildford.gov.uk/FarmersMarket"], None, "Speciality food"),
+    "Leeds Corn Exchange shops": (["https://www.leedscornexchange.co.uk/shops"], None, "Home & lifestyle"),
+    "Fargo Village tenants": (["https://www.fargovillage.co.uk/tenants-sitemap.xml"], r"^/tenants/[a-z0-9-]+/?$",
+                              "Home & lifestyle"),
     "Leaping Bunny brands": ([f"https://www.leapingbunny.org/ShopBrandDetail?BrandId={n}" for n in range(1, 3001)],
                              "direct:", "Beauty"),
 }
 MIXED = {"Visit Lancashire business directory", "Visit Worcestershire business directory", "Made in Cumbria",
          "Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide",
-         "Chatsworth Country Fair stands"}
+         "Chatsworth Country Fair stands", "Royal Cornwall Show trade stands"}
 # listing sources whose links are product brands of any kind (lifestyle): no food-word check; services are
 # still dropped at write time (uk_brands.is_service)
 LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator brands", "Free From Skincare Awards finalists",
@@ -416,8 +441,9 @@ LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator bra
              "Contemporary Glass Society artists", "Goldsmiths' Centre craftspeople", "Country & Town House good brands",
              "Leaping Bunny brands", "PETA cruelty-free brands (UK)", "Heritage Crafts makers", "Anglian Potters members",
              "Crafty Fox Market makers", "BABA blacksmiths",
-             "Cumbria Crafts exhibitors"}
-SKIP = re.compile(r"uservoice|peta\.org|sqspcdn|bigbarn|chocolateawards|datatables|\bcdn\.|linktr\.ee|folksy|hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
+             "Cumbria Crafts exhibitors", "Camden Market shops and food", "Covent Garden brand directory",
+             "Winchester Cathedral Christmas Market", "Leeds Corn Exchange shops", "Fargo Village tenants"}
+SKIP = re.compile(r"uservoice|youtu\.be|ticketsrv|showingscene|eepurl|polymediapr|videojs|goodsixty|storyblok|weibo|holstandrews|flyfullcircle|harri\.com|webflow|peta\.org|sqspcdn|bigbarn|chocolateawards|datatables|\bcdn\.|linktr\.ee|folksy|hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
                   r"waze\.|surveysolutions|makeitbritish|manufacturingmadeeasy|hiddencuriosities|gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
@@ -596,7 +622,7 @@ def candidates(name, seeds, prof):
         label = re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip() if t else ""
         label = re.split(r"\s+[|\-–]\s+", label)[0]
         label = re.sub(r"\s+is\s+(cruelty-free|vegan)\b.*$", "", label, flags=re.I)
-        if re.search(r"^brand detail$|^company detail$", label, re.I):
+        if re.search(r"^brand detail$|^company detail$|^exhibitors?$|^traders?$|^shops?$|^tenants?$", label, re.I):
             label = ""  # generic profile heading: the brand site's own title names it
         if re.search(r"insert/edit|^edit link$|^menu$|^home$", label, re.I):
             t = re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
