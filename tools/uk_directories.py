@@ -366,16 +366,44 @@ SOURCES = {
                         "Speciality food"),
     "Folksy maker shops": ([f"https://folksy.com/sitemaps/shops/{n}.xml" for n in range(1, 19)],
                            r"^/shops/[A-Za-z0-9_-]+/?$", "Home & lifestyle"),
+    # wave 5 (2026-12-18)
+    "Invest NI food and drink supplier guide": (["https://www.investni.com/sites/default/files/2026-04/northern-ireland-food-and-drink-supplier-guide.pdf"],
+                                                "fn:pdf", "Speciality food"),
+    "Welsh Food & Drink Directory (Cardiff Met)": ([f"https://foodinnovation.wales/wp-json/wp/v2/directory-entry?per_page=100&page={n}"
+                                                    for n in range(1, 7)], "wp:", "Speciality food"),
+    "From Britain With Love makers": ([f"https://frombritainwithlove.com/wp-json/geodir/v2/listing?per_page=100&page={n}"
+                                       for n in range(1, 4)], None, "Home & lifestyle"),
+    "Chatsworth Country Fair stands": (["https://www.chatsworth.org/media/ss2ntt1d/ccf-trade-stands-19aug26.pdf",
+                                        "https://www.chatsworth.org/media/mull5wka/ccf-fine-food-village-19aug26.pdf"],
+                                       "fn:pdf", "Home & lifestyle"),
+    "Compassionate Shopping Guide brands": ([f"https://compassionateshoppingguide.org/wp-json/wp/v2/{t}?per_page=100&page={n}"
+                                             for t in ("csg_brand", "csg_company") for n in (1, 2)], "wp:", "Beauty"),
+    "National Craft Butchers members": (["https://nationalcraftbutchers.co.uk/member-directory/"], None, "Meat"),
+    "Bee Farmers' Association members": (["https://beefarmers.co.uk/the-bee-farmers-association/members-location-map"],
+                                         None, "Honey"),
+    "Contemporary Glass Society artists": ([f"https://cgs.org.uk/wp-json/wp/v2/artists?per_page=100&page={n}"
+                                            for n in range(1, 16)], "wp:", "Home & lifestyle"),
+    "Goldsmiths' Centre craftspeople": (["https://www.goldsmiths-centre.org/community/our-craftspeople"], None,
+                                        "Jewellery"),
+    "Country & Town House good brands": (["https://www.countryandtownhouse.com/style/good-brands-guide-2024/"], None,
+                                         "Home & lifestyle"),
+    "British Craft Chocolate winners": (["https://enter.chocolateawards.com/?p=67862"], None, "Chocolate"),
+    "Leaping Bunny brands": ([f"https://www.leapingbunny.org/ShopBrandDetail?BrandId={n}" for n in range(1, 3001)],
+                             "direct:", "Beauty"),
 }
 MIXED = {"Visit Lancashire business directory", "Visit Worcestershire business directory", "Made in Cumbria",
-         "Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide"}
+         "Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide",
+         "Chatsworth Country Fair stands"}
 # listing sources whose links are product brands of any kind (lifestyle): no food-word check; services are
 # still dropped at write time (uk_brands.is_service)
 LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator brands", "Free From Skincare Awards finalists",
              "UKFT members", "Artisan Founder brand directory", "Undiscovered Scotland links",
              "Burghley Horse Trials exhibitors", "Folksy maker shops", "Top Drawer brands", "Find a Maker", "Cockpit Studios makers",
-             "Design Nation", "Craft NI directory", "Ceramic Art London", "Handmade in Britain fairs", "Spirit of Christmas Fair brands", "Love From Scotland gift guide", "Positive Luxury brands", "Bath Christmas Market stallholders"}
-SKIP = re.compile(r"uservoice|linktr\.ee|folksy|hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
+             "Design Nation", "Craft NI directory", "Ceramic Art London", "Handmade in Britain fairs", "Spirit of Christmas Fair brands", "Love From Scotland gift guide", "Positive Luxury brands", "Bath Christmas Market stallholders",
+             "From Britain With Love makers", "Compassionate Shopping Guide brands",
+             "Contemporary Glass Society artists", "Goldsmiths' Centre craftspeople", "Country & Town House good brands",
+             "Leaping Bunny brands"}
+SKIP = re.compile(r"uservoice|bigbarn|chocolateawards|datatables|\bcdn\.|linktr\.ee|folksy|hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
                   r"waze\.|surveysolutions|makeitbritish|manufacturingmadeeasy|hiddencuriosities|gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
@@ -421,6 +449,26 @@ def ext_links(page, base):
 def special(kind, seeds):
     """Sources that need their own reader: [(site url, label, '', [])]."""
     out = []
+    if kind == "pdf":
+        import subprocess, tempfile, urllib.request
+        for s in seeds:
+            try:
+                req = urllib.request.Request(s, headers=UA)
+                with urllib.request.urlopen(req, timeout=120) as r, tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+                    f.write(r.read(40_000_000))
+                    f.flush()
+                    text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True,
+                                          timeout=120).stdout
+            except Exception:  # noqa: BLE001
+                continue
+            for d in sorted(set(re.findall(r"(?:https?://)?(?:www\.)?([a-z0-9][a-z0-9-]+(?:\.[a-z0-9-]+)*\."
+                                           r"(?:co\.uk|uk|com|co|org\.uk|net|scot|wales|london|ie|shop|store))\b",
+                                           text.lower()))):
+                if not SKIP.search(d) and not re.search(r"investni|chatsworth|nidirect|ukrl|gs1", d):
+                    lab = ""
+                    out.append(("https://" + d + "/", lab, s, [e for e in emails.extract_emails(text)
+                                                                if e.lower().endswith("@" + d)]))
+        return out
     for s in seeds:
         try:
             final, page = http.get(s, timeout=120, max_bytes=30_000_000)
@@ -482,6 +530,17 @@ def candidates(name, seeds, prof):
                      if re.search(prof[4:], urllib.parse.urlparse(urllib.parse.urljoin(final, h)).path)]
         return candidates(prof, list(dict.fromkeys(subs)), None)
     out, profiles = [], []
+    if prof in ("wp:", "direct:"):  # WordPress REST lists (each item's "link" is a profile page) / profile URLs
+        for s in seeds:
+            if prof == "direct:":
+                profiles.append(s)
+                continue
+            try:
+                items = json.loads(fetch(s)[1])
+            except Exception:  # noqa: BLE001
+                continue
+            profiles += [x["link"] for x in items if isinstance(x, dict) and x.get("link")] if isinstance(items, list) else []
+        seeds = []
     for s in seeds:
         try:
             final, page = fetch(s)
@@ -522,6 +581,8 @@ def candidates(name, seeds, prof):
         t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S) or re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
         label = re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip() if t else ""
         label = re.split(r"\s+[|\-–]\s+", label)[0]
+        if re.search(r"^brand detail$|^company detail$", label, re.I):
+            label = ""  # generic profile heading: the brand site's own title names it
         if re.search(r"insert/edit|^edit link$|^menu$|^home$", label, re.I):
             t = re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
             label = re.split(r"\s+[|\-–]\s+", re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip())[0] if t else ""
