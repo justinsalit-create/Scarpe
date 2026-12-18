@@ -135,6 +135,33 @@ def known():
 
 
 # ---------------------------------------------------------------- sources
+EXTRA2 = {"caterer": "Caterer", "kitchen_supply_store": "Kitchen & cookware", "wholesale_grocer": "Food wholesaler",
+          "greengrocer": "Fruit & veg", "international_grocery_store": "World food", "korean_grocery_store": "World food"}
+
+
+def overture_extra2():
+    """Second pass (Dec 18): food categories the brand route never listed: caterers, kitchen supply (cookware)
+    shops, wholesale grocers, greengrocers, world-food grocers. Confidence 0.5 and up, with a website."""
+    path = os.path.join(CACHE, "overture_gb_extra2.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    con = overture.connect()
+    places = overture.files(overture.latest_release(), "places", "place")
+    cats = ", ".join(f"'{c}'" for c in EXTRA2)
+    cur = con.execute(f"""SELECT names.primary, taxonomy.primary, websites, emails, phones,
+               addresses[1].locality, addresses[1].region, addresses[1].postcode
+        FROM read_parquet({places!r})
+        WHERE bbox.xmin > -8.7 AND bbox.xmax < 1.9 AND bbox.ymin > 49.8 AND bbox.ymax < 60.9
+          AND addresses[1].country = 'GB' AND websites IS NOT NULL AND confidence >= 0.5
+          AND coalesce(operating_status, 'open') = 'open' AND taxonomy.primary IN ({cats})""")
+    rows = [{"name": n, "category": c, "website": (w or [""])[0], "listed_emails": list(e or []),
+             "phone": (p or [""])[0], "city": loc or "", "region": reg or "", "postcode": pc or ""}
+            for n, c, w, e, p, loc, reg, pc in cur.fetchall()]
+    json.dump(rows, open(path, "w"))
+    log(f"Overture second pass: {len(rows)} GB places (caterers, cookware shops, grocers)")
+    return rows
+
+
 def overture_extra():
     """Overture GB places in the same food categories that the main route left out: confidence 0.25 to 0.5
     with a website, or no website but a listed email (the site is then the email's own domain)."""
@@ -527,6 +554,7 @@ def main():
     ap.add_argument("--round-size", type=int, default=250)
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--extra", action="store_true", help="lower-confidence and email-only Overture places")
+    ap.add_argument("--extra2", action="store_true", help="caterers, cookware shops and grocers")
     a = ap.parse_args()
     t0 = time.time()
     os.makedirs(CACHE, exist_ok=True)
@@ -537,7 +565,11 @@ def main():
     if os.path.exists(DONE):
         done = {json.loads(l)["d"] for l in open(DONE)}
     order = {c: i for i, c in enumerate(CATEGORIES)}
-    places = sorted(overture_extra() if a.extra else overture_brands(), key=lambda r: order.get(r["category"], 99))
+    if a.extra2:
+        a.extra = True  # same checks as the lower-confidence pass
+        places = overture_extra2()
+    else:
+        places = sorted(overture_extra() if a.extra else overture_brands(), key=lambda r: order.get(r["category"], 99))
     todo, seen = [], set()
     for p in places:
         d = domain(p["website"])
@@ -546,7 +578,7 @@ def main():
         seen.add(d)
         todo.append(p)
     log(f"{len(todo)} new brand sites to check ({len(done)} already checked)")
-    pending = os.path.join(CACHE, "pending_extra.jsonl" if a.extra else "pending.jsonl")  # rows found but not yet in a round file (survive a kill)
+    pending = os.path.join(CACHE, "pending_extra2.jsonl" if a.extra2 else "pending_extra.jsonl" if a.extra else "pending.jsonl")  # rows found but not yet in a round file (survive a kill)
     batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
     if len(batch) >= a.round_size:
         write_round(batch)
@@ -580,7 +612,10 @@ def main():
                 continue
             if p["category"] == "farm" and not farm_is_food(p["name"], rec.get("title") or ""):
                 continue
-            if a.extra and not (FARM_FOOD.search(p["name"] + " " + (rec.get("title") or "")) or EXTRA_FOOD.search(
+            if p["category"] == "kitchen_supply_store" and (not COOKWARE.search(rec.get("title") or "")
+                                                            or FITTED.search(p["name"] + " " + (rec.get("title") or ""))):
+                continue  # cookware shops only, not kitchen fitters
+            if a.extra and p["category"] != "kitchen_supply_store" and not (FARM_FOOD.search(p["name"] + " " + (rec.get("title") or "")) or EXTRA_FOOD.search(
                     p["name"] + " " + (rec.get("title") or ""))):
                 continue  # lower-confidence map rows: the name or title must read as food or drink
             if a.extra and EXTRA_NOT.search(p["name"] + " " + (rec.get("title") or "")):
@@ -602,10 +637,10 @@ def main():
                 dom_known.update({d, fd})
             site = urllib.parse.urlunparse(urllib.parse.urlparse(rec["final"])._replace(query="", fragment=""))
             batch.append({"brand": p["name"], "website": site, "email": good[0],
-                          "other_emails": "; ".join(good[1:4]), "category": CATEGORIES.get(p["category"], ""),
+                          "other_emails": "; ".join(good[1:4]), "category": CATEGORIES.get(p["category"]) or EXTRA2.get(p["category"], ""),
                           "city": p["city"], "region": p["region"], "country": "UK", "postcode": p["postcode"],
                           "phone": p["phone"], "source_url": src.get(good[0], rec["final"]),
-                          "found_via": f"Overture Maps{', lower-confidence or email-only' if a.extra else ''} ({p['category']})", "mx": "ok",
+                          "found_via": f"Overture Maps{', second pass' if a.extra2 else ', lower-confidence or email-only' if a.extra else ''} ({p['category']})", "mx": "ok",
                           "verified_date": datetime.date.today().isoformat()})
             with open(pending, "a") as fh:
                 fh.write(json.dumps(batch[-1]) + "\n")
