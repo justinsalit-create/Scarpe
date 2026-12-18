@@ -814,6 +814,9 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "official lists 3" not in passes:
         import columbus_official3
         official_lists(state, mx, workers, all_towns, finish, columbus_official3.harvest(), "official lists 3")
+    if "official lists 4" not in passes:
+        import columbus_official4
+        official_lists(state, mx, workers, all_towns, finish, columbus_official4.harvest(), "official lists 4")
     if "website discovery 3" not in passes:
         # Listing-site placeholders (xyz.localsearch.com and the like) are directory pages, not venue websites:
         # clear them so those venues get a real website search, together with venues added since discovery 2.
