@@ -388,6 +388,8 @@ SOURCES = {
     "Country & Town House good brands": (["https://www.countryandtownhouse.com/style/good-brands-guide-2024/"], None,
                                          "Home & lifestyle"),
     "British Craft Chocolate winners": (["https://enter.chocolateawards.com/?p=67862"], None, "Chocolate"),
+    "Great Food Club producers": ([f"https://greatfoodclub.co.uk/wp-json/wp/v2/businesses?businesstype=907,885,18,214,39,10,17,49&per_page=100&page={n}"
+                                   for n in range(1, 5)], None, "Speciality food"),
     "Leaping Bunny brands": ([f"https://www.leapingbunny.org/ShopBrandDetail?BrandId={n}" for n in range(1, 3001)],
                              "direct:", "Beauty"),
 }
