@@ -1,0 +1,144 @@
+"""Auto-GTM route 4 (2026-12-18): Overture Maps food and drink makers in the US, Canada, Australia, Ireland and
+New Zealand.
+
+Overture Maps places (open data, CDLA-Permissive) in maker categories: chocolatiers, coffee roasters, food product
+makers, distilleries, bottled water and beverage makers, breweries, wineries, cideries. Each place lists its own
+website, so no name matching is needed. Emails only on that site's own domain, marketing / partnerships / press
+first, no HR, security, privacy or investor inboxes, MX checked, deduped against every list in results/.
+Research only: nothing is sent or submitted.
+"""
+import argparse
+import concurrent.futures as cf
+import datetime
+import json
+import os
+import re
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import gtm_hooks as gh  # noqa: E402
+import gtm_off  # noqa: E402
+import uk_brands as ub  # noqa: E402
+from londonfood import emails, overture, validate  # noqa: E402
+
+LIST = os.path.join(gh.CACHE, "overture_makers.json")
+DONE = os.path.join(gh.CACHE, "overture_done.jsonl")
+PENDING = os.path.join(gh.CACHE, "overture_pending.jsonl")
+# small makers first; wineries and breweries (many are tasting rooms) last
+LEAVES = {"chocolatier": "chocolate maker", "coffee_roastery": "coffee roaster", "b2b_food_products": "food maker",
+          "food_and_beverage_exporter": "food maker", "distillery": "distillery", "cidery": "cidery",
+          "meadery": "meadery", "bottled_water_company": "drinks maker", "beverage_supplier": "drinks maker",
+          "brewery": "brewery", "winery": "winery"}
+CHAIN = re.compile(r"^(coca-?cola|pepsi|keurig|nestl|anheuser|molson|miller|constellation|e\. ?& ?j\. gallo|"
+                   r"treasury wine|diageo|pernod|bacardi|brown-?forman|beam|primo|culligan|sparkletts|"
+                   r"poland spring|arrowhead|ozarka|deer park|zephyrhills|ice mountain|reddy ice|starbucks|"
+                   r"lindt|godiva|see'?s candies|rocky mountain chocolate|kilwins|purdy|laura secord)", re.I)
+
+
+PAY_HOST = re.compile(r"paypal|stripe|venmo|cash\.app|toasttab|clover|doordash|grubhub|yelp|chownow|"
+                      r"order\.online|menufy|slicelife|bentobox|popmenu|spoton", re.I)
+
+
+def makers():
+    if os.path.exists(LIST):
+        return json.load(open(LIST))
+    rel = overture.latest_release()
+    con = overture.connect()
+    places = overture.files(rel, "places", "place")
+    leaves = ", ".join(f"'{x}'" for x in LEAVES)
+    cur = con.execute(f"""SELECT names.primary, taxonomy.primary, websites[1], addresses[1].locality,
+        addresses[1].region, addresses[1].country
+        FROM read_parquet({places!r})
+        WHERE addresses[1].country IN ('US', 'CA', 'AU', 'IE', 'NZ') AND websites IS NOT NULL
+          AND confidence >= 0.5 AND coalesce(operating_status, 'open') = 'open' AND taxonomy.primary IN ({leaves})""")
+    order = {k: i for i, k in enumerate(LEAVES)}
+    rows = sorted(({"name": n, "leaf": l, "website": w, "city": c or "", "region": r or "", "country": cc}
+                   for n, l, w, c, r, cc in cur.fetchall() if n and w), key=lambda x: order[x["leaf"]])
+    json.dump(rows, open(LIST, "w"))
+    gh.log(f"Overture makers route: {rel}: {len(rows)} places listed")
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--max-minutes", type=float, default=100)
+    ap.add_argument("--round-size", type=int, default=100)
+    ap.add_argument("--workers", type=int, default=16)
+    a = ap.parse_args()
+    t0 = time.time()
+    mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
+    em_known, dom_known = gh.known()
+    done = {json.loads(l)["d"] for l in open(DONE)} if os.path.exists(DONE) else set()
+    todo, seen = [], set()
+    for p in makers():
+        d = ub.domain(p["website"])
+        if not d or "." not in d or PAY_HOST.search(d) or d in seen or d in done or d in dom_known or ub.SKIP_HOST.search(d) \
+                or emails.is_aggregator(p["website"]) or CHAIN.search(p["name"]) or gh.GOV.search(p["name"]):
+            continue
+        seen.add(d)
+        todo.append(p)
+    gh.log(f"Overture makers route: {len(todo)} maker sites to check ({len(done)} already checked)")
+    batch = [json.loads(l) for l in open(PENDING)] if os.path.exists(PENDING) else []
+
+    def work(p):
+        return p, ub.crawl(p["website"])
+
+    found = 0
+    with cf.ThreadPoolExecutor(a.workers) as ex:
+        it = iter(todo)
+        futs = [ex.submit(work, m) for m in [next(it, None) for _ in range(a.workers * 3)] if m]
+        while futs:
+            p, rec = futs.pop(0).result()
+            if time.time() - t0 < a.max_minutes * 60:
+                nxt = next(it, None)
+                if nxt:
+                    futs.append(ex.submit(work, nxt))
+            d = ub.domain(p["website"])
+            with open(DONE, "a") as fh:
+                fh.write(json.dumps({"d": d, "s": rec["status"], "n": len(rec["found"])}) + "\n")
+            if rec["status"] != "ok" or ub.domain(rec["final"]) != d:
+                continue
+            tld = d.rsplit(".", 1)[-1]
+            if len(tld) == 2 and tld not in ("ca", "au", "ie", "nz", "us", "co", "io", "me"):
+                continue
+            title = rec.get("title") or ""
+            if not ub.name_on_site(p["name"], d, title):
+                continue  # map data sometimes links another business's site
+            if gtm_off.NOT_BRAND.search(title) or gtm_off.NOT_BRAND.search(p["name"]) \
+                    or gh.NON_FOOD.search(title + " " + p["name"]):
+                continue
+            src = {}
+            for e, purl in rec["found"]:
+                src.setdefault(emails.clean(e) or "", purl)
+            good = [e for e in src if e and (e.split("@")[1] == d or e.split("@")[1].endswith("." + d))
+                    and not emails.NO_OUTREACH.search(e) and not gh.HR.search(e) and e not in em_known
+                    and not gh.PLACEHOLDER.search(e)]
+            good = [e for e in good if not re.match(r"(stay|bookings?|reservations?|rooms|events?|weddings?)@", e)]
+            good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
+            if not good:
+                continue
+            em_known.update(good)
+            dom_known.add(d)
+            batch.append({"name": p["name"], "email": good[0], "website": re.sub(r":(443|80)(?=/|$)", "", rec["final"].split("?")[0].split("#")[0]),
+                          "city": p["city"], "country": p["country"], "category": LEAVES[p["leaf"]],
+                          "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
+                          "instagram": "", "kind": "brand", "hook_url": "",
+                          "found_via": f"Overture Maps ({p['leaf']}); email on the maker's own site",
+                          "mx": "ok", "verified_date": datetime.date.today().isoformat()})
+            found += 1
+            with open(PENDING, "a") as fh:
+                fh.write(json.dumps(batch[-1]) + "\n")
+            if len(batch) >= a.round_size:
+                gh.write_round(batch, "food and drink makers (Overture Maps)")
+                batch = []
+                open(PENDING, "w").close()
+    if batch:
+        gh.write_round(batch, "food and drink makers (Overture Maps)")
+        open(PENDING, "w").close()
+    gh.log(f"Overture makers route: +{found} contacts this run")
+
+
+if __name__ == "__main__":
+    main()
