@@ -31,7 +31,11 @@ DONE = os.path.join(gh.CACHE, "off_done.jsonl")
 PENDING = os.path.join(gh.CACHE, "off_pending.jsonl")
 CC = {"United States": "US", "Canada": "CA", "Australia": "AU", "Ireland": "IE", "New Zealand": "NZ"}
 GIANT_US = re.compile(
-    r"^(great value|kroger|kirkland|trader joe|365|whole foods|good ?& ?gather|market pantry|publix|h-?e-?b|"
+    r"^(wawa|sprouts|market basket|marketside|harris teeter|walmart|sheetz|weis|farm boy|roundy|ahold|spartan|"
+    r"albertsons|vons|ralphs|fred meyer|king soopers|smith'?s|dillons|qfc|food 4 less|winn-?dixie|bi-?lo|"
+    r"giant eagle|tops|price chopper|market 32|schnucks|dierbergs|raley|save mart|stater bros|7-?eleven|"
+    r"circle k|casey|quiktrip|speedway|cvs|walgreens|rite aid|dollar general|family dollar|target|"
+    r"great value|kroger|kirkland|trader joe|365|whole foods|good ?& ?gather|market pantry|publix|h-?e-?b|"
     r"signature select|safeway|meijer|food lion|wegmans|hannaford|giant|stop ?& ?shop|shoprite|winco|hy-?vee|"
     r"simple truth|private selection|o organics|lucerne|member'?s mark|sam'?s choice|equate|up ?& ?up|"
     r"general mills|kraft|pepsico|frito|lay'?s|tyson|conagra|campbell|hershey|smucker|hormel|post|kellogg|"
@@ -57,7 +61,9 @@ def brands():
             for name, code in CC.items():
                 if name in (row.get("countries_en") or ""):
                     ctry[k][code] += 1
-    return [(show[k], n, ctry[k].most_common(1)[0][0]) for k, n in c.most_common() if ctry[k]]
+    out = [(show[k], n, ctry[k].most_common(1)[0][0]) for k, n in c.most_common() if ctry[k]]
+    # independent brands first: a few to a few hundred products; one-product names (often typos) last
+    return sorted(out, key=lambda x: (x[1] > 300, x[1] == 1, -x[1]))
 
 
 def main():
