@@ -656,6 +656,9 @@ def candidates(name, seeds, prof):
         label = re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip() if t else ""
         label = re.split(r"\s+[|\-–]\s+", label)[0]
         label = re.sub(r"\s+is\s+(cruelty-free|vegan)\b.*$", "", label, flags=re.I)
+        label = re.sub(r"^(meet the member|member|producer|trader|exhibitor)s?:\s*", "", label, flags=re.I)
+        if name.lower().startswith(label.lower().removeprefix("the ")[:12]) and len(label) > 3:
+            label = ""  # the directory's own name, not the brand's
         if re.search(r"^brand detail$|^company detail$|^exhibitors?$|^traders?$|^shops?$|^tenants?$|^members?$|^member directory$|^producers?$", label, re.I):
             label = ""  # generic profile heading: the brand site's own title names it
         if re.search(r"insert/edit|^edit link$|^menu$|^home$", label, re.I):
