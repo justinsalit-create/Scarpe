@@ -39,6 +39,10 @@ QUERIES = {
     "food and beverage company": "SELECT DISTINCT ?i ?l ?w ?c WHERE { VALUES ?t {wd:Q540912 wd:Q4899370 wd:Q1252971} "
                                  "?i wdt:P452 ?t; wdt:P856 ?w. OPTIONAL{?i wdt:P17 ?c} "
                                  "OPTIONAL{?i rdfs:label ?l FILTER(lang(?l)='en')} }",
+    "kitchen and cookware brand": "SELECT DISTINCT ?i ?l ?w ?c WHERE { VALUES ?p {wd:Q1521410 wd:Q3773693 wd:Q154038 "
+                                  "wd:Q3558289 wd:Q599312 wd:Q81944} {?i wdt:P1056 ?p} UNION {?i wdt:P452 ?p} "
+                                  "?i wdt:P856 ?w. OPTIONAL{?i wdt:P17 ?c} "
+                                  "OPTIONAL{?i rdfs:label ?l FILTER(lang(?l)='en')} }",
 }
 DISSOLVED = "SELECT ?i WHERE { VALUES ?t {wd:Q18534542 wd:Q18509232 wd:Q16323605 wd:Q114392939} ?i wdt:P31 ?t. " \
             "{?i wdt:P576 ?d} UNION {?i wdt:P582 ?e} }"
@@ -153,7 +157,7 @@ def main():
             chain = b["category"] == "restaurant chain"
             site = rec["final"] if ub.domain(rec["final"]) == ub.domain(b["site"]) else b["site"]
             batch.append({"name": b["name"], "email": good[0], "website": site, "city": "",
-                          "country": b["country"], "category": b["category"].replace(" company", " brand"),
+                          "country": b["country"], "category": b["category"].replace(" company", " brand").replace("kitchen and cookware brand", "kitchen and cookware"),
                           "contact_name": "", "role": "", "hook": "",
                           "source": src.get(good[0], rec["final"]), "instagram": "",
                           "kind": "restaurant" if chain else "brand",
