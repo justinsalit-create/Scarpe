@@ -297,6 +297,9 @@ def status():
              "food chains, food brands, drink brands and food / beverage industry companies with an official website "
              "and a US, UK, Canada, Australia, Ireland or New Zealand country (or that country's domain). Emails come "
              "from the brand's own site only, marketing / partnerships / press inboxes ranked first.",
+             "3. **Open Food Facts product brands** (open product database, ODbL): brands of products sold in the US, "
+             "Canada, Australia, Ireland and New Zealand; store own labels and multinationals skipped. The site is "
+             "found from the brand name (title match, food words); emails only on that domain.",
              "",
              "Also in GTM schema (refreshed hourly): results/uk/gtm/uk_gtm_leads.csv and "
              "results/columbus/gtm/columbus_gtm_leads.csv."]
