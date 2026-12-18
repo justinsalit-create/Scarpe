@@ -46,6 +46,10 @@ GIANT_US = re.compile(
     r"nature'?s promise|wholesome pantry|full circle|happy belly|amazon)\b", re.I)
 
 
+NOT_BRAND = re.compile(r"pharma|hotel|resort|\binn\b|bed ?(and|&) ?breakfast|\bb&b\b|recipes? (site|magazine)|"
+                       r"magazine|news\b|clinic|dental|vet(erinary)?\b|law firm|insurance|real estate", re.I)
+
+
 def brands():
     c, show, ctry = collections.Counter(), {}, collections.defaultdict(collections.Counter)
     with open(OFF_TSV) as fh:
@@ -111,11 +115,14 @@ def main():
             if not rec or rec["status"] != "ok" or ub.domain(rec["final"]) != ub.domain(site):
                 continue
             root = ub.domain(site)
+            if NOT_BRAND.search(rec.get("title") or "") or NOT_BRAND.search(name):
+                continue
             src = {}
             for e, purl in rec["found"]:
                 src.setdefault(emails.clean(e) or "", purl)
             good = [e for e in src if e and (e.split("@")[1] == root or e.split("@")[1].endswith("." + root))
                     and not emails.NO_OUTREACH.search(e) and not gh.HR.search(e) and e not in em_known]
+            good = [e for e in good if not re.match(r"(stay|bookings?|reservations?|rooms)@", e)]
             good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
             if not good:
                 continue
