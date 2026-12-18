@@ -390,6 +390,16 @@ SOURCES = {
     "British Craft Chocolate winners": (["https://enter.chocolateawards.com/?p=67862"], None, "Chocolate"),
     "Great Food Club producers": ([f"https://greatfoodclub.co.uk/wp-json/wp/v2/businesses?businesstype=907,885,18,214,39,10,17,49&per_page=100&page={n}"
                                    for n in range(1, 5)], None, "Speciality food"),
+    # wave 6 (2026-12-18): cruelty-free brands sold in the UK, craft societies and maker fairs
+    "PETA cruelty-free brands (UK)": ([f"https://crueltyfree.peta.org/wp-json/wp/v2/company?country-availability=431&per_page=100&page={n}"
+                                       for n in range(1, 10)], "wp:", "Beauty"),
+    "Heritage Crafts makers": (["https://heritagecrafts.org.uk/makers-sitemap.xml"], r"/maker/[a-z0-9-]+/?$",
+                               "Home & lifestyle"),
+    "Anglian Potters members": ([f"https://www.anglianpotters.org.uk/wp-json/wp/v2/members?per_page=100&page={n}"
+                                 for n in range(1, 4)], "wp:", "Home & lifestyle"),
+    "Crafty Fox Market makers": (["https://www.craftyfoxmarket.co.uk/directory/?view=all"], None, "Home & lifestyle"),
+    "BABA blacksmiths": (["https://www.baba.org.uk/Member-Directory"], r"/details/\d+", "Home & lifestyle"),
+    "Cumbria Crafts exhibitors": (["https://www.cumbriacrafts.co.uk/2026-exhibitors"], None, "Home & lifestyle"),
     "Leaping Bunny brands": ([f"https://www.leapingbunny.org/ShopBrandDetail?BrandId={n}" for n in range(1, 3001)],
                              "direct:", "Beauty"),
 }
@@ -404,8 +414,10 @@ LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator bra
              "Design Nation", "Craft NI directory", "Ceramic Art London", "Handmade in Britain fairs", "Spirit of Christmas Fair brands", "Love From Scotland gift guide", "Positive Luxury brands", "Bath Christmas Market stallholders",
              "From Britain With Love makers", "Compassionate Shopping Guide brands",
              "Contemporary Glass Society artists", "Goldsmiths' Centre craftspeople", "Country & Town House good brands",
-             "Leaping Bunny brands"}
-SKIP = re.compile(r"uservoice|bigbarn|chocolateawards|datatables|\bcdn\.|linktr\.ee|folksy|hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
+             "Leaping Bunny brands", "PETA cruelty-free brands (UK)", "Heritage Crafts makers", "Anglian Potters members",
+             "Crafty Fox Market makers", "BABA blacksmiths",
+             "Cumbria Crafts exhibitors"}
+SKIP = re.compile(r"uservoice|peta\.org|sqspcdn|bigbarn|chocolateawards|datatables|\bcdn\.|linktr\.ee|folksy|hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
                   r"waze\.|surveysolutions|makeitbritish|manufacturingmadeeasy|hiddencuriosities|gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
@@ -583,6 +595,7 @@ def candidates(name, seeds, prof):
         t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S) or re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
         label = re.sub(r"<[^>]+>|\s+", " ", t.group(1)).strip() if t else ""
         label = re.split(r"\s+[|\-–]\s+", label)[0]
+        label = re.sub(r"\s+is\s+(cruelty-free|vegan)\b.*$", "", label, flags=re.I)
         if re.search(r"^brand detail$|^company detail$", label, re.I):
             label = ""  # generic profile heading: the brand site's own title names it
         if re.search(r"insert/edit|^edit link$|^menu$|^home$", label, re.I):
