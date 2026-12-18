@@ -407,6 +407,8 @@ def status():
               "   jewellery, clothing and footwear, household goods) and food and drink sales agents.",
               "19. **Companies House, seventh pass**: household ceramics and pottery, glassware, stationery and",
               "   paper goods, toys and games, sports goods and cutlery makers.",
+              "20. **Companies House, eighth pass**: independent clothing and footwear boutiques, homeware,",
+              "   furniture and lighting shops, and toy shops.",
               "Every round passes a final check: not already in an earlier round, not a service business (salon,",
               "clinic, therapist), not a college, council or media site, website not a closed shop page.",
               "Checked and dropped: Great Taste (bot check), asp.events trade-show sites (no websites on profiles),",
