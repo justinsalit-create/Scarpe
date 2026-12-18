@@ -348,6 +348,10 @@ def status():
              "3. **Open Food Facts product brands** (open product database, ODbL): brands of products sold in the US, "
              "Canada, Australia, Ireland and New Zealand; store own labels and multinationals skipped. The site is "
              "found from the brand name (title match, food words); emails only on that domain.",
+             "4. **Overture Maps food and drink makers** (open map data, CDLA-Permissive): chocolatiers, coffee "
+             "roasters, food product makers, distilleries, cideries, drinks makers, breweries and wineries in the US, "
+             "Canada, Australia, Ireland and New Zealand, with the website the map lists. The site must carry the "
+             "maker's name; emails only on that domain; payment and ordering pages skipped.",
              "",
              "Also in GTM schema (refreshed hourly): results/uk/gtm/uk_gtm_leads.csv and "
              "results/columbus/gtm/columbus_gtm_leads.csv."]
