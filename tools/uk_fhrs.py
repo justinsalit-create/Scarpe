@@ -103,7 +103,8 @@ CH5_SIC = re.compile(r"^(47750|47770|47789) ")
 CH6_LIST = os.path.join(ub.CACHE, "ch6_brand_wholesale.json")
 CH6_NOT = re.compile(r"medical|pharma|kitchens?\b|bathroom|suppl(y|ies)|volts?|electric|vape|cbd|\b420\b|hemp|"
                      r"uniform|workwear|promotion|custom|merch|trading|import|export|global|international|"
-                     r"logistic|distribution|wholesale|solutions|services|group|enterprises?|ventures?", re.I)
+                     r"logistic|distribution|wholesale|solutions|services|group|enterprises?|ventures?|sourcing|music|"
+                     r"agency|agents?\b|freight|packaging", re.I)
 CH6_SIC = re.compile(r"^(46450|46480|46420|46170|46440|46160|46150) ")
 
 
