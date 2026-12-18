@@ -232,8 +232,11 @@ def next_round():
     return max(nums, default=0) + 1
 
 
-def write_round(rows):
+def write_round(rows, what="fresh-hook contacts"):
+    import fcntl
     os.makedirs(OUT, exist_ok=True)
+    lk = open("/tmp/gtm_round.lock", "w")
+    fcntl.flock(lk, fcntl.LOCK_EX)  # two GTM routes write rounds side by side
     n = next_round()
     path = os.path.join(OUT, f"gtm_round{n:02d}.csv")
     with open(path, "w", newline="") as fh:
@@ -244,10 +247,11 @@ def write_round(rows):
     import subprocess
     subprocess.run(["flock", "/tmp/hmm-partner-finder.git.lock", "sh", "-c",
                     f"cd {HANDOFF.rsplit('/', 1)[0]} && git add muse-claude-handoffs/results/auto-gtm && "
-                    f"git commit -qm 'Auto-GTM round {n:02d}: {len(rows)} fresh-hook contacts\n\n"
+                    f"git commit -qm 'Auto-GTM round {n:02d}: {len(rows)} {what}\n\n"
                     "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"
                     "Claude-Session: https://claude.ai/code/session_01YDdpQgmmn1DfyfSPQzXwa7' && "
                     "git pull -q --rebase --autostash && git push -q"], check=False)
+    lk.close()
     log(f"round {n:02d}: {len(rows)} contacts written and pushed")
 
 
@@ -287,6 +291,10 @@ def status():
              "Snacks, BeverageDaily, BevNET, NOSH, The Spoon, Talking Retail. Headlines with a launch, raise, retail "
              "listing, expansion or new location; the company site is the article's link carrying the brand name; "
              "emails come from that site only.",
+             "2. **Wikidata restaurant chains and food / drink brands** (open data, CC0): restaurant chains, fast "
+             "food chains, food brands, drink brands and food / beverage industry companies with an official website "
+             "and a US, UK, Canada, Australia, Ireland or New Zealand country (or that country's domain). Emails come "
+             "from the brand's own site only, marketing / partnerships / press inboxes ranked first.",
              "",
              "Also in GTM schema (refreshed hourly): results/uk/gtm/uk_gtm_leads.csv and "
              "results/columbus/gtm/columbus_gtm_leads.csv."]
