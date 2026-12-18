@@ -353,7 +353,7 @@ NONFOOD_CAT = re.compile(r"flowers|clothing|apparel|wearing|jewel|watch|perfume|
                          r"textile|footwear|leather|sports|toys|games|lifestyle|beauty|fashion|soap|workwear|"
                          r"design activities|glass|ceramic|pottery|stationery|paper|household|hardware|china|"
                          r"skin|personal care|homeware|craft|gift|candle|art\b|pet\b", re.I)
-FOOD_CAT = re.compile(r"food|bak|bread|cake|confection|beer|cider|wine|spirit|distill|brew|meat|fish|coffee|tea\b|"
+FOOD_CAT = re.compile(r"food|cater|bak|bread|cake|confection|beer|cider|wine|spirit|distill|brew|meat|fish|coffee|tea\b|"
                       r"cocoa|choc|drink|beverage|juice|water|dairy|cheese|ice cream|honey|preserve|spice|sauce|"
                       r"farm|supplement|nutrition|fruit|veg|egg|oils and fats|sugar|deli|butcher|grocer|kitchen|"
                       r"cookware", re.I)
