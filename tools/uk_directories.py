@@ -160,14 +160,170 @@ SOURCES = {
                                        r"^/directory-record/\d+/[a-z0-9-]+/?$", "Speciality food"),
     "Alcester Food Festival": (["https://www.alcesterfoodfestival.org.uk/exhibitorslisting"], None, "Speciality food"),
     "Bramham Horse Trials food hall": (["https://bramham-horse.co.uk/foodhall/"], None, "Speciality food"),
+    # wave 3 (2026-12-18)
+    "Open Food Network UK producers": (["https://openfoodnetwork.org.uk/producers"], "fn:ofn", "Speciality food"),
+    "Real Bread Campaign map": (["https://www.sustainweb.org/processors/real-bread-map-2024-xml.php?lat=53&lng=-2"
+                                 "&keyword=&outlet_id=&limit_start=0&limit_finish=9999"], "fn:realbread", "Bakery"),
+    "SIBA brewery finder": (["https://indiebeer.uk/brewery_map_only.php"], "fn:domains", "Beer & cider"),
+    "Hampshire Fare members": (["https://hampshirefare.co.uk/directory-search/"] +
+                               [f"https://hampshirefare.co.uk/directory-search/page/{n}/" for n in range(2, 48)],
+                               r"/member/[^/]+/?$", "Speciality food"),
+    "Speciality Food Magazine directory": ([f"https://www.specialityfoodmagazine.com/directory/{c}"
+                                            for c in list(LETTERS[:23]) + ["xyz"]], None, "Speciality food"),
+    "Gin Guild Ginopedia": (["https://www.theginguild.com/the-ginopedia/gins-producers/",
+                             "https://www.theginguild.com/the-ginopedia/gin-distilleries/"],
+                            r"/ginopedia/gin-(producers|distillery)/[^/]+/?$", "Spirits"),
+    "Great British Food Awards": (["https://greatbritishfoodawards.com/best-british-food-and-drink"],
+                                  r"/best-british-food-and-drink/[^/]+/?$", "Speciality food"),
+    "Food Drink Devon members": ([f"https://food-and-drink-devon.destination-vouchers.co.uk/members?page={n}"
+                                  for n in range(1, 22)], r"/members/[^/?]+$", "Speciality food"),
+    "Produced in Kent": (["https://producedinkent.co.uk/sitemap.xml"], r"/producers/[^/]+/?$", "Speciality food"),
+    "London Farmers' Markets producers": (["https://www.lfm.org.uk/producers/"], r"/producers/[^/]+/?$",
+                                          "Speciality food"),
+    "Deliciously Yorkshire members": (["https://deliciouslyorkshire.co.uk/our-members/"] +
+                                      [f"https://deliciouslyorkshire.co.uk/member_category/{r}/page/{n}/"
+                                       for r in ("west-yorkshire-4", "north-yorkshire-2", "south-yorkshire-2",
+                                                 "east-yorkshire-2", "producer-2", "retailer-2", "bakery-3", "other")
+                                       for n in range(1, 12)],
+                                      r"/member/[^/]+/?$", "Speciality food"),
+    "Borough Market traders": (["https://boroughmarket.org.uk/sitemap_index.xml"], r"/traders/[^/]+/?$",
+                               "Speciality food"),
+    "Taste of London producers": (["https://london.tastefestivals.com/artisan-producers/"], None, "Speciality food"),
+    "Scotch Whisky Association members": (["https://scotch-whisky.org.uk/join-us/members-directory"], None,
+                                          "Spirits"),
+    "UKTIA tea directory": (["https://www.tea.co.uk/tea-directory/businesses"], None, "Coffee & tea"),
+    "Free From Food Awards winners": (["https://freefromfoodawards.co.uk/2021-winners/",
+                                       "https://freefromfoodawards.co.uk/2020-winners/",
+                                       "https://freefromfoodawards.co.uk/halloween-medallists/",
+                                       "https://freefromfoodawards.co.uk/2014-2019-winners/"], None, "Speciality food"),
+    "Made in Cumbria": (["https://madeincumbria.co.uk/directory-sitemap.xml"], r"/directory/[^/]+/?$",
+                        "Speciality food"),
+    "Cider UK members": (["https://cideruk.com/meet-our-members/"], None, "Beer & cider"),
+    "English Whisky Guild": (["https://www.englishwhiskyguild.com/"], None, "Spirits"),
+    "Genuine Jersey producers": (["https://www.genuinejersey.je/members/"], r"/producers/[^/]+/?$",
+                                 "Speciality food"),
+    "Specialist Cheesemakers Association": ([f"https://specialistcheesemakers.co.uk/membership/member-directory?page={n}"
+                                             for n in range(1, 33)] +
+                                            [f"https://specialistcheesemakers.co.uk/membership/order-specialist-cheese-online?page={n}"
+                                             for n in range(1, 10)], None, "Cheese & dairy"),
+    "Love British Food directory": (["https://lovebritishfood.co.uk/sitemap.xml"], r"/food-directory-[a-z-]+/\d+/?$",
+                                    "Speciality food"),
+    "Surrey Hills Enterprises": (["https://surreyhills.org/business-sitemap.xml"], r"^/business/[a-z0-9-]+/?$",
+                                 "Speciality food"),
+    "Visit Lancashire producers": ([f"https://visitlancashire.com/food-and-drink/lancashire-food-produce/lancashire-producers?p={n}"
+                                    for n in range(1, 10)], r"^/business-directory/[a-z0-9-]+/?$", "Speciality food"),
+    "Wikipedia UK cider producers": (["https://en.wikipedia.org/wiki/List_of_cider_and_perry_producers_in_the_United_Kingdom"],
+                                     None, "Beer & cider"),
+    "Somerset Farmers' Markets": ([f"https://www.somersetfarmersmarkets.co.uk/producers/{c}/" for c in
+                                   ("meats", "drinks", "preserves-and-honey", "speciality-products", "bakery",
+                                    "dairy", "fruit-and-vegetables", "fish", "crafts")],
+                                  r"^/(?!producers/)[a-z0-9-]+/?$", "Speciality food"),
+    "Pasture for Life farmers": (["https://www.pastureforlife.org/about-us/our-farmers"], None, "Farm & farm shop"),
+    "Made in Britain members": (["https://madeinbritain.org/sitemap.xml"], r"^/members/[a-z0-9-]+/?$", "Home & lifestyle"),
+    "In North Somerset food": (["https://food.innorthsomerset.co.uk/directory/"], r"^/business/[a-z0-9-]+/?$",
+                               "Speciality food"),
+    "East Lothian food and drink": (["https://scotlandsfooddrinkcounty.com/directory/"], r"^/producers/[a-z0-9-]+/?$",
+                                    "Speciality food"),
+    "Inside Wiltshire producers": (["https://www.insidewiltshire.co.uk/food-and-drink/wiltshire-producers/"], None,
+                                   "Speciality food"),
+    "Badminton food and drink exhibitors": (["https://www.badminton-horse.co.uk/exhibitor/the-world-of-food-and-drink"],
+                                            None, "Speciality food"),
+    "Sussex Winelands": (["https://sussexwinelands.com/"], r"^/location/[a-z-]+/[a-z-]+/?$", "Wine"),
+    "Vineyards of Hampshire": (["https://www.vineyardsofhampshire.co.uk/"], None, "Wine"),
+    "High Peak Produce Showcase": (["https://visitpeakdistrict.com/industry/the-high-peak-produce-showcase"], None,
+                                   "Speciality food"),
+    "Welsh Perry & Cider Society": (["https://www.welshcider.co.uk/welsh-producers"], None, "Beer & cider"),
+    "Product of Cornwall members": (["https://www.cornwall.gov.uk/business-trading-and-licences/business-regulatory-support/our-services/accreditation-schemes/product-of-cornwall/"],
+                                    None, "Speciality food"),
+    "Haverfordwest Farmers' Market": (["https://cms.pembrokeshire.gov.uk/produce/haverfordwest-farmers-market-list-of-traders"],
+                                      None, "Speciality food"),
+    "Wild About Argyll producers": (["https://www.wildaboutargyll.co.uk/eat-and-drink/local-producers"], None,
+                                    "Speciality food"),
+    "Wikidata UK breweries, wineries, distilleries": ([WIKIDATA.format(urllib.parse.quote(
+        "SELECT DISTINCT ?w WHERE { VALUES ?cls {wd:Q131734 wd:Q156362 wd:Q182370} ?item wdt:P31 ?cls; "
+        "wdt:P17 wd:Q145; wdt:P856 ?w. }"))], None, "Drinks"),
+    # wave 2 (research agent, 2026-12-17)
+    "Make It British best-of-british": (["https://makeitbritish.co.uk/post-sitemap.xml"], "list:/best-of-british/",
+                                        "Home & lifestyle"),
+    "Make It British accelerator brands": (["https://makeitbritish.co.uk/british-brand-accelerator-client-directory/"],
+                                           None, "Home & lifestyle"),
+    "Free From Skincare Awards finalists": ([f"https://freefromskincareawards.co.uk/finalists/finalists-{y}/"
+                                             for y in range(2021, 2026)] +
+                                            [f"https://freefromskincareawards.co.uk/finalists/shortlist-{y}/"
+                                             for y in (2017, 2018)], None, "Beauty & personal care"),
+    "UKFT members": (["https://ukft.org/who-we-are/about-us/members"], None, "Fashion"),
+    "Artisan Founder brand directory": (["https://artisanfounder.com/brand_category-sitemap.xml"],
+                                        "list:/brands/category/", "Home & lifestyle"),
+    "Dumfries & Galloway Food & Drink": (["https://www.dgfoodanddrink.com/post_outlets-sitemap.xml"],
+                                         r"^/outlet/[a-z0-9-]+/?$", "Speciality food"),
+    "Undiscovered Scotland links": ([f"https://www.undiscoveredscotland.co.uk/uslinks/{p}.html" for p in
+                                     ("food", "breweries", "craft", "jewellery", "pottery", "knitwear", "scotch",
+                                      "sweets", "fish", "drinks")], None, "Speciality food"),
+    "Burghley Horse Trials exhibitors": ([f"https://burghley-horse.co.uk/shopping/alpha/{c}" for c in LETTERS] +
+                                         ["https://burghley-horse.co.uk/food-drink"] +
+                                         [f"https://burghley-horse.co.uk/food-drink/p{n}" for n in range(2, 7)],
+                                         None, "Home & lifestyle"),
+    "Highland Food & Drink producers": ([f"https://highlandfoodanddrink.org/wp-json/wp/v2/posts?per_page=100&page={n}"
+                                         f"&categories_exclude=78,57&_fields=link,content" for n in range(1, 5)],
+                                        None, "Speciality food"),
+    "Scottish Food Guide": ([f"https://scottishfoodguide.com/wp-json/geodir/v2/places?per_page=100&page={n}"
+                             for n in (1, 2, 3)], None, "Speciality food"),
+    "Bath Christmas Market stallholders": ([f"https://www.bathchristmasmarket.co.uk/stallholders?page={n}"
+                                            for n in range(0, 10)], r"^/stallholder/[a-z0-9-]+/?$", "Home & lifestyle"),
+    "Positive Luxury brands": (["https://www.positiveluxury.com/our-members-sitemap.xml"],
+                               r"^/brands-to-trust/[a-z0-9-]+/?$", "Home & lifestyle"),
+    "Fairtrade UK brands": (["https://www.fairtrade.org.uk/buying-fairtrade/"], None, "Speciality food"),
+    "Brecon Beacons Food Festival": (["https://breconbeaconsfoodfestival.co.uk/?p=70"], None, "Speciality food"),
+    "Isle of Man Food & Drink exhibitors": (["https://www.iomfoodanddrink.com/exhibitors"], None, "Speciality food"),
+    "Wine of England directory": (["https://wineofengland.co.uk/the-english-wine-directory/"], None, "Wine"),
+    "Living North Yorkshire producers": (["https://livingnorth.com/article/yorkshires-best-artisan-producers"], None,
+                                         "Speciality food"),
+    "Braintree local food suppliers": (["https://www.braintree.gov.uk/directory/125/local-food-suppliers-directory-and-map/category/782"],
+                                       r"^/directory-record/\d+/[a-z0-9-]+/?$", "Speciality food"),
+    "Alcester Food Festival": (["https://www.alcesterfoodfestival.org.uk/exhibitorslisting"], None, "Speciality food"),
+    "Bramham Horse Trials food hall": (["https://bramham-horse.co.uk/foodhall/"], None, "Speciality food"),
+    # wave 3 (2026-12-18)
+    "Open Food Network UK producers": (["https://openfoodnetwork.org.uk/producers"], "fn:ofn", "Speciality food"),
+    "Real Bread Campaign map": (["https://www.sustainweb.org/processors/real-bread-map-2024-xml.php?lat=53&lng=-2"
+                                 "&keyword=&outlet_id=&limit_start=0&limit_finish=9999"], "fn:realbread", "Bakery"),
+    "SIBA brewery finder": (["https://indiebeer.uk/brewery_map_only.php"], "fn:domains", "Beer & cider"),
+    "Coffeeblog UK roasters": ([f"https://coffeeblog.co.uk/coffee-roasters-uk/page/{n}/" for n in range(1, 80)],
+                               None, "Coffee & tea"),
+    "Hampshire Fare members": (["https://hampshirefare.co.uk/wp-sitemap-posts-member-1.xml"], r"/member/[^/]+/?$",
+                               "Speciality food"),
+    "Speciality Food Magazine directory": ([f"https://www.specialityfoodmagazine.com/directory/P{n}"
+                                            for n in range(0, 300, 25)], None, "Speciality food"),
+    "Food & Drink Devon members": ([f"https://food-and-drink-devon.destination-vouchers.co.uk/members?page={n}"
+                                    for n in range(1, 23)], r"/members/[^/?#]+$", "Speciality food"),
+    "Produced in Kent": (["https://www.producedinkent.co.uk/sitemap_sections_9_0.xml"], r"/producers/[^/]+/?$",
+                         "Speciality food"),
+    "Spirit of Christmas Fair brands": ([f"https://www.spiritofchristmasfair.co.uk/z-brand-list-2026?page={n}"
+                                         for n in range(1, 8)], r"/exhibitors/[^/?#]+$", "Home & lifestyle"),
+    "Happerley members": (["https://happerley.co.uk/browse_members"], r"/browse_(organisations|retailers)/\d+",
+                          "Speciality food"),
+    "London Farmers' Markets producers": (["https://www.lfm.org.uk/producers/"], r"/producers/[^/]+/?$",
+                                          "Speciality food"),
+    "Love From Scotland gift guide": (["https://www.lovefromscotland.co.uk/the-scottish-christmas-gift-guide-sustainable-independent-design-led/"],
+                                      None, "Home & lifestyle"),
+    "Love From Scotland coffee roasters": (["https://www.lovefromscotland.co.uk/independent-coffee-roasters-in-scotland/"],
+                                           None, "Coffee & tea"),
+    "Specialist Cheesemakers Association": (["https://specialistcheesemakers.co.uk/"], None, "Cheese & dairy"),
+    "Visit Isle of Wight local produce": ([f"https://www.visitisleofwight.co.uk/eat-and-drink/local-produce?p={n}"
+                                           for n in range(1, 8)], r"/things-to-do/[^/?#]+-p\d+$", "Speciality food"),
+    "Bath Farmers Market traders": (["https://www.bathfarmersmarket.co.uk/our-traders"], None, "Speciality food"),
+    "Taste of Northumberland producers": (["https://visitnorthumberland.org.uk/resources-insights/suppliers-to-industry?category=Taste+of+Northumberland+Producer"],
+                                          None, "Speciality food"),
+    "Cider UK members": (["https://cideruk.com/meet-our-members/"], None, "Beer & cider"),
+    "Badminton World of Food & Drink": (["https://www.badminton-horse.co.uk/exhibitor/the-world-of-food-and-drink"],
+                                        None, "Speciality food"),
 }
-MIXED = {"Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide"}
+MIXED = {"Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide"}
 # listing sources whose links are product brands of any kind (lifestyle): no food-word check; services are
 # still dropped at write time (uk_brands.is_service)
 LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator brands", "Free From Skincare Awards finalists",
              "UKFT members", "Artisan Founder brand directory", "Undiscovered Scotland links",
-             "Burghley Horse Trials exhibitors", "Positive Luxury brands", "Bath Christmas Market stallholders"}
-SKIP = re.compile(r"hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
+             "Burghley Horse Trials exhibitors", "Spirit of Christmas Fair brands", "Love From Scotland gift guide", "Positive Luxury brands", "Bath Christmas Market stallholders"}
+SKIP = re.compile(r"fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
                   r"waze\.|surveysolutions|makeitbritish|manufacturingmadeeasy|hiddencuriosities|gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
@@ -200,6 +356,7 @@ def fetch(url):
 def ext_links(page, base):
     host = ub.domain(base)
     page = page.replace('\\"', '"').replace("\\/", "/")
+    page = re.sub(r"[^\s\"']*referrer\.asp\?web=([^\s\"'&]+)", lambda m: urllib.parse.unquote(m.group(1)), page)
     out = []
     for u in re.findall(r'(?:href=|"link"\s*:\s*|"url"\s*:\s*|"website"\s*:\s*|"value"\s*:\s*)["\']?(https?:\\?/\\?/[^"\'\s<>]+)', page):
         u = u.replace("\\/", "/")
@@ -209,8 +366,44 @@ def ext_links(page, base):
     return list(dict.fromkeys(out))
 
 
+def special(kind, seeds):
+    """Sources that need their own reader: [(site url, label, '', [])]."""
+    out = []
+    for s in seeds:
+        try:
+            final, page = http.get(s, timeout=120, max_bytes=30_000_000)
+        except Exception:  # noqa: BLE001
+            continue
+        if kind == "ofn":  # producer JSON embedded in the page
+            page = page.replace('\\"', '"')
+            for m in re.finditer(r'"website":"([^"]{4,})"', page):
+                w = m.group(1).strip()
+                if "." not in w:
+                    continue
+                nm = re.findall(r'"name":"([^"]+)"', page[max(0, m.start() - 3000):m.start()])
+                out.append(((w if w.startswith("http") else "https://" + w), nm[-1] if nm else "", "", []))
+        elif kind == "realbread":  # map markers, then each bakery's entry page holds its website
+            ids = re.findall(r'outlet_id="(\d+)"[^>]*outlet_name="([^"]*)"', page)
+            def one(x):
+                try:
+                    f, p = fetch(f"https://www.sustainweb.org/processors/realbreadEntry.php?outlet_id={x[0]}")
+                except Exception:  # noqa: BLE001
+                    return None
+                links = [u for u in ext_links(p, f) if "sustainweb" not in u]
+                return (links[0], htmlmod.unescape(htmlmod.unescape(x[1])), "", emails.extract_emails(p)) if links else None
+            with cf.ThreadPoolExecutor(4) as ex:
+                out += [r for r in ex.map(one, ids) if r]
+        elif kind == "domains":  # one page naming every brand's domain
+            for d in sorted(set(re.findall(r"(?:https?://)?(?:www\.)?([a-z0-9][a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:co\.uk|uk|com|beer|co|org\.uk|net|scot|wales|london|pub))\b", page))):
+                if not SKIP.search(d) and "indiebeer" not in d and "siba" not in d:
+                    out.append(("https://" + d + "/", "", "", []))
+    return out
+
+
 def candidates(name, seeds, prof):
     """[(brand site url, label, profile page url or '', emails on profile)]"""
+    if prof and prof.startswith("fn:"):
+        return special(prof[3:], seeds)
     out, profiles = [], []
     for s in seeds:
         try:
