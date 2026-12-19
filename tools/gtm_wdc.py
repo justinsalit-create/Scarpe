@@ -54,7 +54,7 @@ NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicat
                         r"marketing|nappy|engineering|private chef|bird ?food|coffee ?shop|\bagency\b|"
                         r"\bmusic\b|branding|beer ?pong|\bart\b|\bdesign\b|allergy test|hygiene|\bluge\b|\bchef\b|"
                         r"phone|taprooms|gallery|card shop|spiking|accessor|association|industry|magazine|food ?bank|charity|"
-                        r"non-?profit|\bhair\b|cabinets?|renovation|remodel|electrical|food carts?|commissary|"
+                        r"non-?profit|\bhair\b|cabinets?|renovation|remodel|electrical|food carts?\b|commissary|"
                         r"drink ?(&|and) ?dine|ale ?house|nutritionist|creative studio|connections|drinkaware|"
                         r"4 ?less|for ?less|eatdrinkcheap|buy wine", re.I)
 
