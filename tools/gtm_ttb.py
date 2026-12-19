@@ -44,6 +44,21 @@ NOT_PRODUCER = re.compile(r"\b(liquor|wine (shop|store|bar)|bottle shop|grocery|
                           r"walmart|costco|total wine|trader joe|bevmo|airport|hotel|casino)\b", re.I)
 
 
+def completed(ex, fn, items, width, deadline):
+    """Results as they finish (not in submit order, so one slow site never holds up the rest), keeping
+    `width` jobs in flight until the deadline."""
+    it = iter(items)
+    futs = {ex.submit(fn, x) for x, _ in zip(it, range(width))}
+    while futs:
+        done, futs = cf.wait(futs, return_when=cf.FIRST_COMPLETED)
+        for f in done:
+            if time.time() < deadline:
+                nxt = next(it, None)
+                if nxt is not None:
+                    futs.add(ex.submit(fn, nxt))
+            yield f.result()
+
+
 def load():
     os.makedirs(DIR, exist_ok=True)
     out = []
@@ -187,14 +202,7 @@ def main():
         return p, site, (ub.crawl(site) if site else None)
 
     with cf.ThreadPoolExecutor(a.workers) as ex:
-        it = iter(todo)
-        futs = [ex.submit(work, x) for x, _ in zip(it, range(a.workers * 3))]
-        while futs:
-            p, site, rec = futs.pop(0).result()
-            if time.time() - t0 < a.max_minutes * 60:
-                nxt = next(it, None)
-                if nxt:
-                    futs.append(ex.submit(work, nxt))
+        for p, site, rec in completed(ex, work, todo, a.workers * 3, t0 + a.max_minutes * 60):
             with open(done_path, "a") as fh:
                 fh.write(json.dumps({"k": f"{p['permit']}|{p['name']}", "site": site}) + "\n")
             stats["checked"] += 1

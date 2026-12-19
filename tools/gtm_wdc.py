@@ -7,6 +7,7 @@ read as a food or drink brand (strict food-site check, no restaurants, cafes or 
 Organization, LocalBusiness and Product classes are read; restaurants, cafes, bars and hotels are dropped.
 """
 import argparse
+import concurrent.futures as cf
 import datetime
 import json
 import os
@@ -163,10 +164,24 @@ def country_of(text):
     return None
 
 
+def completed(ex, fn, items, width, deadline):
+    """Results as they finish (not in submit order, so one slow site never holds up the rest), keeping
+    `width` jobs in flight until the deadline."""
+    it = iter(items)
+    futs = {ex.submit(fn, x) for x, _ in zip(it, range(width))}
+    while futs:
+        done, futs = cf.wait(futs, return_when=cf.FIRST_COMPLETED)
+        for f in done:
+            if time.time() < deadline:
+                nxt = next(it, None)
+                if nxt is not None:
+                    futs.add(ex.submit(fn, nxt))
+            yield f.result()
+
+
 def crawl_domains(a):
     """Second mode: the WDC lookups list every food-word AU/NZ/IE/CA domain that publishes schema.org Product or
     Organization markup (online shops and brand sites). Crawl each site for an email on its own domain."""
-    import concurrent.futures as cf
     gen = getattr(a, "generic", False)
     com = getattr(a, "com", False) or gen  # generic TLDs work like .com: country from the site itself
     uk = getattr(a, "uk", False)
@@ -204,14 +219,7 @@ def crawl_domains(a):
         return item, ub.crawl(f"https://{item[0]}/")
 
     with cf.ThreadPoolExecutor(16) as ex:
-        it = iter(todo)
-        futs = [ex.submit(work, x) for x, _ in zip(it, range(64))]
-        while futs:
-            (d, cls), rec = futs.pop(0).result()
-            if time.time() - t0 < a.max_minutes * 60:
-                nxt = next(it, None)
-                if nxt:
-                    futs.append(ex.submit(work, nxt))
+        for (d, cls), rec in completed(ex, work, todo, 64, t0 + a.max_minutes * 60):
             with open(done_path, "a") as fh:
                 fh.write(json.dumps({"d": d, "s": rec["status"]}) + "\n")
             if rec["status"] != "ok" or ub.domain(rec["final"]) != d:
