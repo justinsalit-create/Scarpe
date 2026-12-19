@@ -205,11 +205,10 @@ CH11_NOT = re.compile(r"\bgas(es)?\b|water|filter|softener|scales?\b|component|f
 # maker name (foods, roasters, chocolate, sauces, drinks, ...); plain restaurants and cafes are left out.
 CH12_LIST = os.path.join(ub.CACHE, "ch12_food_brands.json")
 CH12_SIC = re.compile(r"^(56101|56102|56103) ")
-CH12_NAME = re.compile(r"\bfoods\b|roast(ers|ery)|chocolat|confection|sauces?\b|spices?\b|\bdrinks\b|beverage|"
-                       r"distill|brew(ing|ery|ers)|kombucha|granola|snacks\b|preserves|\bhoney\b|gelato|ice ?cream|"
-                       r"bakehouse|patisserie|\bteas?\b|coffee co|coffee company|juice co|smokehouse|jerky|charcuter|"
-                       r"cheese|creamery|pickle|chutney|condiment|seasoning|provisions", re.I)
-CH12_NOT = re.compile(r"restaurant|cafe|caf\u00e9|bistro|grill|takeaway|take away|pizzeria|kebab|chippy|fish (and|&) chips|"
+CH12_NAME = re.compile(r"\bfoods\b|roast(ers|ery)|chocolat|confection|sauces\b|\bdrinks\b|beverage|distill|"
+                       r"brew(ing|ery|ers)\b|kombucha|granola|snacks\b|preserves|jerky|charcuter|creamery|condiment|"
+                       r"seasoning", re.I)
+CH12_NOT = re.compile(r"tea ?room|tea ?shop|salon|street food|restaurant|cafe|caf\u00e9|bistro|grill|takeaway|take away|pizzeria|kebab|chippy|fish (and|&) chips|"
                       r"diner|tavern|\binn\b|\bpub\b|\bbar\b|lounge|tandoori|curry|buffet|brasserie|canteen|"
                       r"holdings|propert|management|investment|services", re.I)
 
@@ -219,6 +218,8 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
     Company Data (free bulk download, Open Government Licence)."""
     if os.path.exists(path):
         rows = json.load(open(path))
+        if path == CH12_LIST:  # restaurant codes: product names only
+            rows = [r for r in rows if CH12_NAME.search(r["name"]) and not CH12_NOT.search(r["name"])]
         if path == CH11_LIST:  # general trading codes: the name must say food and not equipment or services
             rows = [r for r in rows if not CH11_NOT.search(r["name"])]
         if path == CH10_LIST:  # event companies share these codes: the name must say food
