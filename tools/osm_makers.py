@@ -42,7 +42,14 @@ def makers(country, kind="craft"):
             lon = -8.7
             while lon < 1.9:
                 box = f"({lat:.1f},{lon:.1f},{lat + 1.5:.1f},{lon + 1.5:.1f})"
-                out += _fetch("", f"{pre}GB_{lat:.1f}_{lon:.1f}", tag, vals, box)
+                try:
+                    out += _fetch("", f"{pre}GB_{lat:.1f}_{lon:.1f}", tag, vals, box, tries=1)
+                except RuntimeError:  # dense tile (London, Manchester): nine half-degree tiles instead
+                    for i in range(3):
+                        for j in range(3):
+                            la, lo = lat + 0.5 * i, lon + 0.5 * j
+                            out += _fetch("", f"{pre}GB_{la:.1f}_{lo:.1f}_s", tag, vals,
+                                          f"({la:.1f},{lo:.1f},{la + 0.5:.1f},{lo + 0.5:.1f})")
                 lon += 1.5
             lat += 1.5
         json.dump(out, open(path, "w"))
@@ -58,7 +65,7 @@ def makers(country, kind="craft"):
     return out
 
 
-def _fetch(area, label, tag="craft", vals=CRAFTS, sel="(area.a)"):
+def _fetch(area, label, tag="craft", vals=CRAFTS, sel="(area.a)", tries=2):
     path = os.path.join(CACHE, f"part_{label}.json")
     if os.path.exists(path):
         return json.load(open(path))
@@ -66,7 +73,7 @@ def _fetch(area, label, tag="craft", vals=CRAFTS, sel="(area.a)"):
          f'(nwr{sel}["{tag}"~"^({vals})$"]["website"];nwr{sel}["{tag}"~"^({vals})$"]["contact:website"];);'
          f'out tags;')
     last = None
-    for url in URLS * 2:
+    for url in URLS * tries:
         try:
             req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(),
                                          headers={"User-Agent": UA})
