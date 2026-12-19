@@ -912,6 +912,8 @@ def enrich(state, mx, workers, all_towns, form_stats, commit):
     if "website discovery 4" not in passes:
         # venues added by the official-list and Overture passes since discovery 3 (the cache skips the rest)
         website_discovery(state, mx, workers, finish, "website discovery 4")
+    if "wdc domain match" not in passes:
+        wdc_domain_match(state, mx, workers, finish, "wdc domain match")
     if "official lists 7" not in passes:
         import columbus_official7
         official_lists(state, mx, workers, all_towns, finish, columbus_official7.harvest(), "official lists 7")
@@ -980,6 +982,45 @@ def website_discovery(state, mx, workers, finish, name):
                 gained += apply_site(r, crec, site, mx, form_jobs)
             if n % 250 == 0:
                 log(f"  {name} {n}/{len(todo)}: {found} websites, +{gained} emails")
+    log(f"  {name}: {found} websites found")
+    finish(name, form_jobs, gained)
+
+
+def wdc_domain_match(state, mx, workers, finish, name):
+    """Venues with no site and no email: real domains from the Web Data Commons lists whose label contains the
+    venue's whole name (columbus_wdcmatch). Kept only when the site shows the venue's phone or ZIP and names the
+    venue (discover.verify + site_belongs), as in website discovery."""
+    from londonfood import discover
+    import columbus_wdcmatch
+    todo = [r for r in state.rows if not r["website"] and not r["email"] and discover.usable(r["name"])]
+    slug_of = {id(r): discover.slug(discover.DROP_WORDS.sub(" ", r["name"].split("(")[0].split(" - ")[0]))
+               for r in todo}
+    todo = [r for r in todo if len(slug_of[id(r)]) >= 7]
+    cands = columbus_wdcmatch.candidates(sorted({slug_of[id(r)] for r in todo}),
+                                         os.path.join(CACHE, "wdc_domain_match.json"), log)
+    todo = [r for r in todo if cands.get(slug_of[id(r)])]
+    log(f"ENRICH {name}: {len(todo)} venues with no website and a candidate domain in the WDC lists")
+    dns = discover.DNS()
+
+    def work(r):
+        m = re.search(r"\b(4[3-5]\d{3})\b", r["address"] or "")
+        v = {"name": r["name"], "phone": r["phone"], "postcode": m.group(1) if m else ""}
+        for d in cands[slug_of[id(r)]]:
+            if not dns.exists(d):
+                continue
+            got = discover.verify(d, v)
+            if got and site_belongs(r["name"], got[0]):
+                return r, got[0], crawl_site(got[0])
+        return r, "", None
+
+    form_jobs, gained, found = [], 0, 0
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for r, site, crec in ex.map(work, todo):
+            if site and crec and crec.get("status") == "ok" and not state.find_other(r, site):
+                r["website"] = site
+                r["source"] += " + website from WDC domain list (verified)"
+                found += 1
+                gained += apply_site(r, crec, site, mx, form_jobs)
     log(f"  {name}: {found} websites found")
     finish(name, form_jobs, gained)
 
