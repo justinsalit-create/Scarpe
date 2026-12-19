@@ -219,6 +219,7 @@ def blas_list():
                 name = city = ""
                 for j in range(i - 1, max(0, i - 9), -1):
                     seg = lines[j][max(0, col - 3):col + 70].strip()
+                    seg = re.split(r"\s{3,}", seg)[0]  # drop text bleeding in from the next column
                     if seg and len(seg) > 2 and seg == seg.upper() and re.search(r"[A-Z]{3}", seg):
                         name = seg
                         nxt = lines[j + 1][max(0, col - 3):col + 90].strip() if j + 1 < i else ""
