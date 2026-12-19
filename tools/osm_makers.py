@@ -14,6 +14,11 @@ CRAFTS = ("brewery|distillery|winery|confectionery|coffee_roaster|cider|cider_ma
           "chocolatier|food|food_producer|beverages|mead|meadery|bakery|honey|beekeeper|jam|preserves|smokehouse|tea|"
           "sauce|spices|pasta|ice_cream|chocolate_maker|bee_keeper|beekeeping|winemaker|vineyard|kombucha")
 UA = "foodcontacts-research/1.0"
+OFFLINE = bool(os.environ.get("OSM_OFFLINE"))
+
+
+class Missing(RuntimeError):
+    pass
 
 
 SUBDIV = {
@@ -44,6 +49,14 @@ def makers(country, kind="craft"):
                 box = f"({lat:.1f},{lon:.1f},{lat + 1.5:.1f},{lon + 1.5:.1f})"
                 try:
                     out += _fetch("", f"{pre}GB_{lat:.1f}_{lon:.1f}", tag, vals, box, tries=1)
+                except Missing:
+                    for i in range(3):
+                        for j in range(3):
+                            la, lo = lat + 0.5 * i, lon + 0.5 * j
+                            try:
+                                out += _fetch("", f"{pre}GB_{la:.1f}_{lo:.1f}_s", tag, vals, "")
+                            except Missing:
+                                pass
                 except RuntimeError:  # dense tile (London, Manchester): nine half-degree tiles instead
                     for i in range(3):
                         for j in range(3):
@@ -52,13 +65,18 @@ def makers(country, kind="craft"):
                                           f"({la:.1f},{lo:.1f},{la + 0.5:.1f},{lo + 0.5:.1f})")
                 lon += 1.5
             lat += 1.5
-        json.dump(out, open(path, "w"))
+        if not OFFLINE:
+            json.dump(out, open(path, "w"))
         return out
     if country in SUBDIV:
         out = []
         for sub in SUBDIV[country].split():
-            out += _fetch(f'area["ISO3166-2"="{country}-{sub}"]->.a;', f"{pre}{country}-{sub}", tag, vals)
-        json.dump(out, open(path, "w"))
+            try:
+                out += _fetch(f'area["ISO3166-2"="{country}-{sub}"]->.a;', f"{pre}{country}-{sub}", tag, vals)
+            except Missing:
+                pass
+        if not OFFLINE:
+            json.dump(out, open(path, "w"))
         return out
     out = _fetch(f'area["ISO3166-1"="{country}"][admin_level=2]->.a;', pre + country, tag, vals)
     json.dump(out, open(path, "w"))
@@ -69,6 +87,8 @@ def _fetch(area, label, tag="craft", vals=CRAFTS, sel="(area.a)", tries=2):
     path = os.path.join(CACHE, f"part_{label}.json")
     if os.path.exists(path):
         return json.load(open(path))
+    if OFFLINE:  # Overpass paused: use only what is cached
+        raise Missing(label)
     q = (f'[out:json][timeout:600];{area}'
          f'(nwr{sel}["{tag}"~"^({vals})$"]["website"];nwr{sel}["{tag}"~"^({vals})$"]["contact:website"];);'
          f'out tags;')
