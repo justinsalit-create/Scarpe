@@ -296,6 +296,9 @@ EXTRA_FOOD = re.compile(r"cake|bak|bread|patisser|chocolat|sweet|fudge|toffee|co
                         r"vegan|organic|grocer|larder|pantry|foods?\b|drinks?\b|eat", re.I)
 
 
+PET_FOOD = re.compile(r"\b(raw dog|dog ?food|dog ?bakery|dog ?deli|doggy|pet ?foods?|petfood|pet supplies|canine|"
+                      r"feline|animal feeds?|equine|horse feed|k9|for dogs|dog biscuits|paws? for)\b|pawsome|"
+                      r"rawdog|dogfood|petfood|doggydeli|dogdeli|dogbakery", re.I)
 EXTRA_NOT = re.compile(r"\bcbd\b|sarms?\b|peptide|healthcare|coaching|golf|travel|packaging|entertainment|"
                        r"\btrust\b|apothecary|herbalis|shilajit|hair care|skin care|florist|flowers|discount store|"
                        r"development|consult|recruit|nad\+|engineer|dubai|\bpark\b|equipment|\bhire\b|technolog", re.I)
@@ -440,7 +443,8 @@ def write_round(rows, route="Overture Maps"):
                     is_service(r["brand"], r["website"]) or \
                     re.search(r"/password/?$", r["website"]):
                 continue
-            if food_class(r["brand"], r["website"], r.get("category", "")) != "food":
+            if food_class(r["brand"], r["website"], r.get("category", "")) != "food" or \
+                    PET_FOOD.search(r["brand"] + " " + domain(r["website"])):
                 nonfood += 1
                 continue  # food, beverage and kitchen only (Justin, 2026-12-18)
             r["brand"] = clean_brand(r["brand"], r["website"])
