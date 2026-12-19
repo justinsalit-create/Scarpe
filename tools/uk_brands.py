@@ -172,6 +172,7 @@ EXTRA3_NAME = {"coffee_shop": r"\b(roast\w*|coffee (co|company|roasters?))\b",
                            r"sweets|snacks?|gin|cider|honey|granola|pasta|larder|pantry)\b"}
 
 
+UK_POSTCODE = re.compile(r"^(GIR ?0AA|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2})$", re.I)
 OSM_CAT = {"brewery": "brewery", "cider": "brewery", "cider_maker": "brewery", "distillery": "distillery",
            "winery": "winery", "winemaker": "winery", "vineyard": "winery", "confectionery": "chocolatier",
            "chocolate": "chocolatier", "chocolatier": "chocolatier", "chocolate_maker": "chocolatier",
@@ -676,6 +677,9 @@ def main():
                 fh.write(json.dumps({"d": d, "s": rec["status"], "n": len(rec["found"])}) + "\n")
             if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk") or p["postcode"]):
                 continue
+            if (a.osm or a.osm_shops) and not (UK_POSTCODE.match(p["postcode"].strip()) or d.endswith(".uk")
+                                               or p["phone"].strip().startswith("+44")):
+                continue  # OSM map tiles reach Ireland, Belgium and France
             fd = domain(rec["final"])
             if fd in dom_known and fd != d:
                 continue
