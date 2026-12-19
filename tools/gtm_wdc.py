@@ -53,6 +53,18 @@ NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicat
                         r"nutrition|protein (store|shop|powders?)|supplements?|juice bar|fast ?food|awards\b|decorating supplies|health shop", re.I)
 
 
+NOT_FOOD_PAGE = re.compile(r"clothing|clothes|childrenswear|baby ?wear|fabrics?\b|camping|glamping|caravan|"
+                           r"holiday (cottage|let|home)s?|food ?banks?|charity|jewellery|jewelry|skincare|cosmetics|"
+                           r"wedding venue|self[- ]catering", re.I)
+
+
+def page_summary(html):
+    """Title plus meta description: what the site says it is."""
+    t = re.search(r"<title[^>]*>(.*?)</title>", html or "", re.S | re.I)
+    m = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']*)', html or "", re.I)
+    return " ".join(x.group(1) for x in (t, m) if x)
+
+
 def wine_ok(text):
     """Wine-word sites must read as a winery (vineyard, cellar door, winemaker), not a shop or service."""
     if re.search(r"wine", text, re.I) and not re.search(r"winery|vineyard|cellar door|winemak", text, re.I):
@@ -69,9 +81,11 @@ def best_name(title, d):
     for seg in re.split(r"\s+[|\-–—:•]\s+|\s*[|–—•]\s*", title):
         seg = re.sub(r"^(welcome to|home of|shop)\s+", "", seg.strip(" -"), flags=re.I)
         comp = re.sub(r"[^a-z0-9]", "", seg.lower())
-        if 2 < len(seg) <= 60 and comp and (comp in label or label in comp or any(
-                len(w) >= 4 and w in label for w in re.findall(r"[a-z0-9]+", seg.lower())
-                if w not in ("coffee", "wine", "wines", "food", "foods", "shop", "online", "home", "best", "buy"))):
+        hit = sum(len(w) for w in re.findall(r"[a-z0-9]+", seg.lower()) if len(w) >= 3 and w in label)
+        # The segment must be mostly the brand: not a tagline that only contains the domain word
+        # ("Kent Cobnuts For Sale Online", "Buy Premium Nuts Online UK").
+        if 2 < len(seg) <= 60 and comp and (comp in label or (label in comp and len(comp) <= len(label) + 8)
+                                            or (hit >= 0.5 * len(label) and hit >= 0.6 * len(comp))):
             return seg
     return " ".join(_split_label(w) for w in d.split(".")[0].split("-"))
 
@@ -79,7 +93,8 @@ def best_name(title, d):
 SUFFIX = ("roasters", "roastery", "coffee", "tea", "teas", "wines", "wine", "winery", "vineyards", "foods", "food",
           "farms", "farm", "bakery", "bakehouse", "honey", "cakes", "kitchen", "chocolates", "chocolate", "brewing",
           "brewery", "distillery", "spirits", "kombucha", "co", "company", "organics", "organic", "nuts", "market",
-          "seafoods", "seafood", "sauces", "spices", "creamery", "dairy", "drinks", "juice", "estate")
+          "seafoods", "seafood", "sauces", "spices", "creamery", "dairy", "drinks", "juice", "estate", "family",
+          "biscuits", "beers", "brews")
 
 
 def _split_label(w):
@@ -125,6 +140,9 @@ def country_of(text):
         return "AU"
     if re.search(r"\+64[\s\d]", t) and re.search(r"New Zealand|\bNZ\b", t):
         return "NZ"
+    if re.search(r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[ABD-HJLNP-UW-Z]{2}\b", t) and \
+            re.search(r"\+44[\s\d(]|United Kingdom|\bEngland\b|\bScotland\b|\bWales\b|Northern Ireland", t):
+        return "UK"
     if re.search(r"\+353[\s\d]|\b[AC-FHKNPRTV-Y]\d{2}\s?[0-9AC-FHKNPRTV-Y]{4}\b.*Ireland|Co\. (Cork|Kerry|Clare|Galway|Mayo|Donegal|Wexford|Wicklow|Kilkenny|Tipperary|Limerick|Waterford|Meath|Louth|Kildare)", t):
         return "IE"
     return None
@@ -135,21 +153,26 @@ def crawl_domains(a):
     Organization markup (online shops and brand sites). Crawl each site for an email on its own domain."""
     import concurrent.futures as cf
     com = getattr(a, "com", False)
-    done_path = os.path.join(DIR, "com_done.jsonl" if com else "domains_done.jsonl")
+    uk = getattr(a, "uk", False)
+    done_path = os.path.join(DIR, "com_done.jsonl" if com else "uk_done.jsonl" if uk else "domains_done.jsonl")
     pend = os.path.join(gh.CACHE, "wdc_com_pending.jsonl" if com else "wdc_domains_pending.jsonl")
+    uk_pend = os.path.join(ub.CACHE, "wdc_uk_com_pending.jsonl" if com else "wdc_domains_pending.jsonl")
+    uk_known = ub.known() if (uk or com) else (set(), set())
+    uk_batch = [json.loads(line) for line in open(uk_pend)] if os.path.exists(uk_pend) else []
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = gh.known()
     done = {json.loads(line)["d"] for line in open(done_path)} if os.path.exists(done_path) else set()
     todo, seen = [], set()
     for cls in ("Product", "Organization", "LocalBusiness"):
-        for plds in (parts_com(cls) if com else parts(cls)).values():
+        for plds in (parts_com(cls) if com else parts_uk(cls) if uk else parts(cls)).values():
             for d in sorted(plds):
-                if d in seen or d in done or d in dom_known or ub.SKIP_HOST.search(d):
+                if d in seen or d in done or d in dom_known or d in uk_known[1] or ub.SKIP_HOST.search(d):
                     continue
                 seen.add(d)
                 todo.append((d, cls))
-    gh.log(f"WDC domains route: {len(todo)} food-word {'.com/.us' if com else 'AU/NZ/IE/CA'} sites to check "
+    (ub.log if uk else gh.log)(f"WDC domains route: {len(todo)} food-word "
+           f"{'.com/.us' if com else '.uk' if uk else 'AU/NZ/IE/CA'} sites to check "
            f"({len(done)} already checked)")
     batch = [json.loads(line) for line in open(pend)] if os.path.exists(pend) else []
 
@@ -181,22 +204,45 @@ def crawl_domains(a):
                 src.setdefault(emails.clean(e) or "", purl)
             good = [e for e in src if e and (e.split("@")[1] == d or e.split("@")[1].endswith("." + d))
                     and not emails.NO_OUTREACH.search(e) and not gh.HR.search(e) and e not in em_known
-                    and not gh.PLACEHOLDER.search(e) and "@www." not in e]
+                    and not gh.PLACEHOLDER.search(e) and "@www." not in e and e not in uk_known[0]]
             good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
             if not good or not gh.food_site(rec["final"], name):
                 continue
-            if com:
+            pc = None
+            if com or uk:
                 try:
                     _, home = http.get(rec["final"], timeout=15)
                 except Exception:  # noqa: BLE001
                     continue
-                cc = country_of(emails.visible_text(home))
+                if NOT_FOOD_PAGE.search(page_summary(home)):
+                    continue
+                text = emails.visible_text(home)
+                cc = "UK" if uk else country_of(text)
                 if not cc:
                     continue  # .com site with no address or phone that places it in a lane country
+                pc = re.search(r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[ABD-HJLNP-UW-Z]{2}\b", text)
             else:
                 cc = TLD_COUNTRY[d.rsplit(".", 1)[-1]]
             em_known.update(good)
             dom_known.add(d)
+            if cc == "UK":  # UK lane, not Auto-GTM: same round files and dedupe as the other UK routes
+                uk_known[0].update(good)
+                uk_known[1].add(d)
+                site = rec["final"].split("?")[0].split("#")[0]
+                uk_batch.append({"brand": name, "website": site, "email": good[0],
+                                 "other_emails": "; ".join(good[1:4]), "category": uk_cc.category(d + " " + name),
+                                 "city": "", "region": "", "country": "UK", "postcode": pc.group(0) if pc else "",
+                                 "phone": "", "source_url": src.get(good[0], rec["final"]),
+                                 "found_via": f"Web Data Commons {cls} site list (schema.org markup); "
+                                              "email on the brand's own site",
+                                 "mx": "ok", "verified_date": datetime.date.today().isoformat()})
+                with open(uk_pend, "a") as fh:
+                    fh.write(json.dumps(uk_batch[-1]) + "\n")
+                if len(uk_batch) >= a.round_size:
+                    ub.write_round(uk_batch, "Web Data Commons sites")
+                    uk_batch = []
+                    open(uk_pend, "w").close()
+                continue
             cat = next(c for c, rx in CAT if re.search(rx, (d + " " + title).lower()))
             batch.append({"name": name, "email": good[0], "website": rec["final"].split("?")[0].split("#")[0],
                           "city": "", "country": cc, "category": cat,
@@ -213,6 +259,19 @@ def crawl_domains(a):
     if batch:
         gh.write_round(batch, "food and drink brands (Web Data Commons sites)")
         open(pend, "w").close()
+    if uk_batch:
+        ub.write_round(uk_batch, "Web Data Commons sites")
+        open(uk_pend, "w").close()
+
+
+def parts_uk(cls):
+    """Food-word .uk domains in the WDC lookup (UK lane: crawled live, not only their schema.org markup)."""
+    import csv
+    want = {}
+    for r in csv.DictReader(open(os.path.join(uk_wdc.DIR, f"{cls}_lookup.csv"))):
+        if r["tld"] == "uk" and uk_wdc.HOST_RX.search(r["pld"]) and not uk_cc.NOT_HOST.search(r["pld"]):
+            want.setdefault(r["file_lookup"], set()).add(r["pld"])
+    return want
 
 
 def parts_com(cls):
@@ -231,6 +290,7 @@ def main():
     ap.add_argument("--round-size", type=int, default=100)
     ap.add_argument("--domains", action="store_true", help="crawl the listed sites instead of streaming markup")
     ap.add_argument("--com", action="store_true", help="with --domains: .com and .us sites, country from the site")
+    ap.add_argument("--uk", action="store_true", help="with --domains: .uk sites, written to the UK lane")
     a = ap.parse_args()
     if a.domains:
         return crawl_domains(a)
