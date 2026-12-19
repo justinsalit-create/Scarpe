@@ -29,7 +29,7 @@ from londonfood import discover, emails, http, validate  # noqa: E402
 
 DIR = os.path.join(ub.CACHE, "namelist")
 UA = {"User-Agent": "foodcontacts-research/1.0"}
-UK_SIGNAL = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|\+44|United Kingdom|\bEngland\b|\bScotland\b|\bWales\b")
+UK_SIGNAL = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|\+44|United Kingdom")  # postcode, phone or country
 
 
 def fetch(url):
