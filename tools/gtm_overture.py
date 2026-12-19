@@ -69,18 +69,53 @@ def makers():
     return rows
 
 
+LIST2 = os.path.join(gh.CACHE, "overture_makers2.json")
+FOOD_NAME = (r"\b(foods?|bakery|bakers|baking|brew\w*|distill\w*|chocolate\w*|coffee|roast\w*|tea|sauces?|spices?|"
+             r"cheese|dairy|creamery|meats?|smokehouse|jerky|preserves|confection\w*|candy|snacks?|drinks|beverages?|"
+             r"gin|cider|juice|honey|granola|pasta|salsa|seasonings?|kombucha|bbq|ice cream|gelato|cookies?|"
+             r"popcorn|nuts|tortillas?|pickles?|kitchen|provisions)\b")
+
+
+def makers2():
+    """Second pass: the same maker categories at confidence 0.3 to 0.5, and food-named companies filed under
+    generic manufacturer / food product categories (confidence 0.5 and up)."""
+    if os.path.exists(LIST2):
+        return json.load(open(LIST2))
+    con = overture.connect()
+    places = overture.files(overture.latest_release(), "places", "place")
+    leaves = ", ".join(f"'{x}'" for x in LEAVES)
+    cur = con.execute(f"""SELECT names.primary, taxonomy.primary, websites[1], addresses[1].locality,
+        addresses[1].region, addresses[1].country
+        FROM read_parquet({places!r})
+        WHERE addresses[1].country IN ('US', 'CA', 'AU', 'IE', 'NZ') AND websites IS NOT NULL
+          AND coalesce(operating_status, 'open') = 'open'
+          AND ((taxonomy.primary IN ({leaves}) AND confidence >= 0.3 AND confidence < 0.5)
+               OR (taxonomy.primary IN ('manufacturer', 'food_beverage_distributor', 'wholesaler',
+                                        'food_and_beverage_store', 'specialty_foods_store')
+                   AND confidence >= 0.5 AND regexp_matches(lower(names.primary), '{FOOD_NAME}')))""")
+    rows = [{"name": n, "leaf": l if l in LEAVES else "b2b_food_products", "website": w, "city": c or "",
+             "region": r or "", "country": cc, "orig": l} for n, l, w, c, r, cc in cur.fetchall() if n and w]
+    json.dump(rows, open(LIST2, "w"))
+    gh.log(f"Overture makers route, second pass: {len(rows)} places listed")
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=100)
     ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--pass2", action="store_true")
     a = ap.parse_args()
+    global PENDING
+    if a.pass2:
+        PENDING = os.path.join(gh.CACHE, "overture_pending2.jsonl")
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = gh.known()
     done = {json.loads(l)["d"] for l in open(DONE)} if os.path.exists(DONE) else set()
     todo, seen = [], set()
-    for p in makers():
+    for p in (makers2() if a.pass2 else makers()):
         d = ub.domain(p["website"])
         if not d or "." not in d or PAY_HOST.search(d) or d in seen or d in done or d in dom_known or ub.SKIP_HOST.search(d) \
                 or emails.is_aggregator(p["website"]) or CHAIN.search(p["name"]) or gh.GOV.search(p["name"]):
@@ -112,7 +147,9 @@ def main():
             if len(tld) == 2 and tld not in ("ca", "au", "ie", "nz", "us", "co", "io", "me"):
                 continue
             title = rec.get("title") or ""
-            if p["leaf"] in ("bottled_water_company", "beverage_supplier") and DIST.search(
+            if (p["leaf"] in ("bottled_water_company", "beverage_supplier") or p.get("orig") in (
+                    "food_beverage_distributor", "wholesaler", "food_and_beverage_store", "specialty_foods_store")) \
+                    and DIST.search(
                     p["name"] + " " + d + " " + title) and not DRINK_BRAND.search(p["name"]):
                 continue
             if not ub.name_on_site(p["name"], d, title):
@@ -136,7 +173,7 @@ def main():
                           "city": p["city"], "country": p["country"], "category": LEAVES[p["leaf"]],
                           "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
                           "instagram": "", "kind": "brand", "hook_url": "",
-                          "found_via": f"Overture Maps ({p['leaf']}); email on the maker's own site",
+                          "found_via": f"Overture Maps ({p.get('orig') or p['leaf']}); email on the maker's own site",
                           "mx": "ok", "verified_date": datetime.date.today().isoformat()})
             found += 1
             with open(PENDING, "a") as fh:
