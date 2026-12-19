@@ -215,21 +215,25 @@ def blas_list():
                 e, dom = m.group(0), m.group(1).lower()
                 if FREEMAIL.search(e) or "irishfoodawards" in dom or dom in seen:
                     continue
-                col = max(0, ln.rfind("E:", 0, m.start()) if "E:" in ln[:m.start()] else m.start())
-                name = city = ""
-                for j in range(i - 1, max(0, i - 9), -1):
-                    seg = lines[j][max(0, col - 3):col + 70].strip()
-                    seg = re.split(r"\s{3,}", seg)[0]  # drop text bleeding in from the next column
-                    if seg and len(seg) > 2 and seg == seg.upper() and re.search(r"[A-Z]{3}", seg):
-                        name = seg
-                        nxt = lines[j + 1][max(0, col - 3):col + 90].strip() if j + 1 < i else ""
-                        cm = re.search(r"Co\.?\s*([A-Z][a-z]+)", nxt)
-                        city = ("Co. " + cm.group(1)) if cm else ""
+                # the column starts where the text chunk holding the email starts (after a run of 3+ spaces)
+                gaps = [g.end() for g in re.finditer(r"\s{3,}", ln[:m.start()])]
+                col = gaps[-1] if gaps else len(ln[:m.start()]) - len(ln[:m.start()].lstrip())
+                block = []
+                for k in range(i - 1, max(-1, i - 10), -1):
+                    seg = re.split(r"\s{3,}", lines[k][max(0, col - 2):col + 70].strip())[0].strip()
+                    if not seg or "irishfoodawards" in seg:
                         break
+                    block.insert(0, seg)
+                name = next((b for b in block if not re.match(r"(\d|tel|mob|m:|t:|e:|www|ph)", b, re.I)
+                             and not re.search(r"\d{3}", b)), "")
+                cm = next((re.search(r"Co\.?\s*([A-Z][a-z]+)", b) for b in block if re.search(r"Co\.?\s*[A-Z][a-z]+", b)), None)
+                city = ("Co. " + cm.group(1)) if cm else ""
+                if name == name.upper():
+                    name = name.title()
                 if not name:
                     continue
                 seen.add(dom)
-                rows.append({"name": name.title().replace("’S", "’s").replace("'S", "'s").strip(), "leaf": "b2b_food_products",
+                rows.append({"name": name.replace("’S", "’s").replace("'S", "'s").strip(), "leaf": "b2b_food_products",
                              "website": "https://" + dom.removeprefix("www.") + "/", "city": city, "region": "",
                              "country": "IE", "orig": "award Blas na hEireann Irish Food Awards winner or finalist",
                              "pass3": 1, "award_src": "irishfoodawards.com"})
