@@ -45,6 +45,18 @@ RETAIL = re.compile(r"liquor|wine ?(&|and) ?spirits|wine (shop|store|merchants?|
                     r"spirits merchants?|beer (shop|store)|craft beer store|wine online", re.I)
 
 
+WINE_MAKER = re.compile(r"winery|vineyards?|cellar door|winemak|wine estate|\bestate\b|wine company|wines\b", re.I)
+NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicators|journeys|tours?\b|\bcards?\b|"
+                        r"\bpaw|companion|network|\bdirect\b|buy ?wines?|wines? ?online|winestore|wine ?(cow|envy|valet|"
+                        r"station|square|central|republic|divine|wave|plus)|club\b|subscription box|gift baskets?|"
+                        r"hampers?|vouchers?|equipment|packaging", re.I)
+
+
+def wine_ok(text):
+    """Wine-word sites must read as a winery (vineyard, cellar door, winemaker), not a shop or service."""
+    return not re.search(r"wine", text, re.I) or bool(re.search(r"winery|vineyard|cellar door|winemak", text, re.I))
+
+
 def best_name(title, d):
     """The brand name: the title segment that matches the domain, else a name built from the domain."""
     import html as _html
@@ -157,7 +169,8 @@ def crawl_domains(a):
             name = best_name(title, d)
             if VENUE.search(title + " " + d.replace("-", " ")) or re.search(r"bistro|brasserie|tavern|eatery", d) \
                     or gh.NON_FOOD.search(title + " " + name) or NOT_BRAND.search(title + " " + d) \
-                    or RETAIL.search(title + " " + d.replace("-", " ")):
+                    or RETAIL.search(title + " " + d.replace("-", " ")) or NOT_BRAND2.search(title + " " + d) \
+                    or not wine_ok(title + " " + d):
                 continue
             src = {}
             for e, purl in rec["found"]:
