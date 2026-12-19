@@ -353,6 +353,16 @@ def status():
              "roasters, food product makers, distilleries, cideries, drinks makers, breweries and wineries in the US, "
              "Canada, Australia, Ireland and New Zealand, with the website the map lists. The site must carry the "
              "maker's name; emails only on that domain; payment and ordering pages skipped.",
+             "5. **Awards winner lists**: Good Food Awards winners 2011 to 2026 and Blas na hEireann directories; "
+             "the winner's site is found by name and must read as a food maker. Exhausted.",
+             "6. **Web Data Commons sites** (open research data from Common Crawl): food-word AU, NZ, IE and CA "
+             "domains, and food-word .com / .us domains placed by the address or phone on their own homepage, "
+             "crawled for an email on their own domain. Shops, venues, services and accessory sellers dropped; wine "
+             "sites must read as wineries and whisky sites as distilleries. UK-addressed sites go to the UK lane.",
+             "7. **TTB permittee lists** (US federal, public under FOIA, weekly): wine producers and blenders and "
+             "distilled spirits producers and bottlers, about 22,600 after merging permits. The producer's site is "
+             "found by name and kept only when it shows the producer's ZIP code and a word of its name; emails "
+             "only on that domain, MX-checked.",
              "",
              "Also in GTM schema (refreshed hourly): results/uk/gtm/uk_gtm_leads.csv and "
              "results/columbus/gtm/columbus_gtm_leads.csv."]
