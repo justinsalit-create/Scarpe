@@ -52,9 +52,15 @@ def text(s):
     return html.unescape(re.sub(r"<[^>]+>", " ", s or "")).strip()
 
 
+ASSET = re.compile(r"gmpg\.org|typekit|fonts\.|googleapis|gstatic|w3\.org|schema\.org|wordpress\.org|wp\.com|"
+                   r"chimpstatic|mailchimp|cookie|cdn|jquery|cloudflare|gravatar|apple\.com|play\.google|"
+                   r"mapbox|openstreetmap|maps\.|bit\.ly|eventbrite|squarespace\.com|wix\.com|shopify\.com", re.I)
+
+
 def ext_links(page, own):
-    return [h for h in re.findall(r'href="(https?://[^"]+)"', page)
-            if own not in h and not SOCIAL.search(h)]
+    """External <a> links on a profile page, minus social, asset and platform hosts."""
+    return [h for h in re.findall(r'<a\b[^>]*\bhref="(https?://[^"]+)"', page)
+            if own not in h and not SOCIAL.search(h) and not ASSET.search(h)]
 
 
 def kansas():
@@ -90,17 +96,27 @@ def alabama():
 
 
 def profiles(urls, own, city_fn=None, delay=1.0, pick=None):
-    out = []
+    """Profile pages -> member website. Links that recur across many profiles (site chrome, sponsors) are
+    dropped, so only the member's own link is left."""
+    rows, freq = [], {}
     for u in urls:
         try:
             page = fetch(u, delay)
         except Exception:  # noqa: BLE001
             continue
         t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S) or re.search(r"<title>(.*?)</title>", page, re.S)
-        links = pick(page) if pick else ext_links(page, own)
-        if t and links:
-            out.append({"name": text(t.group(1)).split(" | ")[0].split(" - ")[0], "website": links[0],
-                        "city": city_fn(page) if city_fn else "", "src": u})
+        links = list(dict.fromkeys(pick(page) if pick else ext_links(page, own)))
+        for h in {ub.domain(x) for x in links}:
+            freq[h] = freq.get(h, 0) + 1
+        if t and text(t.group(1)):
+            rows.append((u, text(t.group(1)).split(" | ")[0].split(" - ")[0], links,
+                         city_fn(page) if city_fn else ""))
+    limit = max(3, len(rows) // 20)
+    out = []
+    for u, name, links, city in rows:
+        own_links = [h for h in links if freq.get(ub.domain(h), 0) <= limit]
+        if own_links:
+            out.append({"name": name, "website": own_links[0], "city": city, "src": u})
     return out
 
 
