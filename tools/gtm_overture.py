@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import time
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -184,10 +185,64 @@ US_STATES = {"Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR",
              "Wisconsin": "WI", "Wyoming": "WY", "District of Columbia": "DC"}
 
 
+BLAS = os.path.join(gh.CACHE, "blas_list.json")
+BLAS_PDFS = ["2020/01/Blas-award-directory-2019w.pdf", "2018/11/2018-Directory.pdf",
+             "2018/01/2017-Blas-na-hEireann-Buyers-Directory.pdf", "2016/11/2016-Directory-Winners-Finalists.pdf",
+             "2015/11/Blas-na-hEireann-Buyers-Directory-2015.pdf", "2015/03/Buyers-Directory-2014-Winners.pdf"]
+FREEMAIL = re.compile(r"@(gmail|hotmail|yahoo|outlook|live|icloud|eircom|aol|msn|me|googlemail)\.", re.I)
+
+
+def blas_list():
+    """Blas na hEireann (Irish Food Awards) winners and finalists from the published buyers' directories (PDF):
+    producer name, county and the website behind the producer's business email domain."""
+    if os.path.exists(BLAS):
+        return json.load(open(BLAS))
+    import subprocess, tempfile
+    rows, seen = [], set()
+    for rel in BLAS_PDFS:
+        url = "https://www.irishfoodawards.com/wp-content/uploads/" + rel
+        with tempfile.TemporaryDirectory() as td:
+            pdf = os.path.join(td, "d.pdf")
+            try:
+                urllib.request.urlretrieve(url, pdf)
+                txt = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, text=True,
+                                     timeout=300).stdout
+            except Exception:
+                continue
+        lines = txt.splitlines()
+        for i, ln in enumerate(lines):
+            for m in re.finditer(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)", ln):
+                e, dom = m.group(0), m.group(1).lower()
+                if FREEMAIL.search(e) or "irishfoodawards" in dom or dom in seen:
+                    continue
+                col = max(0, ln.rfind("E:", 0, m.start()) if "E:" in ln[:m.start()] else m.start())
+                name = city = ""
+                for j in range(i - 1, max(0, i - 9), -1):
+                    seg = lines[j][max(0, col - 3):col + 70].strip()
+                    if seg and len(seg) > 2 and seg == seg.upper() and re.search(r"[A-Z]{3}", seg):
+                        name = seg
+                        nxt = lines[j + 1][max(0, col - 3):col + 90].strip() if j + 1 < i else ""
+                        cm = re.search(r"Co\.?\s*([A-Z][a-z]+)", nxt)
+                        city = ("Co. " + cm.group(1)) if cm else ""
+                        break
+                if not name:
+                    continue
+                seen.add(dom)
+                rows.append({"name": name.title().replace("’S", "’s").replace("'S", "'s"), "leaf": "b2b_food_products",
+                             "website": "https://" + dom.removeprefix("www.") + "/", "city": city, "region": "",
+                             "country": "IE", "orig": "award Blas na hEireann Irish Food Awards winner or finalist",
+                             "pass3": 1, "award_src": "irishfoodawards.com"})
+        time.sleep(2)
+    json.dump(rows, open(BLAS, "w"))
+    gh.log(f"Awards route: {len(rows)} Blas na hEireann producers listed")
+    return rows
+
+
 def awards_list():
-    """Good Food Awards winners, every year on the public winners pages (brand, website, city and state)."""
+    """Good Food Awards winners, every year on the public winners pages (brand, website, city and state), plus
+    Blas na hEireann producers from the Irish Food Awards directories."""
     if os.path.exists(AWARDS):
-        return json.load(open(AWARDS))
+        return json.load(open(AWARDS)) + blas_list()
     import html as _html
     rows, seen = [], set()
     for year in range(2011, 2027):
@@ -208,7 +263,7 @@ def awards_list():
         time.sleep(2)
     json.dump(rows, open(AWARDS, "w"))
     gh.log(f"Awards route: {len(rows)} Good Food Awards winners listed")
-    return rows
+    return rows + blas_list()
 
 
 def main():
@@ -302,7 +357,7 @@ def main():
                           "city": p["city"], "country": p["country"], "category": LEAVES[p["leaf"]],
                           "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
                           "instagram": "", "kind": "brand", "hook_url": "",
-                          "found_via": (p["orig"][6:] + " (goodfoodfdn.org)" if p.get("orig", "").startswith("award ") else
+                          "found_via": (p["orig"][6:] + f" ({p.get('award_src', 'goodfoodfdn.org')})" if p.get("orig", "").startswith("award ") else
                                         f"OpenStreetMap ({p['orig'][4:] if '=' in p['orig'] else 'craft=' + p['orig'][4:]})" if p.get("orig", "").startswith("osm ")
                                         else f"Overture Maps ({p.get('orig') or p['leaf']})") + "; email on the maker's own site",
                           "mx": "ok", "verified_date": datetime.date.today().isoformat()})
