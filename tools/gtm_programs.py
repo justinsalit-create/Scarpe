@@ -147,7 +147,7 @@ def quebec():
                             r"https://alimentsduquebec\.com/en/enterprises/[^<]+")
         except Exception:  # noqa: BLE001
             pass
-    pick = lambda pg: [h for h in re.findall(r'<a class="link" target="_blank" href="([^"]+)"', pg)  # noqa: E731
+    pick = lambda pg: [h for h in re.findall(r'<a class="link"\s+target="_blank"\s+href="([^"]+)"', pg)  # noqa: E731
                        if not SOCIAL.search(h)]
     return profiles(urls, "alimentsduquebec.com", lambda p: "Quebec", pick=pick)
 
