@@ -307,7 +307,7 @@ EXTRA_FOOD = re.compile(r"cake|bak|bread|patisser|chocolat|sweet|fudge|toffee|co
 
 PET_FOOD = re.compile(r"\b(raw dog|dog ?food|dog ?bakery|dog ?deli|doggy|pet ?foods?|petfood|pet supplies|canine|"
                       r"feline|animal feeds?|equine|horse feed|k9|for dogs|dog biscuits|paws? for)\b|pawsome|"
-                      r"rawdog|dogfood|petfood|doggydeli|dogdeli|dogbakery", re.I)
+                      r"rawdog|dogfood|petfood|doggydeli|dogdeli|dogbakery|cavies|guinea pig|rabbit food|horse treats", re.I)
 EXTRA_NOT = re.compile(r"\bcbd\b|sarms?\b|peptide|healthcare|coaching|golf|travel|packaging|entertainment|"
                        r"\btrust\b|apothecary|herbalis|shilajit|hair care|skin care|florist|flowers|discount store|"
                        r"development|consult|recruit|nad\+|engineer|dubai|\bpark\b|equipment|\bhire\b|technolog", re.I)
