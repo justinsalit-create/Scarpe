@@ -356,7 +356,8 @@ def status():
              "5. **Awards winner lists**: Good Food Awards winners 2011 to 2026 and Blas na hEireann directories; "
              "the winner's site is found by name and must read as a food maker. Exhausted.",
              "6. **Web Data Commons sites** (open research data from Common Crawl): food-word AU, NZ, IE and CA "
-             "domains, and food-word .com / .us domains placed by the address or phone on their own homepage, "
+             "domains, and food-word .com / .us and generic-TLD (.org, .net, .co, .shop...) domains placed by the "
+             "address or phone on their own homepage; the 2024-12 lookups first, then sites only in 2023-12 / 2022-12, "
              "crawled for an email on their own domain. Shops, venues, services and accessory sellers dropped; wine "
              "sites must read as wineries and whisky sites as distilleries. UK-addressed sites go to the UK lane.",
              "7. **TTB permittee lists** (US federal, public under FOIA, weekly): wine producers and blenders and "
