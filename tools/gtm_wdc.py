@@ -53,7 +53,10 @@ NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicat
                         r"nutrition|protein (store|shop|powders?)|supplements?|juice bar|fast ?food|awards\b|decorating supplies|health shop|"
                         r"marketing|nappy|engineering|private chef|bird ?food|coffee ?shop|\bagency\b|"
                         r"\bmusic\b|branding|beer ?pong|\bart\b|\bdesign\b|allergy test|hygiene|\bluge\b|\bchef\b|"
-                        r"phone|taprooms|gallery|card shop|spiking|accessor", re.I)
+                        r"phone|taprooms|gallery|card shop|spiking|accessor|association|industry|magazine|food ?bank|charity|"
+                        r"non-?profit|\bhair\b|cabinets?|renovation|remodel|electrical|food carts?|commissary|"
+                        r"drink ?(&|and) ?dine|ale ?house|nutritionist|creative studio|connections|drinkaware|"
+                        r"4 ?less|for ?less|eatdrinkcheap|buy wine", re.I)
 
 
 NOT_FOOD_PAGE = re.compile(r"clothing|clothes|childrenswear|baby ?wear|fabrics?\b|camping|glamping|caravan|"
@@ -344,7 +347,10 @@ def main():
                 name = re.split(r"\s+[|\-–:]\s+", title)[0][:80] if title else ""
                 if name.lower() in ("home", "homepage", "welcome", "shop", ""):
                     name = dom.split(".")[0].replace("-", " ").title()
-                if VENUE.search(title) or not gh.food_site(final, name) or gh.NON_FOOD.search(title):
+                if VENUE.search(title) or not gh.food_site(final, name) or gh.NON_FOOD.search(title) \
+                        or NOT_BRAND.search(title + " " + dom) or RETAIL.search(title + " " + dom) \
+                        or NOT_BRAND2.search(title + " " + dom) or not wine_ok(title + " " + dom) \
+                        or NOT_FOOD_PAGE.search(page_summary(home)):
                     continue
                 cc = TLD_COUNTRY[dom.rsplit(".", 1)[-1]]
                 em_known.update(good)
