@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gtm_hooks as gh  # noqa: E402
 import gtm_off  # noqa: E402
 import uk_brands as ub  # noqa: E402
-from londonfood import emails, overture, validate  # noqa: E402
+from londonfood import emails, http, overture, validate  # noqa: E402
 
 LIST = os.path.join(gh.CACHE, "overture_makers.json")
 DONE = os.path.join(gh.CACHE, "overture_done.jsonl")
@@ -171,6 +171,46 @@ def osm_list(kind="craft"):
     return rows
 
 
+AWARDS = os.path.join(gh.CACHE, "awards_list.json")
+US_STATES = {"Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA", "Colorado": "CO",
+             "Connecticut": "CT", "Delaware": "DE", "Florida": "FL", "Georgia": "GA", "Hawaii": "HI", "Idaho": "ID",
+             "Illinois": "IL", "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA",
+             "Maine": "ME", "Maryland": "MD", "Massachusetts": "MA", "Michigan": "MI", "Minnesota": "MN",
+             "Mississippi": "MS", "Missouri": "MO", "Montana": "MT", "Nebraska": "NE", "Nevada": "NV",
+             "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC",
+             "North Dakota": "ND", "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA",
+             "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX",
+             "Utah": "UT", "Vermont": "VT", "Virginia": "VA", "Washington": "WA", "West Virginia": "WV",
+             "Wisconsin": "WI", "Wyoming": "WY", "District of Columbia": "DC"}
+
+
+def awards_list():
+    """Good Food Awards winners, every year on the public winners pages (brand, website, city and state)."""
+    if os.path.exists(AWARDS):
+        return json.load(open(AWARDS))
+    import html as _html
+    rows, seen = [], set()
+    for year in range(2011, 2027):
+        try:
+            _, page = http.get(f"https://www.goodfoodfdn.org/awards/winners/{year}/", timeout=40)
+        except Exception:
+            continue
+        for w, n, place in re.findall(r'<a href="(https?://[^"]+)"[^>]*class="business-name">([^<]+)</a>\s*<br>\s*'
+                                      r'<span class="city-state[^"]*">([^<]*)</span>', page):
+            n = _html.unescape(n).strip()
+            if (n, w) in seen:
+                continue
+            seen.add((n, w))
+            city, _, st = _html.unescape(place).rpartition(",")
+            rows.append({"name": n, "leaf": "b2b_food_products", "website": w, "city": city.strip(),
+                         "region": US_STATES.get(st.strip(), st.strip()), "country": "US",
+                         "orig": f"award Good Food Awards winner {year}", "pass3": 1})
+        time.sleep(2)
+    json.dump(rows, open(AWARDS, "w"))
+    gh.log(f"Awards route: {len(rows)} Good Food Awards winners listed")
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
@@ -180,6 +220,7 @@ def main():
     ap.add_argument("--pass3", action="store_true")
     ap.add_argument("--osm", action="store_true")
     ap.add_argument("--osm-shops", action="store_true")
+    ap.add_argument("--awards", action="store_true")
     a = ap.parse_args()
     global PENDING
     if a.pass2:
@@ -190,12 +231,14 @@ def main():
         PENDING = os.path.join(gh.CACHE, "osm_pending.jsonl")
     if a.osm_shops:
         PENDING = os.path.join(gh.CACHE, "osm_shops_pending.jsonl")
+    if a.awards:
+        PENDING = os.path.join(gh.CACHE, "awards_pending.jsonl")
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = gh.known()
     done = {json.loads(l)["d"] for l in open(DONE)} if os.path.exists(DONE) else set()
     todo, seen = [], set()
-    for p in (osm_list("shop") if a.osm_shops else osm_list() if a.osm else makers3() if a.pass3 else makers2() if a.pass2 else makers()):
+    for p in (awards_list() if a.awards else osm_list("shop") if a.osm_shops else osm_list() if a.osm else makers3() if a.pass3 else makers2() if a.pass2 else makers()):
         d = ub.domain(p["website"])
         if not d or "." not in d or PAY_HOST.search(d) or d in seen or d in done or d in dom_known or ub.SKIP_HOST.search(d) \
                 or emails.is_aggregator(p["website"]) or CHAIN.search(p["name"]) or gh.GOV.search(p["name"]):
@@ -259,7 +302,8 @@ def main():
                           "city": p["city"], "country": p["country"], "category": LEAVES[p["leaf"]],
                           "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
                           "instagram": "", "kind": "brand", "hook_url": "",
-                          "found_via": (f"OpenStreetMap ({p['orig'][4:] if '=' in p['orig'] else 'craft=' + p['orig'][4:]})" if p.get("orig", "").startswith("osm ")
+                          "found_via": (p["orig"][6:] + " (goodfoodfdn.org)" if p.get("orig", "").startswith("award ") else
+                                        f"OpenStreetMap ({p['orig'][4:] if '=' in p['orig'] else 'craft=' + p['orig'][4:]})" if p.get("orig", "").startswith("osm ")
                                         else f"Overture Maps ({p.get('orig') or p['leaf']})") + "; email on the maker's own site",
                           "mx": "ok", "verified_date": datetime.date.today().isoformat()})
             found += 1
