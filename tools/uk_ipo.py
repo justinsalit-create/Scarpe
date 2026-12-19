@@ -28,6 +28,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gtm_ttb  # noqa: E402  (as-completed helper)
+import gtm_wdc  # noqa: E402  (page summary, non-food page words)
 import uk_brands as ub  # noqa: E402
 import uk_cc  # noqa: E402
 from londonfood import discover, emails, http, validate  # noqa: E402
@@ -40,7 +41,9 @@ FOOD_CLASSES = ("29", "30", "32", "33")
 COMPANY = re.compile(r"\b(limited|ltd|llp|plc|company|co\.?|cic)\b\.?", re.I)
 NOT_BRAND = re.compile(r"films?\b|\btv\b|television|sourcing|trading|ventures|enterprises|consult|media|"
                        r"restaurant|ramen|bar\b|reservations|wine merchants?|merchants|wholesale|cash (and|&) carry|"
-                       r"supermarket|pharma|cosmetic|clothing|property|estates?\b|investments?|software|marketing", re.I)
+                       r"supermarket|pharma|cosmetic|clothing|property|estates?\b|investments?|software|marketing|logistics|"
+                       r"same ?day|courier|freight|garden cent|equipment|pest|creative|refrigerat|candles?|"
+                       r"bazaar|junkies|interiors?|furniture|tableware|party|gifts?\b|fashion|london club", re.I)
 STRIP = re.compile(r"\b(limited|ltd|llp|plc|the|uk|group|holdings|trading|international|\(.*?\))\b\.?", re.I)
 
 
@@ -121,6 +124,25 @@ def domain_ok(site, o):
     return any(k and (k in label or label in k) for k in keys if len(k) >= 4) or any(w in label for w in words)
 
 
+FOOD_WORD = re.compile(r"\b(food|foods|drinks?|recipes?|ingredients?|chocolates?|coffee|beers?|ales?|gin|whisky|"
+                       r"wines?|ciders?|bakery|cakes?|cheeses?|honey|sauces?|spices?|snacks?|tea|teas|brewery|"
+                       r"distillery|roasters?|deli|butcher|flavou?rs?|tasty|delicious|vegan|gluten|organic|"
+                       r"juices?|meat|bread|biscuits?|fudge|jams?|chutney|preserves?|oils?|nuts|crisps|vineyard)\b",
+                       re.I)
+
+
+FOOD_DOMAIN = re.compile(r"whisk|rum|coffee|kaffe|vanilla|ingredient|vine|brew|gin|tea|food|bak|choc|spice|cider|"
+                         r"wine|distil|cheese|honey|sauce|snack|juice|drink|kitchen|pantry|deli|butcher|bread|cake",
+                         re.I)
+
+
+def food_site(text, label=""):
+    """The homepage has to read as food or drink: three distinct food words, or a food word in the
+    domain plus one on the page (script-heavy shops show little text)."""
+    n = len({m.lower() for m in FOOD_WORD.findall(text[:60_000])})
+    return n >= 3 or (n >= 1 and bool(FOOD_DOMAIN.search(label)))
+
+
 def find(o, dns):
     for d in candidates(o):
         if not dns.exists(d):
@@ -135,6 +157,10 @@ def find(o, dns):
             continue
         if emails.is_aggregator(final) or not domain_ok(final, o) or NOT_BRAND.search(
                 (re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I) or re.match("()", "")).group(1)):
+            continue
+        summ = gtm_wdc.page_summary(page)
+        if gtm_wdc.NOT_FOOD_PAGE.search(summ) or not food_site(
+                summ + " " + emails.visible_text(page), ub.domain(final).split(".")[0]):
             continue
         pages = [page]
         for link in emails.contact_links(page, final, limit=3):
