@@ -1,0 +1,280 @@
+"""Auto-GTM route 11: state, provincial and national "grown in / made in" food program member directories.
+
+Public member lists that give each member's own website (robots.txt checked; no forms, no logins, no private
+APIs):
+  kansas     From the Land of Kansas member list (one page)
+  alabama    Sweet Grown Alabama (member JSON embedded in the public finder page)
+  colorado   Colorado Proud product finder (profile pages carry the website)
+  quebec     Aliments du Quebec enterprises (sitemap -> profile pages)            -> CA
+  maine      Real Maine members (sitemap -> profile pages, crawl-delay 10)
+  minnesota  Minnesota Grown members (member URLs in the map data -> profile pages)
+  vermont    Vermont Fresh Network member list
+  wa_au      Buy West Eat Best (Western Australia) members                        -> AU
+  gfi        Good Food Ireland makers                                             -> IE
+
+The listed site is crawled live; a row ships only when the homepage reads as food or drink and is not a
+restaurant, shop or service, and the email is on that domain (MX-checked, deduped against both lanes).
+Research only: nothing is sent or submitted.
+"""
+import argparse
+import concurrent.futures as cf
+import datetime
+import html
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import gtm_hooks as gh  # noqa: E402
+import gtm_wdc  # noqa: E402
+import uk_brands as ub  # noqa: E402
+import uk_ipo  # noqa: E402
+from gtm_ttb import completed  # noqa: E402
+from londonfood import emails, http, validate  # noqa: E402
+
+DIR = os.path.join(gh.CACHE, "programs")
+UA = {"User-Agent": "foodcontacts-research/1.0"}
+SOCIAL = re.compile(r"facebook|instagram|twitter|x\.com|linkedin|tiktok|youtube|linktr|pinterest|google\.|"
+                    r"yelp|tripadvisor|wa\.me|mailto:|tel:", re.I)
+
+
+def fetch(url, delay=1.0):
+    time.sleep(delay)
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def text(s):
+    return html.unescape(re.sub(r"<[^>]+>", " ", s or "")).strip()
+
+
+def ext_links(page, own):
+    return [h for h in re.findall(r'href="(https?://[^"]+)"', page)
+            if own not in h and not SOCIAL.search(h)]
+
+
+def kansas():
+    url = "https://www.fromthelandofkansas.com/member/list"
+    page = fetch(url)
+    out = []
+    for block in re.split(r'<h2 class="h4', page)[1:]:
+        n = re.search(r'<a [^>]*href="/member/[^"]+">(.*?)</a>', block, re.S)
+        w = re.search(r'icon-communication-101.*?<a[^>]*target="_blank"[^>]*href="([^"]+)"', block, re.S) or \
+            re.search(r'<a[^>]*href="([^"]+)"[^>]*target="_blank"', block)
+        block = block.split("<h2", 1)[0]
+        town = re.search(r">\s*([^<>]*, KS)\s*<", block)
+        if n and w and not SOCIAL.search(w.group(1)):
+            out.append({"name": text(n.group(1)), "website": w.group(1),
+                        "city": town.group(1).strip() if town else "Kansas",
+                        "src": url})
+    return out
+
+
+def alabama():
+    url = "https://www.sweetgrownalabama.org/find-sweet-grown"
+    page = fetch(url)
+    i = page.find("[", page.find("var members"))
+    members, _ = json.JSONDecoder().raw_decode(page[i:])
+    out = []
+    for m in members:
+        site = (m.get("website") or "").strip()
+        if site:
+            site = site if site.startswith("http") else "https://" + site
+            out.append({"name": m["name"], "website": site, "city": f"{m.get('city') or ''}, AL".strip(", "),
+                        "src": url})
+    return out
+
+
+def profiles(urls, own, city_fn=None, delay=1.0, pick=None):
+    out = []
+    for u in urls:
+        try:
+            page = fetch(u, delay)
+        except Exception:  # noqa: BLE001
+            continue
+        t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S) or re.search(r"<title>(.*?)</title>", page, re.S)
+        links = pick(page) if pick else ext_links(page, own)
+        if t and links:
+            out.append({"name": text(t.group(1)).split(" | ")[0].split(" - ")[0], "website": links[0],
+                        "city": city_fn(page) if city_fn else "", "src": u})
+    return out
+
+
+def sitemap(url, pattern):
+    return re.findall(r"<loc>(" + pattern + r")</loc>", fetch(url))
+
+
+def colorado():
+    ids = []
+    for p in range(1, 8):
+        try:
+            page = fetch(f"https://coloradoproud.com/product-finder/?paged={p}")
+        except Exception:  # noqa: BLE001
+            break
+        new = [i for i in dict.fromkeys(re.findall(r"/business/\?bid=(business_profile_\d+)", page)) if i not in ids]
+        if not new:
+            break
+        ids += new
+    return profiles([f"https://coloradoproud.com/business/?bid={i}" for i in ids], "coloradoproud.com",
+                    lambda p: "Colorado")
+
+
+def quebec():
+    urls = []
+    for p in (1, 2, 3):
+        try:
+            urls += sitemap(f"https://alimentsduquebec.com/en/sitemaps-1-section-enterprises-2-sitemap-p{p}.xml",
+                            r"https://alimentsduquebec\.com/en/enterprises/[^<]+")
+        except Exception:  # noqa: BLE001
+            pass
+    pick = lambda pg: [h for h in re.findall(r'<a class="link" target="_blank" href="([^"]+)"', pg)  # noqa: E731
+                       if not SOCIAL.search(h)]
+    return profiles(urls, "alimentsduquebec.com", lambda p: "Quebec", pick=pick)
+
+
+def maine():
+    urls = []
+    for s in ("organization-sitemap.xml", "organization-sitemap2.xml"):
+        try:
+            urls += sitemap(f"https://realmaine.com/{s}", r"https://realmaine\.com/member/[^<]+")
+        except Exception:  # noqa: BLE001
+            pass
+    pick = lambda pg: [h for h in re.findall(r'fa-globe.*?<a[^>]*href="(https?://[^"]+)"', pg, re.S)  # noqa: E731
+                       if "realmaine" not in h and not SOCIAL.search(h)]
+    return profiles(urls, "realmaine.com", lambda p: "Maine", delay=10, pick=pick)
+
+
+def minnesota():
+    page = fetch("https://minnesotagrown.com/member/")
+    urls = list(dict.fromkeys(u.replace("\\/", "/") for u in
+                              re.findall(r'"url"\s*:\s*"(https?:\\?/\\?/minnesotagrown\.com\\?/member\\?/[^"]+)"', page)))
+    pick = lambda pg: [h for h in re.findall(r'<a[^>]*href="(https?://[^"]+)"[^>]*>\s*Visit Website', pg, re.S)]  # noqa: E731
+    return profiles(urls, "minnesotagrown.com", lambda p: "Minnesota", pick=pick)
+
+
+def vermont():
+    urls = []
+    for start in range(0, 400, 10):
+        try:
+            page = fetch(f"https://www.vermontfresh.net/search-members/member-list?start={start}")
+        except Exception:  # noqa: BLE001
+            break
+        new = [u for u in dict.fromkeys(re.findall(r'href="(/search-members/member-list/member/[^"]+)"', page))
+               if u not in urls]
+        if not new:
+            break
+        urls += new
+    pick = lambda pg: re.findall(r"<strong>Website:</strong>\s*(https?://[^\s<]+)", pg)  # noqa: E731
+    return profiles(["https://www.vermontfresh.net" + u for u in urls], "vermontfresh.net",
+                    lambda p: "Vermont", pick=pick)
+
+
+def wa_au():
+    urls = []
+    for p in range(1, 40):
+        try:
+            page = fetch(f"https://www.buywesteatbest.org.au/members/page/{p}/")
+        except Exception:  # noqa: BLE001
+            break
+        new = [u for u in dict.fromkeys(re.findall(r'href="(https://www\.buywesteatbest\.org\.au/members/[a-z0-9-]+/)"',
+                                                   page)) if u not in urls and "/page/" not in u]
+        if not new:
+            break
+        urls += new
+    return profiles(urls, "buywesteatbest.org.au", lambda p: "Western Australia")
+
+
+def gfi():
+    page = fetch("https://goodfoodireland.ie/the-makers/")
+    urls = [u for u in dict.fromkeys(re.findall(r'href="(https://goodfoodireland\.ie/[a-z0-9-]+/)"', page))
+            if not re.search(r"/(the-makers|about|contact|category|tag|blog|shop|cart|account)", u)]
+    return profiles(urls, "goodfoodireland.ie", lambda p: "Ireland")
+
+
+SOURCES = {
+    "kansas": (kansas, "US", "From the Land of Kansas members"),
+    "alabama": (alabama, "US", "Sweet Grown Alabama members"),
+    "colorado": (colorado, "US", "Colorado Proud members"),
+    "quebec": (quebec, "CA", "Aliments du Quebec enterprises"),
+    "maine": (maine, "US", "Real Maine members"),
+    "minnesota": (minnesota, "US", "Minnesota Grown members"),
+    "vermont": (vermont, "US", "Vermont Fresh Network members"),
+    "wa_au": (wa_au, "AU", "Buy West Eat Best members"),
+    "gfi": (gfi, "IE", "Good Food Ireland makers"),
+}
+
+
+def check(e):
+    site = e["website"]
+    if SOCIAL.search(site) or not site.startswith("http"):
+        return e, None
+    try:
+        final, page = http.get(site, timeout=15)
+    except Exception:  # noqa: BLE001
+        return e, None
+    summ = gtm_wdc.page_summary(page)
+    if emails.is_aggregator(final) or gtm_wdc.NOT_FOOD_PAGE.search(summ) or gtm_wdc.VENUE.search(summ) or \
+            gtm_wdc.NOT_BRAND2.search(e["name"] + " " + summ) or gtm_wdc.RETAIL.search(summ):
+        return e, None
+    if not uk_ipo.food_site(summ + " " + emails.visible_text(page), ub.domain(final).split(".")[0]):
+        return e, None
+    rec = ub.crawl(final)
+    return e, (rec if rec and rec["status"] == "ok" else None)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--source", required=True, choices=sorted(SOURCES))
+    ap.add_argument("--workers", type=int, default=16)
+    a = ap.parse_args()
+    os.makedirs(DIR, exist_ok=True)
+    loader, country, label = SOURCES[a.source]
+    cache = os.path.join(DIR, f"{a.source}.json")
+    entries = json.load(open(cache)) if os.path.exists(cache) else loader()
+    json.dump(entries, open(cache, "w"))
+    gh.log(f"Program route ({a.source}): {len(entries)} members with a website")
+    mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
+    g_em, g_dom = gh.known()
+    u_em, u_dom = ub.known()
+    em_known, dom_known = g_em | u_em, g_dom | u_dom
+    batch, stats = [], {"listed": len(entries), "ok": 0, "new": 0}
+    with cf.ThreadPoolExecutor(a.workers) as ex:
+        for e, rec in completed(ex, check, entries, a.workers * 2, time.time() + 6 * 3600):
+            if not rec:
+                continue
+            stats["ok"] += 1
+            d = ub.domain(rec["final"])
+            if d in dom_known:
+                continue
+            src = {}
+            for em, purl in rec["found"]:
+                src.setdefault(emails.clean(em) or "", purl)
+            good = [x for x in src if x and (x.split("@")[1] == d or x.split("@")[1].endswith("." + d))
+                    and not emails.NO_OUTREACH.search(x) and not gh.HR.search(x) and x not in em_known
+                    and not gh.PLACEHOLDER.search(x)]
+            good = [x for x in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(x) == "valid"]
+            if not good:
+                continue
+            em_known.update(good)
+            dom_known.add(d)
+            stats["new"] += 1
+            batch.append({"name": e["name"], "email": good[0], "website": rec["final"].split("?")[0].split("#")[0],
+                          "city": e.get("city", ""), "country": country, "category": "food producer",
+                          "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
+                          "instagram": "", "kind": "brand", "hook_url": "",
+                          "found_via": f"{label} ({e['src']}); website listed by the program; email on own site",
+                          "mx": "ok", "verified_date": datetime.date.today().isoformat()})
+            if len(batch) >= 100:
+                gh.write_round(batch, label)
+                batch = []
+    if batch:
+        gh.write_round(batch, label)
+    gh.log(f"Program route done ({a.source}): {stats}")
+
+
+if __name__ == "__main__":
+    main()
