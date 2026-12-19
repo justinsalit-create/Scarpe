@@ -50,7 +50,8 @@ NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicat
                         r"\bpaw|companion|network|\bdirect\b|buy ?wines?|wines? ?online|winestore|wine ?(cow|envy|valet|"
                         r"station|square|central|republic|divine|wave|plus)|club\b|subscription box|gift baskets?|"
                         r"hampers?|vouchers?|equipment|packaging|soaps?\b|woollens|glass(es|ware)?\b|travel kits?|machines?\b|"
-                        r"nutrition|protein (store|shop|powders?)|supplements?|juice bar|fast ?food|awards\b|decorating supplies|health shop", re.I)
+                        r"nutrition|protein (store|shop|powders?)|supplements?|juice bar|fast ?food|awards\b|decorating supplies|health shop|"
+                        r"marketing|nappy|engineering|private chef|bird ?food|coffee ?shop|\bagency\b", re.I)
 
 
 NOT_FOOD_PAGE = re.compile(r"clothing|clothes|childrenswear|baby ?wear|fabrics?\b|camping|glamping|caravan|"
@@ -80,6 +81,7 @@ def best_name(title, d):
     label = re.sub(r"[^a-z0-9]", "", d.split(".")[0].lower())
     for seg in re.split(r"\s+[|\-–—:•]\s+|\s*[|–—•]\s*", title):
         seg = re.sub(r"^(welcome to|home of|shop)\s+", "", seg.strip(" -"), flags=re.I)
+        seg = re.sub(r"\s+(I|l)\s+(Home|Shop)$|\s+Home$", "", seg)
         comp = re.sub(r"[^a-z0-9]", "", seg.lower())
         hit = sum(len(w) for w in re.findall(r"[a-z0-9]+", seg.lower()) if len(w) >= 3 and w in label)
         # The segment must be mostly the brand: not a tagline that only contains the domain word
@@ -94,7 +96,7 @@ SUFFIX = ("roasters", "roastery", "coffee", "tea", "teas", "wines", "wine", "win
           "farms", "farm", "bakery", "bakehouse", "honey", "cakes", "kitchen", "chocolates", "chocolate", "brewing",
           "brewery", "distillery", "spirits", "kombucha", "co", "company", "organics", "organic", "nuts", "market",
           "seafoods", "seafood", "sauces", "spices", "creamery", "dairy", "drinks", "juice", "estate", "family",
-          "biscuits", "beers", "brews")
+          "biscuits", "beers", "brews", "water", "patisserie", "pantry", "kitchen", "snacks", "larder")
 
 
 def _split_label(w):
