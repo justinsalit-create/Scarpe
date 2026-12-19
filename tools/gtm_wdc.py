@@ -30,10 +30,46 @@ DONE = os.path.join(DIR, "done.json")
 PENDING = os.path.join(gh.CACHE, "wdc_pending.jsonl")
 VENUE = re.compile(r"\b(restaurant|cafe|café|bistro|bar & grill|pub\b|hotel|motel|book a table|reservations?|"
                    r"takeaway|pizzeria|wedding venue|accommodation)\b", re.I)
-CAT = [("coffee roaster", r"coffee|roast"), ("chocolate maker", r"choc|cocoa|confection|candy|lolly|fudge"),
-       ("brewery", r"brew|beer|ale\b"), ("distillery", r"distill|gin\b|whisk|vodka|rum\b|spirit"),
-       ("winery", r"wine|vineyard|winery|estate"), ("cidery", r"cider"), ("tea brand", r"\btea"),
+CAT = [("coffee roaster", r"coffee|roast"), ("chocolate maker", r"choc|cocoa|confection|candy|lolly|lollies|fudge"),
+       ("brewery", r"brew|beer"), ("distillery", r"distill|\bgin\b|whisk|vodka|\brum\b"),
+       ("winery", r"wine|vineyard|winery"), ("cidery", r"cider"), ("tea brand", r"\btea"),
        ("food maker", r".")]
+NOT_BRAND = re.compile(r"pickleball|grooming|mutts|\bpets?\b|\bdogs?\b|\bcats?\b|fish feed|prawn feed|animal feed|"
+                       r"stock ?feed|apothecary|gardening|catering|caterer|traiteur|\bclub\b|functions|transformation|"
+                       r"coaching|grocery|groceries|supermarket|chinese food|restaurant|takeaway|order delivery", re.I)
+
+
+def best_name(title, d):
+    """The brand name: the title segment that matches the domain, else a name built from the domain."""
+    import html as _html
+    title = _html.unescape(_html.unescape(title or "")).strip()
+    label = re.sub(r"[^a-z0-9]", "", d.split(".")[0].lower())
+    for seg in re.split(r"\s+[|\-–—:•]\s+|\s*[|–—•]\s*", title):
+        seg = re.sub(r"^(welcome to|home of|shop)\s+", "", seg.strip(" -"), flags=re.I)
+        comp = re.sub(r"[^a-z0-9]", "", seg.lower())
+        if 2 < len(seg) <= 60 and comp and (comp in label or label in comp or any(
+                len(w) >= 4 and w in label for w in re.findall(r"[a-z0-9]+", seg.lower())
+                if w not in ("coffee", "wine", "wines", "food", "foods", "shop", "online", "home", "best", "buy"))):
+            return seg
+    return " ".join(_split_label(w) for w in d.split(".")[0].split("-"))
+
+
+SUFFIX = ("roasters", "roastery", "coffee", "tea", "teas", "wines", "wine", "winery", "vineyards", "foods", "food",
+          "farms", "farm", "bakery", "bakehouse", "honey", "cakes", "kitchen", "chocolates", "chocolate", "brewing",
+          "brewery", "distillery", "spirits", "kombucha", "co", "company", "organics", "organic", "nuts", "market",
+          "seafoods", "seafood", "sauces", "spices", "creamery", "dairy", "drinks", "juice", "estate")
+
+
+def _split_label(w):
+    """moyeecoffee -> Moyee Coffee; meadowcreekfarms -> Meadowcreek Farms (one or two known end words)."""
+    tail = []
+    for _ in range(2):
+        hit = next((x for x in SUFFIX if w.endswith(x) and len(w) > len(x) + 2), None)
+        if not hit:
+            break
+        tail.insert(0, hit.capitalize() if hit != "co" else "Co")
+        w = w[:-len(hit)]
+    return " ".join([w.capitalize()] + tail)
 
 
 def parts(cls):
@@ -88,17 +124,16 @@ def crawl_domains(a):
             if rec["status"] != "ok" or ub.domain(rec["final"]) != d:
                 continue
             title = rec.get("title") or ""
-            name = re.split(r"\s+[|\-–:]\s+", title)[0][:80].strip() if title else ""
-            if name.lower() in ("home", "homepage", "welcome", "shop", "home page", ""):
-                name = d.split(".")[0].replace("-", " ").title()
-            if VENUE.search(title) or gh.NON_FOOD.search(title + " " + name):
+            name = best_name(title, d)
+            if VENUE.search(title + " " + d.replace("-", " ")) or re.search(r"bistro|brasserie|tavern|eatery", d) \
+                    or gh.NON_FOOD.search(title + " " + name) or NOT_BRAND.search(title + " " + d):
                 continue
             src = {}
             for e, purl in rec["found"]:
                 src.setdefault(emails.clean(e) or "", purl)
             good = [e for e in src if e and (e.split("@")[1] == d or e.split("@")[1].endswith("." + d))
                     and not emails.NO_OUTREACH.search(e) and not gh.HR.search(e) and e not in em_known
-                    and not gh.PLACEHOLDER.search(e)]
+                    and not gh.PLACEHOLDER.search(e) and "@www." not in e]
             good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
             if not good or not gh.food_site(rec["final"], name):
                 continue
