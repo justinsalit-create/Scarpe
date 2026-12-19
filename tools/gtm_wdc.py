@@ -49,12 +49,16 @@ WINE_MAKER = re.compile(r"winery|vineyards?|cellar door|winemak|wine estate|\bes
 NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicators|journeys|(wine|food|brewery|beer) tours?\b|\bcards?\b|"
                         r"\bpaw|companion|network|\bdirect\b|buy ?wines?|wines? ?online|winestore|wine ?(cow|envy|valet|"
                         r"station|square|central|republic|divine|wave|plus)|club\b|subscription box|gift baskets?|"
-                        r"hampers?|vouchers?|equipment|packaging", re.I)
+                        r"hampers?|vouchers?|equipment|packaging|soaps?\b|woollens|glass(es|ware)?\b|travel kits?|machines?\b|"
+                        r"nutrition|protein|supplements?|juice bar|fast ?food|awards\b|decorating supplies|health shop", re.I)
 
 
 def wine_ok(text):
     """Wine-word sites must read as a winery (vineyard, cellar door, winemaker), not a shop or service."""
-    return not re.search(r"wine", text, re.I) or bool(re.search(r"winery|vineyard|cellar door|winemak", text, re.I))
+    if re.search(r"wine", text, re.I) and not re.search(r"winery|vineyard|cellar door|winemak", text, re.I):
+        return False
+    # Spirit-word sites must read as a distillery, not a bottle shop, glassware or gift seller.
+    return not re.search(r"whiske?y|rum shop|spirits? (shop|safe|store)", text, re.I) or bool(re.search(r"distill", text, re.I))
 
 
 def best_name(title, d):
