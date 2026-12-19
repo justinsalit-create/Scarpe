@@ -228,7 +228,7 @@ def blas_list():
                 if not name:
                     continue
                 seen.add(dom)
-                rows.append({"name": name.title().replace("’S", "’s").replace("'S", "'s"), "leaf": "b2b_food_products",
+                rows.append({"name": name.title().replace("’S", "’s").replace("'S", "'s").strip(), "leaf": "b2b_food_products",
                              "website": "https://" + dom.removeprefix("www.") + "/", "city": city, "region": "",
                              "country": "IE", "orig": "award Blas na hEireann Irish Food Awards winner or finalist",
                              "pass3": 1, "award_src": "irishfoodawards.com"})
