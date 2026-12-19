@@ -283,8 +283,15 @@ def write_round(rows, what="fresh-hook contacts"):
     lk = open("/tmp/gtm_round.lock", "w")
     fcntl.flock(lk, fcntl.LOCK_EX)  # two GTM routes write rounds side by side
     em, dom = known()  # other lanes write while a run is going: recheck at write time
-    rows = [r for r in rows if r["email"].lower() not in em and ub.domain(r["website"]) not in dom
-            and not PLACEHOLDER.search(r["email"])]
+    fresh = []
+    for r in rows:  # also dedupe inside the batch (rows reloaded from a pending queue are not in a run's sets)
+        e, d = r["email"].lower(), ub.domain(r["website"])
+        if e in em or d in dom or PLACEHOLDER.search(r["email"]):
+            continue
+        em.add(e)
+        dom.add(d)
+        fresh.append(r)
+    rows = fresh
     if not rows:
         lk.close()
         return
