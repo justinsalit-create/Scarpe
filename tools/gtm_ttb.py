@@ -42,7 +42,8 @@ EXTRA = {"winery": ("winery", "wines", "vineyards", "vineyard", "cellars", "wine
 COLUMBUS_ZIP = re.compile(r"^(43[0-3]\d\d|437\d\d|456\d\d)$")
 NOT_PRODUCER = re.compile(r"\b(liquor|wine (shop|store|bar)|bottle shop|grocery|market|supermarket|kroger|"
                           r"walmart|costco|total wine|trader joe|bevmo|airport|hotel|casino|services|bottling|tank space|"
-                          r"custom crush|connection|logistics|storage|warehouse)\b", re.I)
+                          r"custom crush|connection|logistics|storage|warehouse|nutrition|supplements?|mansion|bottles|"
+                          r"distributors?|distributing|imports?|importers?|brokers?|consulting|laborator(y|ies)|analytical)\b", re.I)
 
 
 def completed(ex, fn, items, width, deadline):
