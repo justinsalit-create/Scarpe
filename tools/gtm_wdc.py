@@ -50,7 +50,7 @@ NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicat
                         r"\bpaw|companion|network|\bdirect\b|buy ?wines?|wines? ?online|winestore|wine ?(cow|envy|valet|"
                         r"station|square|central|republic|divine|wave|plus)|club\b|subscription box|gift baskets?|"
                         r"hampers?|vouchers?|equipment|packaging|soaps?\b|woollens|glass(es|ware)?\b|travel kits?|machines?\b|"
-                        r"nutrition|protein|supplements?|juice bar|fast ?food|awards\b|decorating supplies|health shop", re.I)
+                        r"nutrition|protein (store|shop|powders?)|supplements?|juice bar|fast ?food|awards\b|decorating supplies|health shop", re.I)
 
 
 def wine_ok(text):
