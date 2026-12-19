@@ -35,6 +35,18 @@ def makers(country, kind="craft"):
     path = os.path.join(CACHE, f"{pre}{country}.json")
     if os.path.exists(path):
         return json.load(open(path))
+    if country == "GB":  # 1.5 degree tiles (a whole-GB query times out); neighbours are dropped later by postcode
+        out = []
+        lat = 49.8
+        while lat < 60.9:
+            lon = -8.7
+            while lon < 1.9:
+                box = f"({lat:.1f},{lon:.1f},{lat + 1.5:.1f},{lon + 1.5:.1f})"
+                out += _fetch("", f"{pre}GB_{lat:.1f}_{lon:.1f}", tag, vals, box)
+                lon += 1.5
+            lat += 1.5
+        json.dump(out, open(path, "w"))
+        return out
     if country in SUBDIV:
         out = []
         for sub in SUBDIV[country].split():
@@ -46,12 +58,12 @@ def makers(country, kind="craft"):
     return out
 
 
-def _fetch(area, label, tag="craft", vals=CRAFTS):
+def _fetch(area, label, tag="craft", vals=CRAFTS, sel="(area.a)"):
     path = os.path.join(CACHE, f"part_{label}.json")
     if os.path.exists(path):
         return json.load(open(path))
     q = (f'[out:json][timeout:600];{area}'
-         f'(nwr(area.a)["{tag}"~"^({vals})$"]["website"];nwr(area.a)["{tag}"~"^({vals})$"]["contact:website"];);'
+         f'(nwr{sel}["{tag}"~"^({vals})$"]["website"];nwr{sel}["{tag}"~"^({vals})$"]["contact:website"];);'
          f'out tags;')
     last = None
     for url in URLS * 2:
