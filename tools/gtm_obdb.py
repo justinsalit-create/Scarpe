@@ -67,8 +67,11 @@ def name_ok(name, site):
         or (len(initials) >= 3 and label.startswith(initials)))
 
 
+NOT_NAME = re.compile(r"hotel|golf|course|resort|casino|\bcafe\b|café|college|university|airport", re.I)
+
+
 def wanted(b):
-    return (b.get("website_url") and b.get("brewery_type") not in SKIP_TYPES
+    return (b.get("website_url") and b.get("brewery_type") not in SKIP_TYPES and not NOT_NAME.search(b["name"])
             and not SKIP_HOST.search(b["website_url"])
             and (b.get("country") in GTM_COUNTRIES or b.get("country") in UK_COUNTRIES))
 
