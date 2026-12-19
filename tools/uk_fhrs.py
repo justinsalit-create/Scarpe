@@ -31,6 +31,48 @@ SKIP_NAME = re.compile(r"\b(school|academy|hospital|nhs|prison|council|church|cl
                        r"domino|pizza hut|costa|starbucks|unit \d|ltd t/a)\b", re.I)
 
 
+# Second FHRS pass (Dec 19): other food retailers, distributors, mobile caterers and home or other catering
+# premises (home bakers and cake makers register here), picked by a maker or speciality-food name.
+TYPES2 = {4613: "Speciality food", 7: "Food producer", 7846: "Food producer", 7841: "Bakery"}
+LIST2 = os.path.join(ub.CACHE, "fhrs2_makers.json")
+FHRS2_NAME = re.compile(r"\bfoods\b|roast(ers|ery)|chocolat|confection|sauces?\b|\bdrinks\b|beverage|distill|"
+                        r"brew(ing|ery|ers)\b|kombucha|granola|snacks\b|preserves|jerky|charcuter|creamery|condiment|"
+                        r"seasoning|bakery|bakehouse|\bbakes\b|\bcakes?\b|cake co|brownies?|cookies?|patisserie|"
+                        r"delicatessen|\bdeli\b|cheese|butchers?\b|fishmonger|sweets?\b|fudge|tea merchant|"
+                        r"coffee co|farm shop|greengrocer|\bhoney\b|\bjams?\b|chutney|spices?\b|gin\b|cider|"
+                        r"wines?\b|vineyard|dairy|ice cream|gelato|macarons?|biscuits?|treats?\b|pantry|larder", re.I)
+FHRS2_NOT = re.compile(r"restaurant|\bcafe\b|caf\u00e9|takeaway|take away|pizza|kebab|chips|\bpub\b|\bbar\b|"
+                       r"hotel|\binn\b|tandoori|curry|balti|chinese|school|nursery|care|hospital|club|church|"
+                       r"centre|center|garage|petrol|service station|newsagent|convenience|off licen|express|"
+                       r"local\b|stores?\b|mini ?market|supermarket", re.I)
+
+
+def makers2():
+    if os.path.exists(LIST2):
+        return json.load(open(LIST2))
+    out = []
+    for t in TYPES2:
+        n = 1
+        while True:
+            _, body = http.get(API.format(t=t, n=n), timeout=120, headers={"x-api-version": "2"}, max_bytes=60_000_000)
+            est = json.loads(body).get("establishments", [])
+            for e in est:
+                nm = (e.get("BusinessName") or "").strip()
+                if not FHRS2_NAME.search(nm) or FHRS2_NOT.search(nm):
+                    continue
+                area = next((e.get(k) for k in ("AddressLine4", "AddressLine3", "AddressLine2") if e.get(k)), "")
+                out.append({"name": nm, "postcode": e.get("PostCode") or "",
+                            "phone": e.get("Phone") or "", "area": area.strip(), "type": t,
+                            "address": ", ".join(x for x in (e.get(f"AddressLine{i}") for i in range(1, 5)) if x),
+                            "id": e.get("FHRSID")})
+            if len(est) < 1000:
+                break
+            n += 1
+            time.sleep(1)
+    json.dump(out, open(LIST2, "w"))
+    return out
+
+
 def makers():
     if os.path.exists(LIST):
         return json.load(open(LIST))
@@ -284,11 +326,11 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--source", choices=["fhrs", "ae", "ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "ch10", "ch11", "ch12"], default="fhrs")
+    ap.add_argument("--source", choices=["fhrs", "ae", "ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "ch10", "ch11", "ch12", "fhrs2"], default="fhrs")
     a = ap.parse_args()
     ch = a.source in ("ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "ch10", "ch11", "ch12")
     global DONE
-    if ch or a.source == "ae":
+    if ch or a.source in ("ae", "fhrs2"):
         DONE = os.path.join(ub.CACHE, f"{a.source}_done.jsonl")
     t0 = time.time()
     discover.configure(city_word="", country_code="44")
@@ -296,7 +338,7 @@ def main():
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = [m for m in (approved_establishments() if a.source == "ae" else ch_companies(CH12_SIC, CH12_LIST) if a.source == "ch12" else ch_companies(CH11_SIC, CH11_LIST) if a.source == "ch11" else ch_companies(CH10_SIC, CH10_LIST) if a.source == "ch10" else ch_companies(CH9_SIC, CH9_LIST) if a.source == "ch9" else ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
+    allm = [m for m in (approved_establishments() if a.source == "ae" else makers2() if a.source == "fhrs2" else ch_companies(CH12_SIC, CH12_LIST) if a.source == "ch12" else ch_companies(CH11_SIC, CH11_LIST) if a.source == "ch11" else ch_companies(CH10_SIC, CH10_LIST) if a.source == "ch10" else ch_companies(CH9_SIC, CH9_LIST) if a.source == "ch9" else ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
@@ -331,6 +373,8 @@ def main():
            "Companies House food/drink wholesaler, specialist retailer or lifestyle maker, website verified by postcode"
            if a.source == "ch2" else
            "Companies House food/drink manufacturer (SIC 10/11), website verified by postcode" if ch else
+           "FSA food hygiene register, food retailer, distributor or home baker (website verified by postcode)"
+           if a.source == "fhrs2" else
            "FSA food hygiene register (website verified by postcode)")
     ub.log(f"{label} route: {len(allm)} food makers listed; {len(todo)} to look up")
     pending = os.path.join(ub.CACHE, f"{a.source}_pending.jsonl")
@@ -370,7 +414,7 @@ def main():
             dom_known.update({d, ub.domain(rec["final"])})
             url = urllib.parse.urlunparse(urllib.parse.urlparse(rec["final"])._replace(query="", fragment=""))
             batch.append({"brand": re.sub(r"\s+(Limited|Ltd\.?|Plc|Llp)$", "", m["name"].title() if m["name"].isupper() else m["name"], flags=re.I), "website": url, "email": good[0], "other_emails": "; ".join(good[1:4]),
-                          "category": m.get("sic") or TYPES[m["type"]], "city": m["area"].title(), "region": "", "country": "UK",
+                          "category": m.get("sic") or TYPES.get(m["type"]) or TYPES2[m["type"]], "city": m["area"].title(), "region": "", "country": "UK",
                           "postcode": m["postcode"], "phone": m["phone"], "source_url": src.get(good[0], url),
                           "found_via": via, "mx": "ok",
                           "verified_date": datetime.date.today().isoformat()})
