@@ -51,12 +51,15 @@ NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicat
                         r"station|square|central|republic|divine|wave|plus)|club\b|subscription box|gift baskets?|"
                         r"hampers?|vouchers?|equipment|packaging|soaps?\b|woollens|glass(es|ware)?\b|travel kits?|machines?\b|"
                         r"nutrition|protein (store|shop|powders?)|supplements?|juice bar|fast ?food|awards\b|decorating supplies|health shop|"
-                        r"marketing|nappy|engineering|private chef|bird ?food|coffee ?shop|\bagency\b", re.I)
+                        r"marketing|nappy|engineering|private chef|bird ?food|coffee ?shop|\bagency\b|"
+                        r"\bmusic\b|branding|beer ?pong|\bart\b|\bdesign\b|allergy test|hygiene|\bluge\b|\bchef\b|"
+                        r"phone|taprooms|gallery|card shop|spiking|accessor", re.I)
 
 
 NOT_FOOD_PAGE = re.compile(r"clothing|clothes|childrenswear|baby ?wear|fabrics?\b|camping|glamping|caravan|"
                            r"holiday (cottage|let|home)s?|food ?banks?|charity|jewellery|jewelry|skincare|cosmetics|"
-                           r"wedding venue|self[- ]catering", re.I)
+                           r"wedding venue|self[- ]catering|mobile phone|music|art gallery|gift shop|drink spiking|"
+                           r"design agency|branding agency|training course|private chef|caribbean cuisine|taprooms", re.I)
 
 
 def page_summary(html):
