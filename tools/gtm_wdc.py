@@ -39,6 +39,12 @@ NOT_BRAND = re.compile(r"pickleball|grooming|mutts|\bpets?\b|\bdogs?\b|\bcats?\b
                        r"coaching|grocery|groceries|supermarket|chinese food|restaurant|takeaway|order delivery", re.I)
 
 
+RETAIL = re.compile(r"liquor|wine ?(&|and) ?spirits|wine (shop|store|merchants?|cellar)|fine wines?\b|bottle ?shop|"
+                    r"\bgrocer|grocery|health food (shop|store)|supermarket|marketplace|coffee ?house|espresso bar|"
+                    r"tea ?house|tea ?room|food ?box|meal kit|\bdeli\b|convenience|\bwine bar|whisky merchants?|"
+                    r"spirits merchants?|beer (shop|store)|craft beer store|wine online", re.I)
+
+
 def best_name(title, d):
     """The brand name: the title segment that matches the domain, else a name built from the domain."""
     import html as _html
@@ -99,10 +105,9 @@ def country_of(text):
         return "CA"
     if re.search(rf",\s*({US_ST})\.?\s+\d{{5}}(-\d{{4}})?\b", t):
         return "US"
-    if re.search(r"\+61[\s\d]|\b(NSW|VIC|QLD|WA|SA|TAS|ACT|NT)\s+\d{4}\b", t):
+    if re.search(r"\b(NSW|VIC|QLD|WA|SA|TAS|ACT|NT)\s+\d{4}\b", t) and re.search(r"\+61|Australia", t):
         return "AU"
-    if re.search(r"\+64[\s\d]|\b(Auckland|Wellington|Christchurch|Hamilton|Tauranga|Dunedin|Nelson|Napier|Queenstown|"
-                 r"Whangarei|Rotorua|Palmerston North)\b[^.\n]{0,40}\b\d{4}\b", t):
+    if re.search(r"\+64[\s\d]", t) and re.search(r"New Zealand|\bNZ\b", t):
         return "NZ"
     if re.search(r"\+353[\s\d]|\b[AC-FHKNPRTV-Y]\d{2}\s?[0-9AC-FHKNPRTV-Y]{4}\b.*Ireland|Co\. (Cork|Kerry|Clare|Galway|Mayo|Donegal|Wexford|Wicklow|Kilkenny|Tipperary|Limerick|Waterford|Meath|Louth|Kildare)", t):
         return "IE"
@@ -151,7 +156,8 @@ def crawl_domains(a):
             title = rec.get("title") or ""
             name = best_name(title, d)
             if VENUE.search(title + " " + d.replace("-", " ")) or re.search(r"bistro|brasserie|tavern|eatery", d) \
-                    or gh.NON_FOOD.search(title + " " + name) or NOT_BRAND.search(title + " " + d):
+                    or gh.NON_FOOD.search(title + " " + name) or NOT_BRAND.search(title + " " + d) \
+                    or RETAIL.search(title + " " + d.replace("-", " ")):
                 continue
             src = {}
             for e, purl in rec["found"]:
