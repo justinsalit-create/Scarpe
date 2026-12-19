@@ -64,7 +64,8 @@ NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicat
                         r"drinks van|beer bike|advocacy|dining|charters?\b|matters\b|cupboard|bath (and|&) body|\bpr\b|foodpr|"
                         r"soup kitchen|on the edge|foodbuy|photos|delivery\b|food market|plaice|takeaway|arcade|food ?hub|kebab|"
                         r"food ?security|collaborative|food ?trucks|\bnews\b|certification|courses?\b|\blab\b|kids\b|"
-                        r"foodsafe|chefs\b|reptile|kitchen (and|&) bar|systems\b", re.I)
+                        r"foodsafe|chefs\b|reptile|kitchen (and|&) bar|systems\b|e-?juice|vape|livestock|furniture|"
+                        r"associates|portal\b|food cent(er|re)|ministry|food pantry|food ?share|justice|sommselect", re.I)
 
 
 NOT_FOOD_PAGE = re.compile(r"clothing|clothes|childrenswear|baby ?wear|fabrics?\b|camping|glamping|caravan|"
@@ -317,7 +318,7 @@ def parts_uk(cls):
     return want
 
 
-GENERIC = ("org", "net", "co", "shop", "coffee", "info", "store", "wine", "cafe", "biz", "online", "io", "me",
+GENERIC = ("net", "co", "shop", "coffee", "info", "store", "wine", "cafe", "biz", "online", "io", "me",
            "bio", "kitchen", "beer", "farm", "london", "scot", "wales", "cymru", "tea", "pizza", "cooking", "bar",
            "vin", "organic", "eco", "food", "recipes", "delivery", "restaurant", "health", "life", "world", "global")
 
