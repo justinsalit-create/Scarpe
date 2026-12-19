@@ -201,6 +201,18 @@ CH11_NOT = re.compile(r"\bgas(es)?\b|water|filter|softener|scales?\b|component|f
                       r"cellar service|expedition|whiskers|orchard (crown|fast)|dry ice|chef|farm and country|"
                       r"\bbaker\b|grain &|grain and|plane|fabrics?|textile|interiors?", re.I)
 
+# Twelfth pass (Dec 19): product brands registered under restaurant and takeaway codes (56101-56103), picked by a
+# maker name (foods, roasters, chocolate, sauces, drinks, ...); plain restaurants and cafes are left out.
+CH12_LIST = os.path.join(ub.CACHE, "ch12_food_brands.json")
+CH12_SIC = re.compile(r"^(56101|56102|56103) ")
+CH12_NAME = re.compile(r"\bfoods\b|roast(ers|ery)|chocolat|confection|sauces?\b|spices?\b|\bdrinks\b|beverage|"
+                       r"distill|brew(ing|ery|ers)|kombucha|granola|snacks\b|preserves|\bhoney\b|gelato|ice ?cream|"
+                       r"bakehouse|patisserie|\bteas?\b|coffee co|coffee company|juice co|smokehouse|jerky|charcuter|"
+                       r"cheese|creamery|pickle|chutney|condiment|seasoning|provisions", re.I)
+CH12_NOT = re.compile(r"restaurant|cafe|caf\u00e9|bistro|grill|takeaway|take away|pizzeria|kebab|chippy|fish (and|&) chips|"
+                      r"diner|tavern|\binn\b|\bpub\b|\bbar\b|lounge|tandoori|curry|buffet|brasserie|canteen|"
+                      r"holdings|propert|management|investment|services", re.I)
+
 
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
     """Active companies with a food or drink manufacturing SIC code (10xxx, 11xxx) from Companies House Basic
@@ -243,6 +255,9 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
                     continue
                 if path == CH10_LIST and (CH3_INDUSTRIAL.search(nm) or CH10_NOT.search(nm)):
                     continue
+                if path == CH12_LIST and (CH3_INDUSTRIAL.search(nm) or CH12_NOT.search(nm) or
+                                          not CH12_NAME.search(nm)):
+                    continue
                 if path == CH11_LIST and (CH3_INDUSTRIAL.search(nm) or CH10_NOT.search(nm) or
                                           not ub.FOOD_WORDS.search(nm)):
                     continue
@@ -268,9 +283,9 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--source", choices=["fhrs", "ae", "ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "ch10", "ch11"], default="fhrs")
+    ap.add_argument("--source", choices=["fhrs", "ae", "ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "ch10", "ch11", "ch12"], default="fhrs")
     a = ap.parse_args()
-    ch = a.source in ("ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "ch10", "ch11")
+    ch = a.source in ("ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "ch10", "ch11", "ch12")
     global DONE
     if ch or a.source == "ae":
         DONE = os.path.join(ub.CACHE, f"{a.source}_done.jsonl")
@@ -280,7 +295,7 @@ def main():
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = [m for m in (approved_establishments() if a.source == "ae" else ch_companies(CH11_SIC, CH11_LIST) if a.source == "ch11" else ch_companies(CH10_SIC, CH10_LIST) if a.source == "ch10" else ch_companies(CH9_SIC, CH9_LIST) if a.source == "ch9" else ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
+    allm = [m for m in (approved_establishments() if a.source == "ae" else ch_companies(CH12_SIC, CH12_LIST) if a.source == "ch12" else ch_companies(CH11_SIC, CH11_LIST) if a.source == "ch11" else ch_companies(CH10_SIC, CH10_LIST) if a.source == "ch10" else ch_companies(CH9_SIC, CH9_LIST) if a.source == "ch9" else ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())
@@ -296,6 +311,8 @@ def main():
            if a.source == "ch10" else
            "Companies House food or drink market trader, mail-order seller or wholesaler, website verified by postcode"
            if a.source == "ch11" else
+           "Companies House food or drink brand registered under a restaurant or takeaway code, website verified by "
+           "postcode" if a.source == "ch12" else
            "Companies House market stall trader, independent gift or sports shop, florist or fashion and product "
            "designer, website verified by postcode" if a.source == "ch9" else
            "Companies House independent boutique (clothing, footwear, homeware, toys), website verified by postcode"
