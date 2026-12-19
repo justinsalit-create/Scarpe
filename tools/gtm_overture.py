@@ -230,8 +230,9 @@ def blas_list():
                 city = ("Co. " + cm.group(1)) if cm else ""
                 if name == name.upper():
                     name = name.title()
-                if not name:
-                    continue
+                if len(re.sub(r"[^A-Za-z]", "", name)) < 3 or re.search(
+                        r"@|www\.|\broad\b|\bstreet\b|\bst\.|\bco\.? [a-z]+$|,.*,|\bm:|\bt:", name, re.I):
+                    continue  # an address or contact line, not the producer's name
                 seen.add(dom)
                 rows.append({"name": name.replace("’S", "’s").replace("'S", "'s").strip(), "leaf": "b2b_food_products",
                              "website": "https://" + dom.removeprefix("www.") + "/", "city": city, "region": "",
