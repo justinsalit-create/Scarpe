@@ -39,9 +39,9 @@ FHRS2_NAME = re.compile(r"\bfoods\b|roast(ers|ery)|chocolat|confection|sauces?\b
                         r"brew(ing|ery|ers)\b|kombucha|granola|snacks\b|preserves|jerky|charcuter|creamery|condiment|"
                         r"seasoning|bakery|bakehouse|\bbakes\b|\bcakes?\b|cake co|brownies?|cookies?|patisserie|"
                         r"delicatessen|\bdeli\b|cheese|butchers?\b|fishmonger|sweets?\b|fudge|tea merchant|"
-                        r"coffee co|farm shop|greengrocer|\bhoney\b|\bjams?\b|chutney|spices?\b|gin\b|cider|"
+                        r"coffee co|farm shop|greengrocer|\bhoney\b|\bjams?\b|chutney|spice (shop|merchants?|co\b|company)|gin\b|cider|"
                         r"wines?\b|vineyard|dairy|ice cream|gelato|macarons?|biscuits?|treats?\b|pantry|larder", re.I)
-FHRS2_NOT = re.compile(r"restaurant|\bcafe\b|caf\u00e9|takeaway|take away|pizza|kebab|chips|\bpub\b|\bbar\b|"
+FHRS2_NOT = re.compile(r"burger|grill|wings|chicken|restaurant|\bcafe\b|caf\u00e9|takeaway|take away|pizza|kebab|chips|\bpub\b|\bbar\b|"
                        r"hotel|\binn\b|tandoori|curry|balti|chinese|school|nursery|care|hospital|club|church|"
                        r"centre|center|garage|petrol|service station|newsagent|convenience|off licen|express|"
                        r"local\b|stores?\b|mini ?market|supermarket|food (and|&) wine|foods? (and|&) wines|cigar|"
