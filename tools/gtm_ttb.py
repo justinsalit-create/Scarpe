@@ -94,6 +94,54 @@ def candidates(p):
     return out[:28]
 
 
+STATES = {"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado",
+          "CT": "Connecticut", "DE": "Delaware", "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho",
+          "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana",
+          "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota",
+          "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
+          "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina",
+          "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania",
+          "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas",
+          "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia",
+          "WI": "Wisconsin", "WY": "Wyoming", "DC": "District of Columbia"}
+
+
+def name_in_domain(site, name):
+    """The site's own domain carries a word of the producer's name (not a parent company, shop or
+    redirect to some other business)."""
+    label = re.sub(r"[^a-z0-9]", "", ub.domain(site).split(".")[0].lower())
+    words = [w for w in re.findall(r"[a-z0-9]+", discover.slug_words(INDUSTRY.sub(" ", name)))
+             if len(w) >= 4 and w not in discover.GENERIC]
+    return any(w in label for w in words)
+
+
+def strict_ok(site, p):
+    """Second check on a verified site: name word in the domain, and the homepage or a contact page shows the
+    ZIP as its own number next to the producer's town or state."""
+    if not name_in_domain(site, p["name"]):
+        return False
+    from londonfood import http
+    try:
+        final, page = http.get(site, timeout=12)
+    except Exception:  # noqa: BLE001
+        return False
+    pages = [page]
+    for link in emails.contact_links(page, final, limit=3):
+        try:
+            pages.append(http.get(link, timeout=12)[1])
+        except Exception:  # noqa: BLE001
+            continue
+    town = re.escape(p["city"].lower())
+    st = re.escape(p["state"])
+    full = re.escape(STATES.get(p["state"], p["state"]))
+    for pg in pages:
+        t = emails.visible_text(pg) + " " + pg
+        if re.search(rf"(?<!\d){p['zip']}(?!\d)", t) and (
+                re.search(town, t, re.I) or re.search(rf"\b{st}\b\.?,?\s*{p['zip']}", t) or re.search(full, t, re.I)):
+            return True
+    return False
+
+
 def find_site(p, dns, cache):
     v = {"name": p["name"], "postcode": p["zip"], "phone": "", "area": p["city"]}
     rec = cache.get(v)
@@ -104,7 +152,7 @@ def find_site(p, dns, cache):
         tried.append(d)
         if dns.exists(d):
             got = discover.verify(d, v)
-            if got:
+            if got and strict_ok(got[0], p):
                 site, why = got
                 break
     cache.put(v, site, why, len(tried))
