@@ -196,6 +196,10 @@ CH10_NOT = re.compile(r"staff|recruit|personnel|agency|clean|hygiene|equipment|h
 # (47990, 47890, 46900, 46190); the name must say food or drink.
 CH11_LIST = os.path.join(ub.CACHE, "ch11_food_traders.json")
 CH11_SIC = re.compile(r"^(47990|47890|46900|46190) ")
+CH11_NOT = re.compile(r"\bgas(es)?\b|water|filter|softener|scales?\b|component|fasten|publish|auction|leas|equipment|"
+                      r"systems?\b|supplies|ventures|endeavou?r|\bai\b|cups?\b|cookers?|kitchens? (company|co\b)|"
+                      r"cellar service|expedition|whiskers|orchard (crown|fast)|dry ice|chef|farm and country|"
+                      r"\bbaker\b|grain &|grain and|plane|fabrics?|textile|interiors?", re.I)
 
 
 def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
@@ -203,6 +207,8 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
     Company Data (free bulk download, Open Government Licence)."""
     if os.path.exists(path):
         rows = json.load(open(path))
+        if path == CH11_LIST:  # general trading codes: the name must say food and not equipment or services
+            rows = [r for r in rows if not CH11_NOT.search(r["name"])]
         if path == CH10_LIST:  # event companies share these codes: the name must say food
             rows = [r for r in rows if ub.FOOD_WORDS.search(r["name"]) and not CH10_NOT.search(r["name"])
                     and not re.search(r"events?\b|tickets?|conference|venue|media|entertain|party|wedding|"
