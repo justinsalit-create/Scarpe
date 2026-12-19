@@ -105,22 +105,55 @@ def makers2():
     return rows
 
 
+LIST3 = os.path.join(gh.CACHE, "overture_makers3.json")
+MAKER_NAME = (r"(roasters|roasting co|creamery|chocolates|confections|confectionery|smokehouse|jerky|kombucha|"
+              r"hot sauce|sauce co|preserves|apiary|apiaries|honey co|honey farm|spice co|spices|tea co|teas\b|"
+              r"granola|salsa co|pickle|toffee|fudge|caramels|bakehouse|provisions co|food co\b|foods inc|"
+              r"foods llc|food company|foods ltd|foods pty|beverage co|drinks co|syrup|maple|olive oil|seasoning|"
+              r"rubs\b|mustard|cidery|meadery|distillery|brewing co|winery|vineyards?)")
+
+
+def makers3():
+    """Third pass: any open place (confidence 0.5 and up, any category except restaurants, cafes, bars and
+    stores) whose name says it makes food or drink, e.g. "... Roasters", "... Creamery", "... Foods LLC"."""
+    if os.path.exists(LIST3):
+        return json.load(open(LIST3))
+    con = overture.connect()
+    places = overture.files(overture.latest_release(), "places", "place")
+    cur = con.execute(f"""SELECT names.primary, taxonomy.primary, websites[1], addresses[1].locality,
+        addresses[1].region, addresses[1].country
+        FROM read_parquet({places!r})
+        WHERE addresses[1].country IN ('US', 'CA', 'AU', 'IE', 'NZ') AND websites IS NOT NULL
+          AND coalesce(operating_status, 'open') = 'open' AND confidence >= 0.5
+          AND regexp_matches(lower(names.primary), '{MAKER_NAME}')
+          AND NOT regexp_matches(coalesce(taxonomy.primary, ''),
+              'restaurant|cafe|coffee_shop|bar$|pub|diner|grocery|supermarket|convenience|liquor|hotel|venue|school')""")
+    rows = [{"name": n, "leaf": l if l in LEAVES else "b2b_food_products", "website": w, "city": c or "",
+             "region": r or "", "country": cc, "orig": l or ""} for n, l, w, c, r, cc in cur.fetchall() if n and w]
+    json.dump(rows, open(LIST3, "w"))
+    gh.log(f"Overture makers route, third pass: {len(rows)} places listed")
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=100)
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--pass2", action="store_true")
+    ap.add_argument("--pass3", action="store_true")
     a = ap.parse_args()
     global PENDING
     if a.pass2:
         PENDING = os.path.join(gh.CACHE, "overture_pending2.jsonl")
+    if a.pass3:
+        PENDING = os.path.join(gh.CACHE, "overture_pending3.jsonl")
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = gh.known()
     done = {json.loads(l)["d"] for l in open(DONE)} if os.path.exists(DONE) else set()
     todo, seen = [], set()
-    for p in (makers2() if a.pass2 else makers()):
+    for p in (makers3() if a.pass3 else makers2() if a.pass2 else makers()):
         d = ub.domain(p["website"])
         if not d or "." not in d or PAY_HOST.search(d) or d in seen or d in done or d in dom_known or ub.SKIP_HOST.search(d) \
                 or emails.is_aggregator(p["website"]) or CHAIN.search(p["name"]) or gh.GOV.search(p["name"]):
