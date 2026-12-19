@@ -43,7 +43,7 @@ NOT_BRAND = re.compile(r"films?\b|\btv\b|television|sourcing|trading|ventures|en
                        r"restaurant|ramen|bar\b|reservations|wine merchants?|merchants|wholesale|cash (and|&) carry|"
                        r"supermarket|pharma|cosmetic|clothing|property|estates?\b|investments?|software|marketing|logistics|"
                        r"same ?day|courier|freight|garden cent|equipment|pest|creative|refrigerat|candles?|"
-                       r"bazaar|junkies|interiors?|furniture|tableware|party|gifts?\b|fashion|london club", re.I)
+                       r"bazaar|junkies|interiors?|furniture|tableware|party|gifts?\b|fashion|london club|vape|e-?liquid|dispensary|supplements?|nutrition\b|\bmarket\b|vitamins?", re.I)
 STRIP = re.compile(r"\b(limited|ltd|llp|plc|the|uk|group|holdings|trading|international|\(.*?\))\b\.?", re.I)
 
 
