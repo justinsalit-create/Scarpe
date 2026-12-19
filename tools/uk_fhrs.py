@@ -50,7 +50,7 @@ FHRS2_NOT = re.compile(r"burger|grill|wings|chicken|restaurant|\bcafe\b|caf\u00e
 
 def makers2():
     if os.path.exists(LIST2):
-        return [m for m in json.load(open(LIST2)) if not FHRS2_NOT.search(m["name"])]
+        return [m for m in json.load(open(LIST2)) if FHRS2_NAME.search(m["name"]) and not FHRS2_NOT.search(m["name"])]
     out = []
     for t in TYPES2:
         n = 1
