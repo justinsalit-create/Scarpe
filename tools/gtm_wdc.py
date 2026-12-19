@@ -177,7 +177,12 @@ def crawl_domains(a):
     done = {json.loads(line)["d"] for line in open(done_path)} if os.path.exists(done_path) else set()
     todo, seen = [], set()
     for cls in ("Product", "Organization", "LocalBusiness"):
-        for plds in (parts_com(cls) if com else parts_uk(cls) if uk else parts(cls)).values():
+        try:
+            got = parts_com(cls) if com else parts_uk(cls) if uk else parts(cls)
+        except Exception as e:  # noqa: BLE001  (older releases may lack a class lookup)
+            gh.log(f"WDC lookup {cls} not available ({e})")
+            continue
+        for plds in got.values():
             for d in sorted(plds):
                 if d in seen or d in done or d in dom_known or d in uk_known[1] or ub.SKIP_HOST.search(d):
                     continue
@@ -276,9 +281,20 @@ def crawl_domains(a):
         open(uk_pend, "w").close()
 
 
+def _lookup(cls):
+    path = os.path.join(uk_wdc.DIR, f"{cls}_lookup.csv")
+    if not os.path.exists(path):
+        import urllib.request
+        os.makedirs(uk_wdc.DIR, exist_ok=True)
+        urllib.request.urlretrieve(uk_wdc.BASE + f"{cls}/{cls}_lookup.csv", path + ".part")
+        os.replace(path + ".part", path)
+    return path
+
+
 def parts_uk(cls):
     """Food-word .uk domains in the WDC lookup (UK lane: crawled live, not only their schema.org markup)."""
     import csv
+    _lookup(cls)
     want = {}
     for r in csv.DictReader(open(os.path.join(uk_wdc.DIR, f"{cls}_lookup.csv"))):
         if r["tld"] == "uk" and uk_wdc.HOST_RX.search(r["pld"]) and not uk_cc.NOT_HOST.search(r["pld"]):
@@ -289,6 +305,7 @@ def parts_uk(cls):
 def parts_com(cls):
     """Food-word .com and .us domains in the WDC lookup (country checked later from the site itself)."""
     import csv
+    _lookup(cls)
     want = {}
     for r in csv.DictReader(open(os.path.join(uk_wdc.DIR, f"{cls}_lookup.csv"))):
         if r["tld"] in ("com", "us") and uk_wdc.HOST_RX.search(r["pld"]) and not uk_cc.NOT_HOST.search(r["pld"]):
@@ -303,7 +320,11 @@ def main():
     ap.add_argument("--domains", action="store_true", help="crawl the listed sites instead of streaming markup")
     ap.add_argument("--com", action="store_true", help="with --domains: .com and .us sites, country from the site")
     ap.add_argument("--uk", action="store_true", help="with --domains: .uk sites, written to the UK lane")
+    ap.add_argument("--release", default="2024-12", help="with --domains: WDC release whose lookups list the sites")
     a = ap.parse_args()
+    if a.release != "2024-12":  # older lookups list sites that dropped out of the newest extraction
+        uk_wdc.BASE = uk_wdc.ROOT.format(a.release)
+        uk_wdc.DIR = os.path.join(ub.CACHE, f"wdc_{a.release}")
     if a.domains:
         return crawl_domains(a)
     os.makedirs(DIR, exist_ok=True)
