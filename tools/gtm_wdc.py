@@ -167,7 +167,8 @@ def crawl_domains(a):
     com = getattr(a, "com", False)
     uk = getattr(a, "uk", False)
     done_path = os.path.join(DIR, "com_done.jsonl" if com else "uk_done.jsonl" if uk else "domains_done.jsonl")
-    pend = os.path.join(gh.CACHE, "wdc_com_pending.jsonl" if com else "wdc_domains_pending.jsonl")
+    pend = os.path.join(gh.CACHE, "wdc_com_pending.jsonl" if com else "wdc_ukmode_pending.jsonl" if uk
+                        else "wdc_domains_pending.jsonl")  # each mode its own queue (they run side by side)
     uk_pend = os.path.join(ub.CACHE, "wdc_uk_com_pending.jsonl" if com else "wdc_domains_pending.jsonl")
     uk_known = ub.known() if (uk or com) else (set(), set())
     uk_batch = [json.loads(line) for line in open(uk_pend)] if os.path.exists(uk_pend) else []
