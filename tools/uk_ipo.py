@@ -35,6 +35,7 @@ from londonfood import discover, emails, http, validate  # noqa: E402
 
 ZIP_URL = "https://assets.publishing.service.gov.uk/media/5a82e5f4e5274a2e87dc387d/opendatadomestic.zip"
 MARKS = os.path.join(ub.CACHE, "ipo_food_marks.csv")
+MARKS_OLD = os.path.join(ub.CACHE, "ipo_food_marks_1995_2012.csv")  # older registered marks, second pass
 DONE = os.path.join(ub.CACHE, "ipo_done.jsonl")
 PENDING = os.path.join(ub.CACHE, "ipo_pending.jsonl")
 FOOD_CLASSES = ("29", "30", "32", "33")
@@ -47,7 +48,7 @@ NOT_BRAND = re.compile(r"films?\b|\btv\b|television|sourcing|trading|ventures|en
 STRIP = re.compile(r"\b(limited|ltd|llp|plc|the|uk|group|holdings|trading|international|\(.*?\))\b\.?", re.I)
 
 
-def build_marks():
+def build_marks(path=MARKS, lo=2013, hi=9999):
     """Food-class marks from the IPO release (UTF-16, pipe-separated, 0/1 class flags)."""
     with urllib.request.urlopen(urllib.request.Request(ZIP_URL, headers={"User-Agent": "foodcontacts-research/1.0"}),
                                 timeout=600) as r:
@@ -55,7 +56,7 @@ def build_marks():
     f = io.TextIOWrapper(z.open(z.namelist()[0]), encoding="utf-16", errors="replace", newline="")
     hdr = [h.strip() for h in f.readline().split("|")]
     ix = {h: i for i, h in enumerate(hdr)}
-    with open(MARKS, "w", newline="") as fh:
+    with open(path, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["mark", "owner", "postcode", "region", "filed", "classes", "nclasses"])
         for line in f:
@@ -66,15 +67,15 @@ def build_marks():
             allc = [k[5:] for k in hdr if k.startswith("Class") and g(k) == "1"]
             cls = [c for c in allc if c in FOOD_CLASSES]
             m = re.search(r"(\d{4})", g("Filed"))
-            if cls and g("Country") == "United Kingdom" and g("Status") == "Registered" and m and int(m.group(1)) >= 2013:
+            if cls and g("Country") == "United Kingdom" and g("Status") == "Registered" and m and lo <= int(m.group(1)) <= hi:
                 w.writerow([g("Mark Text"), g("Name"), g("Postcode"), g("Region"), g("Filed"), " ".join(cls), len(allc)])
 
 
-def owners():
-    if not os.path.exists(MARKS):
-        build_marks()
+def owners(path=MARKS):
+    if not os.path.exists(path):
+        build_marks(path, *((1995, 2012) if path == MARKS_OLD else (2013, 9999)))
     by = {}
-    for r in csv.DictReader(open(MARKS)):
+    for r in csv.DictReader(open(path)):
         if int(r["nclasses"] or 0) > 8 or not r["owner"]:
             continue
         o = by.setdefault(r["owner"].strip(), {"owner": r["owner"].strip(), "postcode": r["postcode"].strip(),
@@ -178,10 +179,11 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=32)
+    ap.add_argument("--old", action="store_true", help="marks filed 1995-2012 instead of 2013 on")
     a = ap.parse_args()
     discover.configure(tlds=[".co.uk", ".com", ".uk"], country_code="44", city_word="", postcode_needs_name=False)
     t0 = time.time()
-    allo = owners()
+    allo = owners(MARKS_OLD if a.old else MARKS)
     done = {json.loads(line)["o"] for line in open(DONE)} if os.path.exists(DONE) else set()
     todo = [o for o in allo if o["owner"] not in done]
     ub.log(f"IPO trade mark route: {len(allo)} food and drink mark owners, {len(todo)} still to check")
