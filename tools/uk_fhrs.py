@@ -44,12 +44,13 @@ FHRS2_NAME = re.compile(r"\bfoods\b|roast(ers|ery)|chocolat|confection|sauces?\b
 FHRS2_NOT = re.compile(r"restaurant|\bcafe\b|caf\u00e9|takeaway|take away|pizza|kebab|chips|\bpub\b|\bbar\b|"
                        r"hotel|\binn\b|tandoori|curry|balti|chinese|school|nursery|care|hospital|club|church|"
                        r"centre|center|garage|petrol|service station|newsagent|convenience|off licen|express|"
-                       r"local\b|stores?\b|mini ?market|supermarket", re.I)
+                       r"local\b|stores?\b|mini ?market|supermarket|food (and|&) wine|foods? (and|&) wines|cigar|"
+                       r"tobacco|vape|retreat|cottages?|holiday|lodge|camping|caravan|glamping", re.I)
 
 
 def makers2():
     if os.path.exists(LIST2):
-        return json.load(open(LIST2))
+        return [m for m in json.load(open(LIST2)) if not FHRS2_NOT.search(m["name"])]
     out = []
     for t in TYPES2:
         n = 1
