@@ -371,6 +371,9 @@ def status():
              "distilled spirits producers and bottlers, about 22,600 after merging permits. The producer's site is "
              "found by name and kept only when it shows the producer's ZIP code and a word of its name; emails "
              "only on that domain, MX-checked.",
+             "8. **Open Brewery DB** (public documented API, open data): about 7,500 open US, CA, AU, NZ and IE "
+             "breweries with a listed website (England and Scotland rows go to the UK lane). The listed site must "
+             "still carry the brewery's name or initials; emails only on that domain, MX-checked.",
              "",
              "Also in GTM schema (refreshed hourly): results/uk/gtm/uk_gtm_leads.csv and "
              "results/columbus/gtm/columbus_gtm_leads.csv."]
