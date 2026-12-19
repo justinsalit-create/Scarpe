@@ -86,25 +86,50 @@ def parts(cls):
     return want
 
 
+US_ST = ("AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|"
+         "ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY")
+CA_PROV = "AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT"
+
+
+def country_of(text):
+    """Country from a homepage's own address or phone: US (City, ST 12345), Canada (A1A 1A1 postal code),
+    Australia, New Zealand or Ireland. None when the page gives no clear sign."""
+    t = text[:200_000]
+    if re.search(rf"\b({CA_PROV}),?\s+[A-Z]\d[A-Z]\s?\d[A-Z]\d\b", t):
+        return "CA"
+    if re.search(rf",\s*({US_ST})\.?\s+\d{{5}}(-\d{{4}})?\b", t):
+        return "US"
+    if re.search(r"\+61[\s\d]|\b(NSW|VIC|QLD|WA|SA|TAS|ACT|NT)\s+\d{4}\b", t):
+        return "AU"
+    if re.search(r"\+64[\s\d]|\b(Auckland|Wellington|Christchurch|Hamilton|Tauranga|Dunedin|Nelson|Napier|Queenstown|"
+                 r"Whangarei|Rotorua|Palmerston North)\b[^.\n]{0,40}\b\d{4}\b", t):
+        return "NZ"
+    if re.search(r"\+353[\s\d]|\b[AC-FHKNPRTV-Y]\d{2}\s?[0-9AC-FHKNPRTV-Y]{4}\b.*Ireland|Co\. (Cork|Kerry|Clare|Galway|Mayo|Donegal|Wexford|Wicklow|Kilkenny|Tipperary|Limerick|Waterford|Meath|Louth|Kildare)", t):
+        return "IE"
+    return None
+
+
 def crawl_domains(a):
     """Second mode: the WDC lookups list every food-word AU/NZ/IE/CA domain that publishes schema.org Product or
     Organization markup (online shops and brand sites). Crawl each site for an email on its own domain."""
     import concurrent.futures as cf
-    done_path = os.path.join(DIR, "domains_done.jsonl")
-    pend = os.path.join(gh.CACHE, "wdc_domains_pending.jsonl")
+    com = getattr(a, "com", False)
+    done_path = os.path.join(DIR, "com_done.jsonl" if com else "domains_done.jsonl")
+    pend = os.path.join(gh.CACHE, "wdc_com_pending.jsonl" if com else "wdc_domains_pending.jsonl")
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = gh.known()
     done = {json.loads(line)["d"] for line in open(done_path)} if os.path.exists(done_path) else set()
     todo, seen = [], set()
     for cls in ("Product", "Organization", "LocalBusiness"):
-        for plds in parts(cls).values():
+        for plds in (parts_com(cls) if com else parts(cls)).values():
             for d in sorted(plds):
                 if d in seen or d in done or d in dom_known or ub.SKIP_HOST.search(d):
                     continue
                 seen.add(d)
                 todo.append((d, cls))
-    gh.log(f"WDC domains route: {len(todo)} food-word AU/NZ/IE/CA sites to check ({len(done)} already checked)")
+    gh.log(f"WDC domains route: {len(todo)} food-word {'.com/.us' if com else 'AU/NZ/IE/CA'} sites to check "
+           f"({len(done)} already checked)")
     batch = [json.loads(line) for line in open(pend)] if os.path.exists(pend) else []
 
     def work(item):
@@ -137,11 +162,21 @@ def crawl_domains(a):
             good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
             if not good or not gh.food_site(rec["final"], name):
                 continue
+            if com:
+                try:
+                    _, home = http.get(rec["final"], timeout=15)
+                except Exception:  # noqa: BLE001
+                    continue
+                cc = country_of(emails.visible_text(home))
+                if not cc:
+                    continue  # .com site with no address or phone that places it in a lane country
+            else:
+                cc = TLD_COUNTRY[d.rsplit(".", 1)[-1]]
             em_known.update(good)
             dom_known.add(d)
             cat = next(c for c, rx in CAT if re.search(rx, (d + " " + title).lower()))
             batch.append({"name": name, "email": good[0], "website": rec["final"].split("?")[0].split("#")[0],
-                          "city": "", "country": TLD_COUNTRY[d.rsplit(".", 1)[-1]], "category": cat,
+                          "city": "", "country": cc, "category": cat,
                           "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
                           "instagram": "", "kind": "brand", "hook_url": "",
                           "found_via": f"Web Data Commons {cls} site list (schema.org markup); email on the brand's own site",
@@ -157,11 +192,22 @@ def crawl_domains(a):
         open(pend, "w").close()
 
 
+def parts_com(cls):
+    """Food-word .com and .us domains in the WDC lookup (country checked later from the site itself)."""
+    import csv
+    want = {}
+    for r in csv.DictReader(open(os.path.join(uk_wdc.DIR, f"{cls}_lookup.csv"))):
+        if r["tld"] in ("com", "us") and uk_wdc.HOST_RX.search(r["pld"]) and not uk_cc.NOT_HOST.search(r["pld"]):
+            want.setdefault(r["file_lookup"], set()).add(r["pld"])
+    return want
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=100)
     ap.add_argument("--domains", action="store_true", help="crawl the listed sites instead of streaming markup")
+    ap.add_argument("--com", action="store_true", help="with --domains: .com and .us sites, country from the site")
     a = ap.parse_args()
     if a.domains:
         return crawl_domains(a)
