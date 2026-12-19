@@ -165,12 +165,15 @@ def crawl_domains(a):
     """Second mode: the WDC lookups list every food-word AU/NZ/IE/CA domain that publishes schema.org Product or
     Organization markup (online shops and brand sites). Crawl each site for an email on its own domain."""
     import concurrent.futures as cf
-    com = getattr(a, "com", False)
+    gen = getattr(a, "generic", False)
+    com = getattr(a, "com", False) or gen  # generic TLDs work like .com: country from the site itself
     uk = getattr(a, "uk", False)
-    done_path = os.path.join(DIR, "com_done.jsonl" if com else "uk_done.jsonl" if uk else "domains_done.jsonl")
-    pend = os.path.join(gh.CACHE, "wdc_com_pending.jsonl" if com else "wdc_ukmode_pending.jsonl" if uk
+    done_path = os.path.join(DIR, "gen_done.jsonl" if gen else "com_done.jsonl" if com else
+                             "uk_done.jsonl" if uk else "domains_done.jsonl")
+    pend = os.path.join(gh.CACHE, "wdc_gen_pending.jsonl" if gen else "wdc_com_pending.jsonl" if com else "wdc_ukmode_pending.jsonl" if uk
                         else "wdc_domains_pending.jsonl")  # each mode its own queue (they run side by side)
-    uk_pend = os.path.join(ub.CACHE, "wdc_uk_com_pending.jsonl" if com else "wdc_domains_pending.jsonl")
+    uk_pend = os.path.join(ub.CACHE, "wdc_uk_gen_pending.jsonl" if gen else "wdc_uk_com_pending.jsonl" if com
+                           else "wdc_domains_pending.jsonl")
     uk_known = ub.known() if (uk or com) else (set(), set())
     uk_batch = [json.loads(line) for line in open(uk_pend)] if os.path.exists(uk_pend) else []
     t0 = time.time()
@@ -180,7 +183,7 @@ def crawl_domains(a):
     todo, seen = [], set()
     for cls in ("Product", "Organization", "LocalBusiness"):
         try:
-            got = parts_com(cls) if com else parts_uk(cls) if uk else parts(cls)
+            got = parts_com(cls, GENERIC if gen else ("com", "us")) if com else parts_uk(cls) if uk else parts(cls)
         except Exception as e:  # noqa: BLE001  (older releases may lack a class lookup)
             gh.log(f"WDC lookup {cls} not available ({e})")
             continue
@@ -191,7 +194,7 @@ def crawl_domains(a):
                 seen.add(d)
                 todo.append((d, cls))
     (ub.log if uk else gh.log)(f"WDC domains route: {len(todo)} food-word "
-           f"{'.com/.us' if com else '.uk' if uk else 'AU/NZ/IE/CA'} sites to check "
+           f"{'generic-TLD' if gen else '.com/.us' if com else '.uk' if uk else 'AU/NZ/IE/CA'} sites to check "
            f"({len(done)} already checked)")
     batch = [json.loads(line) for line in open(pend)] if os.path.exists(pend) else []
 
@@ -304,13 +307,18 @@ def parts_uk(cls):
     return want
 
 
-def parts_com(cls):
+GENERIC = ("org", "net", "co", "shop", "coffee", "info", "store", "wine", "cafe", "biz", "online", "io", "me",
+           "bio", "kitchen", "beer", "farm", "london", "scot", "wales", "cymru", "tea", "pizza", "cooking", "bar",
+           "vin", "organic", "eco", "food", "recipes", "delivery", "restaurant", "health", "life", "world", "global")
+
+
+def parts_com(cls, tlds=("com", "us")):
     """Food-word .com and .us domains in the WDC lookup (country checked later from the site itself)."""
     import csv
     _lookup(cls)
     want = {}
     for r in csv.DictReader(open(os.path.join(uk_wdc.DIR, f"{cls}_lookup.csv"))):
-        if r["tld"] in ("com", "us") and uk_wdc.HOST_RX.search(r["pld"]) and not uk_cc.NOT_HOST.search(r["pld"]):
+        if r["tld"] in tlds and uk_wdc.HOST_RX.search(r["pld"]) and not uk_cc.NOT_HOST.search(r["pld"]):
             want.setdefault(r["file_lookup"], set()).add(r["pld"])
     return want
 
@@ -322,6 +330,7 @@ def main():
     ap.add_argument("--domains", action="store_true", help="crawl the listed sites instead of streaming markup")
     ap.add_argument("--com", action="store_true", help="with --domains: .com and .us sites, country from the site")
     ap.add_argument("--uk", action="store_true", help="with --domains: .uk sites, written to the UK lane")
+    ap.add_argument("--generic", action="store_true", help="with --domains: generic TLDs (.org, .net, .co, .shop...)")
     ap.add_argument("--release", default="2024-12", help="with --domains: WDC release whose lookups list the sites")
     a = ap.parse_args()
     if a.release != "2024-12":  # older lookups list sites that dropped out of the newest extraction
