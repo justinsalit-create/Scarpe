@@ -107,10 +107,17 @@ def makers2():
 
 LIST3 = os.path.join(gh.CACHE, "overture_makers3.json")
 MAKER_NAME = (r"(roasters|roasting co|creamery|chocolates|confections|confectionery|smokehouse|jerky|kombucha|"
-              r"hot sauce|sauce co|preserves|apiary|apiaries|honey co|honey farm|spice co|spices|tea co|teas\b|"
-              r"granola|salsa co|pickle|toffee|fudge|caramels|bakehouse|provisions co|food co\b|foods inc|"
-              r"foods llc|food company|foods ltd|foods pty|beverage co|drinks co|syrup|maple|olive oil|seasoning|"
-              r"rubs\b|mustard|cidery|meadery|distillery|brewing co|winery|vineyards?)")
+              r"hot sauce|sauce co|preserves|apiary|apiaries|honey|spice co|spices|tea co|teas\b|"
+              r"granola|salsa co|pickles\b|toffee|fudge|caramels|bakehouse|provisions co|food co\b|foods inc|"
+              r"foods llc|food company|foods ltd|foods pty|beverage co|drinks co|syrup|maple syrup|sugarhouse|olive oil|seasoning|"
+              r"rubs\b|mustard|cidery|meadery|distillery|brewing co|winery)")
+
+
+P3_CATS = ", ".join(f"'{x}'" for x in (
+    "b2b_food_products", "farm", "candy_store", "coffee_and_tea_supplies", "herb_and_spice_store", "tea_wholesaler",
+    "spices_wholesaler", "seafood_wholesaler", "meat_wholesaler", "olive_oil_store", "agriculture", "food_and_drink",
+    "manufacturer", "food_beverage_distributor", "wholesaler", "agricultural_service", "beekeeper", "orchard",
+    "dairy_farm", "ranch", "honey_farm", "food", "food_service"))
 
 
 def makers3():
@@ -126,10 +133,9 @@ def makers3():
         WHERE addresses[1].country IN ('US', 'CA', 'AU', 'IE', 'NZ') AND websites IS NOT NULL
           AND coalesce(operating_status, 'open') = 'open' AND confidence >= 0.5
           AND regexp_matches(lower(names.primary), '{MAKER_NAME}')
-          AND NOT regexp_matches(coalesce(taxonomy.primary, ''),
-              'restaurant|cafe|coffee_shop|bar$|pub|diner|grocery|supermarket|convenience|liquor|hotel|venue|school')""")
+          AND taxonomy.primary IN ({P3_CATS})""")
     rows = [{"name": n, "leaf": l if l in LEAVES else "b2b_food_products", "website": w, "city": c or "",
-             "region": r or "", "country": cc, "orig": l or ""} for n, l, w, c, r, cc in cur.fetchall() if n and w]
+             "region": r or "", "country": cc, "orig": l or "", "pass3": 1} for n, l, w, c, r, cc in cur.fetchall() if n and w]
     json.dump(rows, open(LIST3, "w"))
     gh.log(f"Overture makers route, third pass: {len(rows)} places listed")
     return rows
@@ -192,6 +198,8 @@ def main():
                 continue
             if STORE.search(p["name"] + " " + d + " " + title) and not MAKER.search(p["name"] + " " + title):
                 continue  # grocery, meat market or retail shop, not a maker brand
+            if p.get("pass3") and not gh.food_site(p["website"], p["name"]):
+                continue
             if not ub.name_on_site(p["name"], d, title):
                 continue  # map data sometimes links another business's site
             if gtm_off.NOT_BRAND.search(title) or gtm_off.NOT_BRAND.search(p["name"]) \
