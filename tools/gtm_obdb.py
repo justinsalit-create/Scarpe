@@ -50,6 +50,23 @@ def load():
     return out
 
 
+GENERIC = {"brewing", "brewery", "breweries", "company", "beer", "beers", "brewpub", "brewhouse", "brew", "works",
+           "the", "and", "taproom", "tap", "house", "kitchen", "grill", "pub", "ales", "ale", "craft", "co", "llc",
+           "inc", "ltd", "project", "cellars", "cider", "cidery", "garden", "room", "tasting", "restaurant", "bar"}
+
+
+def name_ok(name, site):
+    """The listed site must still be the brewery's: a distinctive name word in the domain, or the domain
+    label inside the name (listings go stale and some now point at unrelated businesses)."""
+    label = re.sub(r"[^a-z0-9]", "", ub.domain(site).split(".")[0].lower())
+    flat = re.sub(r"[^a-z0-9]", "", name.lower())
+    words = [w for w in re.findall(r"[a-z0-9]+", name.lower()) if w not in GENERIC and len(w) >= 3]
+    initials = "".join(w[0] for w in re.findall(r"[a-z0-9]+", name.lower()))
+    return bool(label) and not site.split("/")[2].endswith(".edu") and (
+        label in flat or any(w in label for w in words) or (len(label) >= 5 and label[:5] in flat)
+        or (len(initials) >= 3 and label.startswith(initials)))
+
+
 def wanted(b):
     return (b.get("website_url") and b.get("brewery_type") not in SKIP_TYPES
             and not SKIP_HOST.search(b["website_url"])
@@ -100,6 +117,8 @@ def main():
             if stats["checked"] % 500 == 0:
                 gh.log(f"Open Brewery DB: {stats}")
             if not rec or rec["status"] != "ok":
+                continue
+            if not name_ok(b["name"], rec["final"]):
                 continue
             stats["site"] += 1
             d = ub.domain(rec["final"])
