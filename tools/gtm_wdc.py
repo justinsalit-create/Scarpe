@@ -4,7 +4,7 @@ food and drink brands in Australia, New Zealand, Ireland and Canada.
 Same method as the UK lane's route (uk_wdc.py): stream the WDC part files that hold food-word .au / .nz / .ie /
 .ca domains, keep schema.org "email" values published in a site's own markup, then require the live homepage to
 read as a food or drink brand (strict food-site check, no restaurants, cafes or bars) and the email to pass MX.
-Only the Product and Organization classes are read: product sellers, not venues.
+Organization, LocalBusiness and Product classes are read; restaurants, cafes, bars and hotels are dropped.
 """
 import argparse
 import datetime
@@ -24,7 +24,7 @@ import uk_wdc  # noqa: E402
 from londonfood import emails, http, validate  # noqa: E402
 
 TLD_COUNTRY = {"au": "AU", "nz": "NZ", "ie": "IE", "ca": "CA"}
-CLASSES = ["Product", "Organization"]
+CLASSES = ["Organization", "LocalBusiness", "Product"]
 DIR = os.path.join(gh.CACHE, "wdc")
 DONE = os.path.join(DIR, "done.json")
 PENDING = os.path.join(gh.CACHE, "wdc_pending.jsonl")
