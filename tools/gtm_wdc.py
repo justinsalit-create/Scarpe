@@ -50,11 +50,86 @@ def parts(cls):
     return want
 
 
+def crawl_domains(a):
+    """Second mode: the WDC lookups list every food-word AU/NZ/IE/CA domain that publishes schema.org Product or
+    Organization markup (online shops and brand sites). Crawl each site for an email on its own domain."""
+    import concurrent.futures as cf
+    done_path = os.path.join(DIR, "domains_done.jsonl")
+    pend = os.path.join(gh.CACHE, "wdc_domains_pending.jsonl")
+    t0 = time.time()
+    mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
+    em_known, dom_known = gh.known()
+    done = {json.loads(line)["d"] for line in open(done_path)} if os.path.exists(done_path) else set()
+    todo, seen = [], set()
+    for cls in ("Product", "Organization", "LocalBusiness"):
+        for plds in parts(cls).values():
+            for d in sorted(plds):
+                if d in seen or d in done or d in dom_known or ub.SKIP_HOST.search(d):
+                    continue
+                seen.add(d)
+                todo.append((d, cls))
+    gh.log(f"WDC domains route: {len(todo)} food-word AU/NZ/IE/CA sites to check ({len(done)} already checked)")
+    batch = [json.loads(line) for line in open(pend)] if os.path.exists(pend) else []
+
+    def work(item):
+        return item, ub.crawl(f"https://{item[0]}/")
+
+    with cf.ThreadPoolExecutor(16) as ex:
+        it = iter(todo)
+        futs = [ex.submit(work, x) for x, _ in zip(it, range(64))]
+        while futs:
+            (d, cls), rec = futs.pop(0).result()
+            if time.time() - t0 < a.max_minutes * 60:
+                nxt = next(it, None)
+                if nxt:
+                    futs.append(ex.submit(work, nxt))
+            with open(done_path, "a") as fh:
+                fh.write(json.dumps({"d": d, "s": rec["status"]}) + "\n")
+            if rec["status"] != "ok" or ub.domain(rec["final"]) != d:
+                continue
+            title = rec.get("title") or ""
+            name = re.split(r"\s+[|\-–:]\s+", title)[0][:80].strip() if title else ""
+            if name.lower() in ("home", "homepage", "welcome", "shop", "home page", ""):
+                name = d.split(".")[0].replace("-", " ").title()
+            if VENUE.search(title) or gh.NON_FOOD.search(title + " " + name):
+                continue
+            src = {}
+            for e, purl in rec["found"]:
+                src.setdefault(emails.clean(e) or "", purl)
+            good = [e for e in src if e and (e.split("@")[1] == d or e.split("@")[1].endswith("." + d))
+                    and not emails.NO_OUTREACH.search(e) and not gh.HR.search(e) and e not in em_known
+                    and not gh.PLACEHOLDER.search(e)]
+            good = [e for e in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(e) == "valid"]
+            if not good or not gh.food_site(rec["final"], name):
+                continue
+            em_known.update(good)
+            dom_known.add(d)
+            cat = next(c for c, rx in CAT if re.search(rx, (d + " " + title).lower()))
+            batch.append({"name": name, "email": good[0], "website": rec["final"].split("?")[0].split("#")[0],
+                          "city": "", "country": TLD_COUNTRY[d.rsplit(".", 1)[-1]], "category": cat,
+                          "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
+                          "instagram": "", "kind": "brand", "hook_url": "",
+                          "found_via": f"Web Data Commons {cls} site list (schema.org markup); email on the brand's own site",
+                          "mx": "ok", "verified_date": datetime.date.today().isoformat()})
+            with open(pend, "a") as fh:
+                fh.write(json.dumps(batch[-1]) + "\n")
+            if len(batch) >= a.round_size:
+                gh.write_round(batch, "food and drink brands (Web Data Commons sites)")
+                batch = []
+                open(pend, "w").close()
+    if batch:
+        gh.write_round(batch, "food and drink brands (Web Data Commons sites)")
+        open(pend, "w").close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
     ap.add_argument("--round-size", type=int, default=100)
+    ap.add_argument("--domains", action="store_true", help="crawl the listed sites instead of streaming markup")
     a = ap.parse_args()
+    if a.domains:
+        return crawl_domains(a)
     os.makedirs(DIR, exist_ok=True)
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
