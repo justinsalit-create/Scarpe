@@ -172,6 +172,15 @@ EXTRA3_NAME = {"coffee_shop": r"\b(roast\w*|coffee (co|company|roasters?))\b",
                            r"sweets|snacks?|gin|cider|honey|granola|pasta|larder|pantry)\b"}
 
 
+OSM_CAT = {"brewery": "brewery", "cider": "brewery", "cider_maker": "brewery", "distillery": "distillery",
+           "winery": "winery", "winemaker": "winery", "vineyard": "winery", "confectionery": "chocolatier",
+           "chocolate": "chocolatier", "chocolatier": "chocolatier", "chocolate_maker": "chocolatier",
+           "coffee_roaster": "coffee_roastery", "tea": "coffee_and_tea_supplies", "beekeeper": "honey_farm_shop",
+           "bee_keeper": "honey_farm_shop", "beekeeping": "honey_farm_shop", "honey": "honey_farm_shop",
+           "jam": "honey_farm_shop", "preserves": "honey_farm_shop", "bakery": "bakery", "cheese": "dairy_farm",
+           "cheese_maker": "dairy_farm", "spices": "herb_and_spice_store", "sauce": "herb_and_spice_store"}
+
+
 def overture_extra3():
     """Third pass (Dec 18): brand-like places filed under general categories, picked by a food name: roasters
     filed as coffee shops, meal-prep and food delivery brands, food wholesalers, food-named shops."""
@@ -595,6 +604,7 @@ def main():
     ap.add_argument("--extra", action="store_true", help="lower-confidence and email-only Overture places")
     ap.add_argument("--extra2", action="store_true", help="caterers, cookware shops and grocers")
     ap.add_argument("--extra3", action="store_true", help="food-named places in general categories")
+    ap.add_argument("--osm", action="store_true", help="OpenStreetMap craft makers (breweries, roasters, ...)")
     a = ap.parse_args()
     t0 = time.time()
     os.makedirs(CACHE, exist_ok=True)
@@ -605,7 +615,11 @@ def main():
     if os.path.exists(DONE):
         done = {json.loads(l)["d"] for l in open(DONE)}
     order = {c: i for i, c in enumerate(CATEGORIES)}
-    if a.extra3:
+    if a.osm:
+        import osm_makers
+        a.extra = True  # same food checks as the lower-confidence pass
+        places = [{**m, "category": OSM_CAT.get(m["craft"], "b2b_food_products")} for m in osm_makers.makers("GB")]
+    elif a.extra3:
         a.extra = a.extra2 = True  # same checks as the other passes
         places = overture_extra3()
     elif a.extra2:
@@ -621,7 +635,7 @@ def main():
         seen.add(d)
         todo.append(p)
     log(f"{len(todo)} new brand sites to check ({len(done)} already checked)")
-    pending = os.path.join(CACHE, "pending_extra3.jsonl" if a.extra3 else "pending_extra2.jsonl" if a.extra2 else "pending_extra.jsonl" if a.extra else "pending.jsonl")  # rows found but not yet in a round file (survive a kill)
+    pending = os.path.join(CACHE, "pending_osm.jsonl" if a.osm else "pending_extra3.jsonl" if a.extra3 else "pending_extra2.jsonl" if a.extra2 else "pending_extra.jsonl" if a.extra else "pending.jsonl")  # rows found but not yet in a round file (survive a kill)
     batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
     if len(batch) >= a.round_size:
         write_round(batch)
@@ -683,7 +697,7 @@ def main():
                           "other_emails": "; ".join(good[1:4]), "category": CATEGORIES.get(p["category"]) or EXTRA2.get(p["category"]) or EXTRA3.get(p["category"], ""),
                           "city": p["city"], "region": p["region"], "country": "UK", "postcode": p["postcode"],
                           "phone": p["phone"], "source_url": src.get(good[0], rec["final"]),
-                          "found_via": f"Overture Maps{', third pass' if a.extra3 else ', second pass' if a.extra2 else ', lower-confidence or email-only' if a.extra else ''} ({p['category']})", "mx": "ok",
+                          "found_via": f"OpenStreetMap (craft={p['craft']})" if a.osm else f"Overture Maps{', third pass' if a.extra3 else ', second pass' if a.extra2 else ', lower-confidence or email-only' if a.extra else ''} ({p['category']})", "mx": "ok",
                           "verified_date": datetime.date.today().isoformat()})
             with open(pending, "a") as fh:
                 fh.write(json.dumps(batch[-1]) + "\n")

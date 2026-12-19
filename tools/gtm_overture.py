@@ -141,6 +141,25 @@ def makers3():
     return rows
 
 
+OSM_LEAF = {"brewery": "brewery", "cider": "cidery", "cider_maker": "cidery", "distillery": "distillery",
+            "winery": "winery", "winemaker": "winery", "vineyard": "winery", "mead": "meadery", "meadery": "meadery",
+            "confectionery": "chocolatier", "chocolate": "chocolatier", "chocolatier": "chocolatier",
+            "chocolate_maker": "chocolatier", "coffee_roaster": "coffee_roastery"}
+
+
+def osm_list():
+    """OpenStreetMap craft makers with a website in the US, CA, AU, IE and NZ (strict food-site check)."""
+    import osm_makers
+    rows = []
+    for cc in ("NZ", "IE", "AU", "CA", "US"):
+        for m in osm_makers.makers(cc):
+            rows.append({"name": m["name"], "leaf": OSM_LEAF.get(m["craft"], "b2b_food_products"),
+                         "website": m["website"], "city": m["city"], "region": m["region"], "country": cc,
+                         "orig": "osm " + m["craft"], "pass3": 1})
+    gh.log(f"OpenStreetMap makers route: {len(rows)} places listed")
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-minutes", type=float, default=100)
@@ -148,18 +167,21 @@ def main():
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--pass2", action="store_true")
     ap.add_argument("--pass3", action="store_true")
+    ap.add_argument("--osm", action="store_true")
     a = ap.parse_args()
     global PENDING
     if a.pass2:
         PENDING = os.path.join(gh.CACHE, "overture_pending2.jsonl")
     if a.pass3:
         PENDING = os.path.join(gh.CACHE, "overture_pending3.jsonl")
+    if a.osm:
+        PENDING = os.path.join(gh.CACHE, "osm_pending.jsonl")
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = gh.known()
     done = {json.loads(l)["d"] for l in open(DONE)} if os.path.exists(DONE) else set()
     todo, seen = [], set()
-    for p in (makers3() if a.pass3 else makers2() if a.pass2 else makers()):
+    for p in (osm_list() if a.osm else makers3() if a.pass3 else makers2() if a.pass2 else makers()):
         d = ub.domain(p["website"])
         if not d or "." not in d or PAY_HOST.search(d) or d in seen or d in done or d in dom_known or ub.SKIP_HOST.search(d) \
                 or emails.is_aggregator(p["website"]) or CHAIN.search(p["name"]) or gh.GOV.search(p["name"]):
@@ -221,7 +243,8 @@ def main():
                           "city": p["city"], "country": p["country"], "category": LEAVES[p["leaf"]],
                           "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
                           "instagram": "", "kind": "brand", "hook_url": "",
-                          "found_via": f"Overture Maps ({p.get('orig') or p['leaf']}); email on the maker's own site",
+                          "found_via": (f"OpenStreetMap (craft={p['orig'][4:]})" if p.get("orig", "").startswith("osm ")
+                                        else f"Overture Maps ({p.get('orig') or p['leaf']})") + "; email on the maker's own site",
                           "mx": "ok", "verified_date": datetime.date.today().isoformat()})
             found += 1
             with open(PENDING, "a") as fh:
