@@ -70,6 +70,11 @@ def makers():
 
 
 LIST2 = os.path.join(gh.CACHE, "overture_makers2.json")
+STORE = re.compile(r"(\bmarkets?\b|market\.|marketplace|grocer|supermarket|co-?op\b|cooperative|\.coop\b|"
+                   r"\bmart\b|halal meat|meat market|butcher shop|natural foods|whole foods|shoppe|convenience|"
+                   r"coffee house|\bcafe\b|\bdeli\b|food ?service distribut)", re.I)
+MAKER = re.compile(r"(\bmade\b|\bmakers?\b|handcrafted|small.batch|roaster|distillery|brewery|winery|cidery|"
+                   r"meadery|chocolatier|manufactur|our products|farmers.? market)", re.I)
 FOOD_NAME = (r"\b(foods?|bakery|bakers|baking|brew\w*|distill\w*|chocolate\w*|coffee|roast\w*|tea|sauces?|spices?|"
              r"cheese|dairy|creamery|meats?|smokehouse|jerky|preserves|confection\w*|candy|snacks?|drinks|beverages?|"
              r"gin|cider|juice|honey|granola|pasta|salsa|seasonings?|kombucha|bbq|ice cream|gelato|cookies?|"
@@ -152,6 +157,8 @@ def main():
                     and DIST.search(
                     p["name"] + " " + d + " " + title) and not DRINK_BRAND.search(p["name"]):
                 continue
+            if STORE.search(p["name"] + " " + d + " " + title) and not MAKER.search(p["name"] + " " + title):
+                continue  # grocery, meat market or retail shop, not a maker brand
             if not ub.name_on_site(p["name"], d, title):
                 continue  # map data sometimes links another business's site
             if gtm_off.NOT_BRAND.search(title) or gtm_off.NOT_BRAND.search(p["name"]) \
