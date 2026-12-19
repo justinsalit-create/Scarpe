@@ -152,7 +152,12 @@ def osm_list():
     import osm_makers
     rows = []
     for cc in ("NZ", "IE", "AU", "CA", "US"):
-        for m in osm_makers.makers(cc):
+        try:
+            ms = osm_makers.makers(cc)
+        except RuntimeError as e:  # Overpass busy: this country waits for the next run
+            gh.log(f"OpenStreetMap makers route: {e}")
+            continue
+        for m in ms:
             rows.append({"name": m["name"], "leaf": OSM_LEAF.get(m["craft"], "b2b_food_products"),
                          "website": m["website"], "city": m["city"], "region": m["region"], "country": cc,
                          "orig": "osm " + m["craft"], "pass3": 1})

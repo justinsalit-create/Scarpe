@@ -16,13 +16,36 @@ CRAFTS = ("brewery|distillery|winery|confectionery|coffee_roaster|cider|cider_ma
 UA = "foodcontacts-research/1.0"
 
 
+SUBDIV = {
+    "CA": "AB BC MB NB NL NS NT NU ON PE QC SK YT",
+    "US": "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC "
+          "ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY",
+}
+
+
 def makers(country):
-    """[{name, craft, website, email, city, region, postcode, phone}] for one ISO country code, cached."""
+    """[{name, craft, website, email, city, region, postcode, phone}] for one ISO country code, cached.
+    Large countries are fetched one state or province at a time (a whole-country query gets dropped)."""
     os.makedirs(CACHE, exist_ok=True)
     path = os.path.join(CACHE, f"{country}.json")
     if os.path.exists(path):
         return json.load(open(path))
-    q = (f'[out:json][timeout:600];area["ISO3166-1"="{country}"][admin_level=2]->.a;'
+    if country in SUBDIV:
+        out = []
+        for sub in SUBDIV[country].split():
+            out += _fetch(f'area["ISO3166-2"="{country}-{sub}"]->.a;', f"{country}-{sub}")
+        json.dump(out, open(path, "w"))
+        return out
+    out = _fetch(f'area["ISO3166-1"="{country}"][admin_level=2]->.a;', country)
+    json.dump(out, open(path, "w"))
+    return out
+
+
+def _fetch(area, label):
+    path = os.path.join(CACHE, f"part_{label}.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    q = (f'[out:json][timeout:600];{area}'
          f'(nwr(area.a)["craft"~"^({CRAFTS})$"]["website"];nwr(area.a)["craft"~"^({CRAFTS})$"]["contact:website"];);'
          f'out tags;')
     last = None
@@ -37,7 +60,7 @@ def makers(country):
             last = e
             time.sleep(60)
     else:
-        raise RuntimeError(f"Overpass failed for {country}: {last}")
+        raise RuntimeError(f"Overpass failed for {label}: {last}")
     out, seen = [], set()
     for e in els:
         t = e.get("tags", {})
