@@ -181,6 +181,12 @@ OSM_CAT = {"brewery": "brewery", "cider": "brewery", "cider_maker": "brewery", "
            "cheese_maker": "dairy_farm", "spices": "herb_and_spice_store", "sauce": "herb_and_spice_store"}
 
 
+OSM_SHOP_CAT = {"chocolate": "candy_store", "confectionery": "candy_store", "coffee": "coffee_and_tea_supplies",
+                "tea": "coffee_and_tea_supplies", "cheese": "cheese_shop", "spices": "herb_and_spice_store",
+                "bakery": "bakery", "pastry": "patisserie_cake_shop", "deli": "delicatessen", "butcher": "butcher_shop",
+                "seafood": "fishmonger", "farm": "farm", "honey": "honey_farm_shop", "pasta": "specialty_foods_store"}
+
+
 def overture_extra3():
     """Third pass (Dec 18): brand-like places filed under general categories, picked by a food name: roasters
     filed as coffee shops, meal-prep and food delivery brands, food wholesalers, food-named shops."""
@@ -605,6 +611,7 @@ def main():
     ap.add_argument("--extra2", action="store_true", help="caterers, cookware shops and grocers")
     ap.add_argument("--extra3", action="store_true", help="food-named places in general categories")
     ap.add_argument("--osm", action="store_true", help="OpenStreetMap craft makers (breweries, roasters, ...)")
+    ap.add_argument("--osm-shops", action="store_true", help="OpenStreetMap speciality food shops")
     a = ap.parse_args()
     t0 = time.time()
     os.makedirs(CACHE, exist_ok=True)
@@ -615,7 +622,12 @@ def main():
     if os.path.exists(DONE):
         done = {json.loads(l)["d"] for l in open(DONE)}
     order = {c: i for i, c in enumerate(CATEGORIES)}
-    if a.osm:
+    if a.osm_shops:
+        import osm_makers
+        a.extra = True
+        places = [{**m, "category": OSM_SHOP_CAT.get(m["craft"], "specialty_foods_store")}
+                  for m in osm_makers.makers("GB", "shop")]
+    elif a.osm:
         import osm_makers
         a.extra = True  # same food checks as the lower-confidence pass
         places = [{**m, "category": OSM_CAT.get(m["craft"], "b2b_food_products")} for m in osm_makers.makers("GB")]
@@ -635,7 +647,7 @@ def main():
         seen.add(d)
         todo.append(p)
     log(f"{len(todo)} new brand sites to check ({len(done)} already checked)")
-    pending = os.path.join(CACHE, "pending_osm.jsonl" if a.osm else "pending_extra3.jsonl" if a.extra3 else "pending_extra2.jsonl" if a.extra2 else "pending_extra.jsonl" if a.extra else "pending.jsonl")  # rows found but not yet in a round file (survive a kill)
+    pending = os.path.join(CACHE, "pending_osm_shops.jsonl" if a.osm_shops else "pending_osm.jsonl" if a.osm else "pending_extra3.jsonl" if a.extra3 else "pending_extra2.jsonl" if a.extra2 else "pending_extra.jsonl" if a.extra else "pending.jsonl")  # rows found but not yet in a round file (survive a kill)
     batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
     if len(batch) >= a.round_size:
         write_round(batch)
@@ -697,7 +709,7 @@ def main():
                           "other_emails": "; ".join(good[1:4]), "category": CATEGORIES.get(p["category"]) or EXTRA2.get(p["category"]) or EXTRA3.get(p["category"], ""),
                           "city": p["city"], "region": p["region"], "country": "UK", "postcode": p["postcode"],
                           "phone": p["phone"], "source_url": src.get(good[0], rec["final"]),
-                          "found_via": f"OpenStreetMap (craft={p['craft']})" if a.osm else f"Overture Maps{', third pass' if a.extra3 else ', second pass' if a.extra2 else ', lower-confidence or email-only' if a.extra else ''} ({p['category']})", "mx": "ok",
+                          "found_via": f"OpenStreetMap (shop={p['craft']})" if a.osm_shops else f"OpenStreetMap (craft={p['craft']})" if a.osm else f"Overture Maps{', third pass' if a.extra3 else ', second pass' if a.extra2 else ', lower-confidence or email-only' if a.extra else ''} ({p['category']})", "mx": "ok",
                           "verified_date": datetime.date.today().isoformat()})
             with open(pending, "a") as fh:
                 fh.write(json.dumps(batch[-1]) + "\n")

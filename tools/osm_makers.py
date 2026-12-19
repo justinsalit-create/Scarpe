@@ -23,30 +23,35 @@ SUBDIV = {
 }
 
 
-def makers(country):
+SHOPS = "chocolate|confectionery|coffee|tea|cheese|spices|pasta|honey|bakery|pastry|deli|butcher|seafood|farm"
+
+
+def makers(country, kind="craft"):
     """[{name, craft, website, email, city, region, postcode, phone}] for one ISO country code, cached.
     Large countries are fetched one state or province at a time (a whole-country query gets dropped)."""
     os.makedirs(CACHE, exist_ok=True)
-    path = os.path.join(CACHE, f"{country}.json")
+    tag, vals = ("craft", CRAFTS) if kind == "craft" else ("shop", SHOPS)
+    pre = "" if kind == "craft" else "shop_"
+    path = os.path.join(CACHE, f"{pre}{country}.json")
     if os.path.exists(path):
         return json.load(open(path))
     if country in SUBDIV:
         out = []
         for sub in SUBDIV[country].split():
-            out += _fetch(f'area["ISO3166-2"="{country}-{sub}"]->.a;', f"{country}-{sub}")
+            out += _fetch(f'area["ISO3166-2"="{country}-{sub}"]->.a;', f"{pre}{country}-{sub}", tag, vals)
         json.dump(out, open(path, "w"))
         return out
-    out = _fetch(f'area["ISO3166-1"="{country}"][admin_level=2]->.a;', country)
+    out = _fetch(f'area["ISO3166-1"="{country}"][admin_level=2]->.a;', pre + country, tag, vals)
     json.dump(out, open(path, "w"))
     return out
 
 
-def _fetch(area, label):
+def _fetch(area, label, tag="craft", vals=CRAFTS):
     path = os.path.join(CACHE, f"part_{label}.json")
     if os.path.exists(path):
         return json.load(open(path))
     q = (f'[out:json][timeout:600];{area}'
-         f'(nwr(area.a)["craft"~"^({CRAFTS})$"]["website"];nwr(area.a)["craft"~"^({CRAFTS})$"]["contact:website"];);'
+         f'(nwr(area.a)["{tag}"~"^({vals})$"]["website"];nwr(area.a)["{tag}"~"^({vals})$"]["contact:website"];);'
          f'out tags;')
     last = None
     for url in URLS * 2:
@@ -71,7 +76,7 @@ def _fetch(area, label):
         seen.add((n, w))
         if not w.startswith("http"):
             w = "https://" + w
-        out.append({"name": n, "craft": t.get("craft", ""), "website": w.split(";")[0].strip(),
+        out.append({"name": n, "craft": t.get(tag, ""), "website": w.split(";")[0].strip(),
                     "email": t.get("email") or t.get("contact:email") or "",
                     "city": t.get("addr:city") or t.get("addr:town") or t.get("addr:village") or "",
                     "region": t.get("addr:county") or t.get("addr:state") or t.get("addr:province") or "",

@@ -74,7 +74,8 @@ STORE = re.compile(r"(\bmarkets?\b|market\.|marketplace|grocer|supermarket|co-?o
                    r"\bmart\b|halal meat|meat market|butcher shop|natural foods|whole foods|shoppe|convenience|"
                    r"coffee house|\bcafe\b|\bdeli\b|food ?service distribut)", re.I)
 MAKER = re.compile(r"(\bmade\b|\bmakers?\b|handcrafted|small.batch|roaster|distillery|brewery|winery|cidery|"
-                   r"meadery|chocolatier|manufactur|our products|farmers.? market)", re.I)
+                   r"meadery|chocolatier|manufactur|our products|farmers.? market|artisan|home.?made|house.?made|roast|"
+                   r"creamery|confection|fudge|toffee|truffles)", re.I)
 FOOD_NAME = (r"\b(foods?|bakery|bakers|baking|brew\w*|distill\w*|chocolate\w*|coffee|roast\w*|tea|sauces?|spices?|"
              r"cheese|dairy|creamery|meats?|smokehouse|jerky|preserves|confection\w*|candy|snacks?|drinks|beverages?|"
              r"gin|cider|juice|honey|granola|pasta|salsa|seasonings?|kombucha|bbq|ice cream|gelato|cookies?|"
@@ -147,20 +148,25 @@ OSM_LEAF = {"brewery": "brewery", "cider": "cidery", "cider_maker": "cidery", "d
             "chocolate_maker": "chocolatier", "coffee_roaster": "coffee_roastery"}
 
 
-def osm_list():
-    """OpenStreetMap craft makers with a website in the US, CA, AU, IE and NZ (strict food-site check)."""
+def osm_list(kind="craft"):
+    """OpenStreetMap craft makers (or, with kind="shop", chocolate, coffee, tea, cheese and spice shops whose site
+    says they make their own) with a website in the US, CA, AU, IE and NZ (strict food-site check)."""
     import osm_makers
     rows = []
     for cc in ("NZ", "IE", "AU", "CA", "US"):
         try:
-            ms = osm_makers.makers(cc)
+            ms = osm_makers.makers(cc, kind)
         except RuntimeError as e:  # Overpass busy: this country waits for the next run
             gh.log(f"OpenStreetMap makers route: {e}")
             continue
         for m in ms:
-            rows.append({"name": m["name"], "leaf": OSM_LEAF.get(m["craft"], "b2b_food_products"),
+            if kind == "shop" and m["craft"] not in ("chocolate", "confectionery", "coffee", "tea", "cheese", "spices",
+                                                     "pasta", "honey"):
+                continue
+            rows.append({"name": m["name"], "leaf": OSM_LEAF.get(m["craft"], "coffee_roastery" if m["craft"] == "coffee"
+                                                                  else "b2b_food_products"),
                          "website": m["website"], "city": m["city"], "region": m["region"], "country": cc,
-                         "orig": "osm " + m["craft"], "pass3": 1})
+                         "orig": f"osm {kind}={m['craft']}", "pass3": 1, "shop": kind == "shop"})
     gh.log(f"OpenStreetMap makers route: {len(rows)} places listed")
     return rows
 
@@ -173,6 +179,7 @@ def main():
     ap.add_argument("--pass2", action="store_true")
     ap.add_argument("--pass3", action="store_true")
     ap.add_argument("--osm", action="store_true")
+    ap.add_argument("--osm-shops", action="store_true")
     a = ap.parse_args()
     global PENDING
     if a.pass2:
@@ -181,12 +188,14 @@ def main():
         PENDING = os.path.join(gh.CACHE, "overture_pending3.jsonl")
     if a.osm:
         PENDING = os.path.join(gh.CACHE, "osm_pending.jsonl")
+    if a.osm_shops:
+        PENDING = os.path.join(gh.CACHE, "osm_shops_pending.jsonl")
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = gh.known()
     done = {json.loads(l)["d"] for l in open(DONE)} if os.path.exists(DONE) else set()
     todo, seen = [], set()
-    for p in (osm_list() if a.osm else makers3() if a.pass3 else makers2() if a.pass2 else makers()):
+    for p in (osm_list("shop") if a.osm_shops else osm_list() if a.osm else makers3() if a.pass3 else makers2() if a.pass2 else makers()):
         d = ub.domain(p["website"])
         if not d or "." not in d or PAY_HOST.search(d) or d in seen or d in done or d in dom_known or ub.SKIP_HOST.search(d) \
                 or emails.is_aggregator(p["website"]) or CHAIN.search(p["name"]) or gh.GOV.search(p["name"]):
@@ -227,6 +236,8 @@ def main():
                 continue  # grocery, meat market or retail shop, not a maker brand
             if p.get("pass3") and not gh.food_site(p["website"], p["name"]):
                 continue
+            if p.get("shop") and not MAKER.search(p["name"] + " " + title):
+                continue  # shops: only those that make their own (roasters, chocolatiers, ...)
             if not ub.name_on_site(p["name"], d, title):
                 continue  # map data sometimes links another business's site
             if gtm_off.NOT_BRAND.search(title) or gtm_off.NOT_BRAND.search(p["name"]) \
@@ -248,7 +259,7 @@ def main():
                           "city": p["city"], "country": p["country"], "category": LEAVES[p["leaf"]],
                           "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
                           "instagram": "", "kind": "brand", "hook_url": "",
-                          "found_via": (f"OpenStreetMap (craft={p['orig'][4:]})" if p.get("orig", "").startswith("osm ")
+                          "found_via": (f"OpenStreetMap ({p['orig'][4:] if '=' in p['orig'] else 'craft=' + p['orig'][4:]})" if p.get("orig", "").startswith("osm ")
                                         else f"Overture Maps ({p.get('orig') or p['leaf']})") + "; email on the maker's own site",
                           "mx": "ok", "verified_date": datetime.date.today().isoformat()})
             found += 1
