@@ -224,9 +224,14 @@ SOURCES = {
 }
 
 
+NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
+                        r"college|church|association|council|county|city of|extension", re.I)
+
+
 def check(e):
     site = e["website"]
-    if SOCIAL.search(site) or not site.startswith("http"):
+    if SOCIAL.search(site) or not site.startswith("http") or NOT_MEMBER.search(e["name"]) or \
+            re.search(r"\.(gov|edu|org|us)(/|$)", site.split("?")[0]):
         return e, None
     try:
         final, page = http.get(site, timeout=15)
