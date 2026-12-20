@@ -308,6 +308,84 @@ MORE3 = {
                  "Oswestry Food Festival exhibitors"),
 }
 
+
+def referrer_pick(pg):
+    """NewMind/Simpleview pages wrap the site in /engine/referrer.asp?web=<urlencoded>."""
+    import urllib.parse
+    return [urllib.parse.unquote(m) for m in re.findall(r'referrer\.asp\?web=([^&"]+)[^"]*"[^>]*class="ProvClick WebsiteLink"', pg)]
+
+
+def regex_pick(rx):
+    def pick(pg):
+        return [m for m in re.findall(rx, pg, re.S | re.I) if m.startswith("http")][:1]
+    return pick
+
+
+def simpleview(base, path, pages):
+    urls = []
+    for n in range(1, pages + 1):
+        try:
+            pg = gp.fetch(f"{base}{path}?p={n}")
+        except Exception:  # noqa: BLE001
+            break
+        urls += [base + u for u in re.findall(r'href="(/[a-z0-9/-]+-p\d+)"', pg)]
+    return gp.profiles(list(dict.fromkeys(urls)), base.split("//")[1], pick=referrer_pick)
+
+
+def buylocal(county):
+    pg = gp.fetch(f"https://www.buylocalfoodanddrink.co.uk/{county}")
+    urls = [u.replace("\\/", "/") for u in re.findall(r'"url":"(https?:[^"]+)"', pg)]
+    urls = [u for u in dict.fromkeys(urls) if f"/{county}/" in u]
+    return gp.profiles(urls, "buylocalfoodanddrink.co.uk", pick=gp.href_before('class="btn visit-website"'))
+
+
+def paged_listed(fmt, rx, pages, base="", start=0):
+    out = []
+    for n in range(start, start + pages):
+        try:
+            got = gp.listed(fmt.format(n=n), rx, base)
+        except Exception:  # noqa: BLE001
+            break
+        new = [u for u in got if u not in out]
+        if not new:
+            break
+        out += new
+    return out
+
+
+MORE4 = {
+    "goodfoodshow": (lambda: gp.profiles(paged_listed("https://www.goodfoodshow.com/festive/exhibitor-list/?pageOn={n}",
+                                                      r'href="(?:https://www\.goodfoodshow\.com)?(/festive/exhibitor-list/[a-z0-9-]+/)"',
+                                                      5, "https://www.goodfoodshow.com", start=1),
+                                         "goodfoodshow.com", pick=regex_pick(r'website-title[^>]*>\s*<a href="([^"]+)"')),
+                     "Good Food Show Festive exhibitors"),
+    "buylocal_kent": (lambda: buylocal("kent"), "Buy Local Food & Drink Kent"),
+    "buylocal_essex": (lambda: buylocal("essex"), "Buy Local Food & Drink Essex"),
+    "spirit_xmas": (lambda: asp_events("https://www.spiritofchristmasfair.co.uk", 53), "Spirit of Christmas Fair exhibitors"),
+    "monmouthshire": (lambda: simpleview("https://www.visitmonmouthshire.com", "/food-and-drink/producers", 3),
+                      "Visit Monmouthshire producers"),
+    "mid_wales": (lambda: simpleview("https://www.visitmidwales.co.uk", "/food-and-drink/local-produce/shop-local-produce", 3),
+                  "Visit Mid Wales local produce"),
+    "bath_xmas": (lambda: gp.profiles(paged_listed("https://www.bathchristmasmarket.co.uk/stallholders?field_stallholder_category_target_id=35&field_location_target_id=All&combine=&page={n}",
+                                                   r'href="(/stallholder/[a-z0-9-]+)"', 6, "https://www.bathchristmasmarket.co.uk"),
+                                      "bathchristmasmarket.co.uk", pick=regex_pick(r'class="web-link"[^>]*href="([^"]+)"')),
+                  "Bath Christmas Market food and drink stallholders"),
+    "csa": (lambda: gp.profiles(gp.sitemap("https://communitysupportedagriculture.org.uk/farms-sitemap.xml",
+                                           r"https://communitysupportedagriculture\.org\.uk/farms/[^<]+"),
+                                "communitysupportedagriculture.org.uk",
+                                pick=regex_pick(r'<strong>Website:</strong>\s*<a\s+href="([^"]+)"')), "CSA Network UK farms"),
+    "cranborne": (lambda: gp.profiles(gp.listed("https://cranbornechase.org.uk/exploring/food-producers-suppliers/",
+                                                r'href="(https://cranbornechase\.org\.uk/explore/[a-z0-9-]+/)"') +
+                                      gp.listed("https://cranbornechase.org.uk/exploring/food-producers-suppliers/page/2/",
+                                                r'href="(https://cranbornechase\.org\.uk/explore/[a-z0-9-]+/)"'),
+                                      "cranbornechase.org.uk",
+                                      pick=regex_pick(r'Website:</span>(?:&nbsp;|\s)*<a[^>]*href="([^"]+)"')),
+                  "Cranborne Chase food producers"),
+    "three_counties": (lambda: gp.pairs("https://royalthreecounties.co.uk/whats-on/food-drink/",
+                                        r'<td>([^<]+)</td>\s*<td>\s*<a href="(https?://[^"]+)"', ""),
+                       "Royal Three Counties Show food and drink"),
+}
+
 SOURCES = {
     "ludlow": (ludlow, "Ludlow Food Festival exhibitors"),
     "lcf": (lambda: asp_events("https://www.londoncoffeefestival.com", 1), "London Coffee Festival exhibitors"),
@@ -322,6 +400,7 @@ SOURCES = {
 }
 SOURCES.update(MORE)
 SOURCES.update(MORE3)
+SOURCES.update(MORE4)
 
 
 def check(entry):
