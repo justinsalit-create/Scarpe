@@ -57,7 +57,20 @@ def taste_london():
     return out
 
 
-SOURCES = {"vegsoc": (vegsoc, "Vegetarian Society Approved brand list"),
+def clf():
+    url = "https://www.clfwholesale.com/brands"
+    page = fetch(url)
+    out = {}
+    for name in re.findall(r'genericsearch\?brand=[^"]*">([^<]+)</a>', page):
+        name = html.unescape(name).strip()
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+        if slug:
+            out[slug] = {"name": name, "slug": slug, "src": url}
+    return list(out.values())
+
+
+SOURCES = {"clf": (clf, "CLF Wholesale brand list"),
+           "vegsoc": (vegsoc, "Vegetarian Society Approved brand list"),
            "taste_london": (taste_london, "Taste of London artisan producers")}
 
 
@@ -131,7 +144,7 @@ def main():
     stats = {"checked": 0, "site": 0, "new": 0}
 
     def work(e):
-        name = page_name(e)
+        name = page_name(e) if a.source != "clf" else e["name"]
         time.sleep(0.5)  # gentle on the register
         site = find(name, dns)
         return e, name, site, (ub.crawl(site) if site else None)

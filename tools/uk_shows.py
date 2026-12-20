@@ -79,11 +79,95 @@ def ludlow():
     return out
 
 
+def _profiles(urls, pick, delay=1.0):
+    out = []
+    for u in urls:
+        try:
+            page = fetch(u)
+        except Exception:  # noqa: BLE001
+            continue
+        time.sleep(delay)
+        t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+        links = [h for h in pick(page) if not SOCIAL.search(h)]
+        if t and links:
+            out.append({"name": html.unescape(re.sub(r"<[^>]+>", "", t.group(1))).strip(), "website": links[0],
+                        "src": u})
+    return out
+
+
+def kent():
+    urls = re.findall(r"<loc>(https://www\.producedinkent\.co\.uk/producers/[^<]+)</loc>",
+                      fetch("https://www.producedinkent.co.uk/sitemap_sections_9_0.xml"))
+    return _profiles(urls, lambda pg: re.findall(r'<a href="(https?://[^"]+)" target="_blank" rel="noreferrer"', pg))
+
+
+def hampshire():
+    urls = re.findall(r"<loc>(https://hampshirefare\.co\.uk/member/[^<]+)</loc>",
+                      fetch("https://hampshirefare.co.uk/wp-sitemap-posts-member-1.xml"))
+    return _profiles(urls, lambda pg: re.findall(r'<a href="(https?://[^"]+)"[^>]*class="member-website-button"', pg) or
+                     re.findall(r'class="member-website-button"[^>]*href="(https?://[^"]+)"', pg))
+
+
+def lfm():
+    page = fetch("https://www.lfm.org.uk/producers/")
+    urls = ["https://www.lfm.org.uk" + u for u in dict.fromkeys(re.findall(r'href="(/producers/[a-z0-9-]+/)"', page))]
+    return _profiles(urls, lambda pg: re.findall(r'class="producer-meta-link"[^>]*href="(https?://[^"]+)"', pg) or
+                     re.findall(r'href="(https?://[^"]+)"[^>]*class="producer-meta-link"', pg))
+
+
+def borough():
+    idx = fetch("https://boroughmarket.org.uk/sitemap_index.xml")
+    urls = []
+    for sm in re.findall(r"<loc>([^<]+)</loc>", idx):
+        if "trader" in sm:
+            urls += re.findall(r"<loc>(https://boroughmarket\.org\.uk/traders/[^<]+)</loc>", fetch(sm))
+    return _profiles(urls, lambda pg: [h for h in re.findall(r'href="(https?://[^"]+)"', pg)
+                                      if "boroughmarket" not in h and not re.search(
+                                          r"google|apple\.com|gstatic|schema|w3\.org|cookie|recaptcha", h)])
+
+
+def nacm():
+    url = "https://cideruk.com/meet-our-members/"
+    page = fetch(url)
+    out = []
+    for h, name in re.findall(r'<a[^>]*href="(https?://[^"]+)"[^>]*>(.*?)</a>', page, re.S):
+        if "cideruk" not in h and not SOCIAL.search(h) and not re.search(r"google|wordpress|w3\.org", h):
+            out.append({"name": html.unescape(re.sub(r"<[^>]+>", "", name)).strip() or ub.domain(h), "website": h,
+                        "src": url})
+    return out
+
+
+def freefrom():
+    out = {}
+    for slug in ("2008-2013-winners", "2014-2019-winners", "2020-winners", "2021-winners", "winners-past",
+                 "drinks-awards", "food-awards", "christmas-awards", "easter-awards", "foodservice-awards",
+                 "halloween-medallists"):
+        url = f"https://freefromfoodawards.co.uk/{slug}/"
+        try:
+            page = fetch(url)
+        except Exception:  # noqa: BLE001
+            continue
+        time.sleep(1)
+        for h in re.findall(r'href="(https?://[^"]+)"', page):
+            d = ub.domain(h)
+            if "freefromfoodawards" in d or SOCIAL.search(h) or re.search(r"google|wordpress|w3\.org|gravatar", h):
+                continue
+            out.setdefault(d, {"name": d.split(".")[0].replace("-", " ").title(), "website": f"https://{d}/",
+                               "src": url})
+    return list(out.values())
+
+
 SOURCES = {
     "ludlow": (ludlow, "Ludlow Food Festival exhibitors"),
     "lcf": (lambda: asp_events("https://www.londoncoffeefestival.com", 1), "London Coffee Festival exhibitors"),
     "cakebake": (lambda: asp_events("https://www.thecakeandbakeshow.co.uk", 5), "Cake & Bake Show exhibitors"),
     "sfff": (lambda: asp_events("https://www.thepubshow.co.uk", 14), "Speciality & Fine Food Fair / Pub Show exhibitors"),
+    "kent": (kent, "Produced in Kent producers"),
+    "hampshire": (hampshire, "Hampshire Fare members"),
+    "lfm": (lfm, "London Farmers' Markets producers"),
+    "borough": (borough, "Borough Market traders"),
+    "nacm": (nacm, "National Association of Cider Makers members"),
+    "freefrom": (freefrom, "Free From Food Awards winners"),
 }
 
 
@@ -96,7 +180,8 @@ def check(entry):
     except Exception:  # noqa: BLE001
         return entry, None
     summ = gtm_wdc.page_summary(page)
-    if emails.is_aggregator(final) or uk_ipo.NOT_BRAND.search(summ) or gtm_wdc.NOT_FOOD_PAGE.search(summ):
+    if emails.is_aggregator(final) or uk_ipo.NOT_BRAND.search(summ) or gtm_wdc.NOT_FOOD_PAGE.search(summ) or \
+            gtm_wdc.VENUE.search(summ):
         return entry, None
     if not uk_ipo.food_site(summ + " " + emails.visible_text(page), ub.domain(final).split(".")[0]):
         return entry, None
