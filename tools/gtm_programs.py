@@ -787,7 +787,7 @@ MORE5 = {
                                                    re.S)],
                 "CA", "Alberta agricultural processing industry listings"),
     "made_in_canada": (lambda: [e for c in MIC_CATS for e in paged_pairs(
-        "https://madeincanadadirectory.ca/cat/canadian-" + c + "/page/{n}/", MIC_RX, "", delay=3)],
+        "https://madeincanadadirectory.ca/cat/canadian-" + c + "/page/{n}/", MIC_RX, 40, "", delay=3)],
         "CA", "Made in Canada Directory food and drink categories"),
     "gotmead": (gotmead, "US", "Gotmead meadery directory"),
     "salmon_safe": (lambda: _try(lambda: pairs("https://salmonsafe.org/salmon-safe-wine/",
