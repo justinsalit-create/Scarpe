@@ -225,7 +225,9 @@ SOURCES = {
 
 
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
-                        r"college|church|association|council|county|city of|extension", re.I)
+                        r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
+                        r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"
+                        r"extracts?|botanicals|medic", re.I)
 
 
 def check(e):
