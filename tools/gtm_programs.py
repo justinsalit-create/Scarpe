@@ -481,7 +481,7 @@ MORE = {
     "sb_vintners": (lambda: profiles(listed("https://sbcountywines.com/wineries/",
                                             r'href="(https://sbcountywines\.com/portfolio_page/[a-z0-9-]+/)"'),
                                      "sbcountywines.com", lambda p: "Santa Barbara County, CA",
-                                     pick=href_after('info_section_title">Website')),
+                                     pick=href_after('>Website</h6>')),
                     "US", "Santa Barbara Vintners wineries"),
     "ontario_wine": (lambda: pairs("https://winecountryontario.ca/winery-listings/",
                                    r'<p><a href="(https?://[^"]+)" target="_blank" rel="noopener">([^<]+)</a></p>', "ON",
