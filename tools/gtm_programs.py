@@ -122,6 +122,7 @@ def profiles(urls, own, city_fn=None, delay=1.0, pick=None):
         if names[name] > 3 and title:  # a heading shared by many profiles is page chrome, not the member
             name = title
         own_links = [h for h in links if freq.get(ub.domain(h), 0) <= limit]
+        name = re.sub(r"\s*Verified listing\s*$", "", re.sub(r"\s+", " ", name)).strip()
         if own_links:
             out.append({"name": name, "website": own_links[0], "city": city, "src": u})
     return out
