@@ -292,7 +292,7 @@ MORE3 = {
                                              r'href="(https?://madeinstaffordshire\.co\.uk/directory/[a-z0-9-]+/)"') +
                                    gp.listed("http://madeinstaffordshire.co.uk/business/food-and-drink-producers/page/2/",
                                              r'href="(https?://madeinstaffordshire\.co\.uk/directory/[a-z0-9-]+/)"'),
-                                   "madeinstaffordshire.co.uk", pick=gp.href_before('class="btn btn--blue')),
+                                   "madeinstaffordshire.co.uk", pick=gp.href_before('class="btn btn--blue xl:text-xl"')),
                "Made in Staffordshire food and drink producers"),
     "visit_cheshire": (lambda: gp.profiles(sum((gp.listed(f"https://visitcheshire.com/directory/category/{c}",
                                                           r'href="(https://visitcheshire\.com/directory/(?!category)[a-z0-9-]+)"')
