@@ -386,6 +386,16 @@ MORE4 = {
                        "Royal Three Counties Show food and drink"),
 }
 
+
+def ife():
+    xml = gp.fetch("https://www.ife.co.uk/__media/sitemap_exhibitors.xml")
+    urls = [u for u in dict.fromkeys(re.findall(r"<loc>\s*(https://www\.ife\.co\.uk/exhibitors/[a-z0-9-]+)\s*</loc>", xml))]
+    pick = regex_pick(r'"@type":"Organization"[^{}]*?"url":"(https?://(?!www\.ife\.co\.uk)[^"]+)"')
+    return gp.profiles(urls, "ife.co.uk", pick=pick)
+
+
+SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
+
 SOURCES = {
     "ludlow": (ludlow, "Ludlow Food Festival exhibitors"),
     "lcf": (lambda: asp_events("https://www.londoncoffeefestival.com", 1), "London Coffee Festival exhibitors"),
@@ -401,6 +411,7 @@ SOURCES = {
 SOURCES.update(MORE)
 SOURCES.update(MORE3)
 SOURCES.update(MORE4)
+SOURCES.update(SOURCES_IFE)
 
 
 def check(entry):
