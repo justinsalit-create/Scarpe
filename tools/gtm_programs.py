@@ -364,7 +364,7 @@ def oregon_wine():
         if not cards:
             break
         for c in cards:
-            nm = re.search(r'<a href="https://www\.oregonwine\.org/wineries/[^"]+/">(.*?)</a>', c, re.S)
+            nm = re.search(r'<a href="https://www\.oregonwine\.org/wineries/[^"]+/"[^>]*>(.*?)</a>', c, re.S)
             w = re.search(r'fa-link.*?<a href="(https?://[^"]+)"', c, re.S)
             if nm and w and "oregonwine.org" not in w.group(1):
                 out.append({"name": text(nm.group(1)), "website": w.group(1), "city": "OR",
