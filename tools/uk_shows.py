@@ -473,6 +473,44 @@ def _safe(fn):
         return []
 
 
+UK_ARTICLES = ["https://www.bartongrange.co.uk/farm-shop-local-suppliers/",
+               "https://rivercottage.net/suppliers-and-producers/",
+               "https://www.cpft.nhs.uk/farm-shop/",
+               "https://www.veganrecipeclub.org.uk/articles/big-list-vegan-food-companies/",
+               "https://www.bradtguides.com/best-gin-distilleries-britain/",
+               "https://www.thegoodwebguide.co.uk/food-drink/10-best-crisps-in-the-uk/23207",
+               "https://foodism.co.uk/guides/best-british-produce/"] + [
+    "https://www.greatbritishfoodawards.com/best-british-food-and-drink/" + a for a in
+    ["british-condiments", "british-biscuits", "british-soft-drinks", "free-from-british-products",
+     "british-charcuterie", "best-british-chocolate-reviews",
+     "best-british-kombucha-brands-7-top-uk-picks-and-kombucha-faqs"]]
+SKIP_LINK = re.compile(r"linkedin|amazon\.|ocado|waitrose|sainsbury|tesco|bbc\.|guardian|gov\.uk|nhs\.uk|wikipedia|"
+                       r"greatbritishfoodawards|bradtguides|goodwebguide|foodism|rivercottage|bartongrange|veganrecipeclub", re.I)
+
+
+def uk_articles():
+    out = {}
+    for u in UK_ARTICLES:
+        try:
+            page = gp.fetch(u, 3)
+        except Exception:  # noqa: BLE001
+            continue
+        for href, txt in re.findall(r'<a\s[^>]*?href="(https?://[^"]+)"[^>]*>(.*?)</a>', page, re.S):
+            if gp.SOCIAL.search(href) or gp.ASSET.search(href) or SKIP_LINK.search(href):
+                continue
+            d = ub.domain(href)
+            name = html.unescape(re.sub(r"<[^>]+>", "", txt)).strip(" :\n\t")
+            if not name or len(name) > 50 or re.search(r"^(shop|buy|read more|visit|website|here|click)", name, re.I) \
+                    or "." in name:
+                name = d.split(".")[0].replace("-", " ").title()
+            out.setdefault(d, {"name": name, "website": re.match(r"https?://[^/]+", href).group(0) + "/",
+                               "city": "", "src": u})
+    return list(out.values())
+
+
+MORE6 = {"uk_articles": (uk_articles, "UK producer lists and brand round-up articles")}
+
+
 SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
 
 SOURCES = {
@@ -492,6 +530,7 @@ SOURCES.update(MORE3)
 SOURCES.update(MORE4)
 SOURCES.update(SOURCES_IFE)
 SOURCES.update(MORE5)
+SOURCES.update(MORE6)
 
 
 def check(entry):
