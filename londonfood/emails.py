@@ -89,6 +89,7 @@ def deobfuscate(text):
 def extract_emails(page):
     """Return emails found in an HTML page, mailto links first."""
     page = DATA_URI.sub(" ", page[:2_000_000])
+    page = re.sub(r"\\[nrt](?=[A-Za-z0-9._%+-]+@)", " ", page)  # JSON "\nhello@x" escapes
     found = []
     candidates = (MAILTO_RX.findall(page)
                   + [decode_cfemail(h) for h in CFEMAIL_RX.findall(page)]
