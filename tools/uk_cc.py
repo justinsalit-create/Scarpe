@@ -61,7 +61,7 @@ CATS = [("Spirits", r"gin|distill|spirit|whisk|vodka|rum"), ("Beer & cider", r"b
         ("Drinks", r"drink|juice|tonic|syrup|water"), ("Speciality food", r".")]
 NOT_HOST = re.compile(r"vape|ecig|cbd|lawyer|solicitor|legal|boiler|plumb|heating|recruit|talent|dental|clinic|"
                       r"estate|property|lettings|insurance|garage|motor|tyre|roof|builder|cleaning|school|"
-                      r"academy|museum|council|church|hotel|holiday|cottage|events|fair|festival|dogfood|pet")
+                      r"academy|museum|council|church|hotel|holiday|cottage|events|fair|festival|dogfood|pet|office|stationer|workwear|casino|newsservice|nutrition|photograph|foodwrite|balms|vitatech|wraps\b|partywholesale|magpie")
 NAME_RX = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 
 
