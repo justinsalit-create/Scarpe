@@ -394,6 +394,85 @@ def ife():
     return gp.profiles(urls, "ife.co.uk", pick=pick)
 
 
+def root(rows):
+    """Shop links point at /collections/... or bigcartel pages; keep the site root."""
+    return [dict(e, website=re.match(r"https?://[^/]+", e["website"]).group(0) + "/") for e in rows]
+
+
+def sfm():
+    rx = r'class="directory-list-title">([^<]+)</div>.*?class="directory-list-links">((?:(?!directory-list-title).)*?)</ul>'
+    out, seen = [], set()
+    for off in range(0, 2000, 5):
+        url = f"https://www.specialityfoodmagazine.com/directory/P{off}"
+        try:
+            page = gp.fetch(url, 10)
+        except Exception:  # noqa: BLE001
+            break
+        got = 0
+        for name, links in re.findall(rx, page, re.S):
+            m = re.search(r'href="(https?://[^"]+)"[^>]*class="btn-simple"', links)
+            if m and m.group(1) not in seen:
+                seen.add(m.group(1))
+                got += 1
+                out.append({"name": html.unescape(name).strip(), "website": m.group(1), "city": "", "src": url})
+        if not got:
+            break
+    return out
+
+
+SFM_ARTICLES = ["food-and-drink/celebrating-welsh-food-drink-2026-meet-the-producers-part-one",
+                "food-and-drink/celebrating-welsh-food-drink-2026-meet-the-producers-part-two",
+                "industry/best-british-food-and-drink-regional-stars",
+                "inspirations/uk-food-drink-shows-2026-must-see-exhibitors-part-1",
+                "inspirations/uk-food-drink-shows-2026-must-see-exhibitors-part-2",
+                "food-and-drink/the-best-hot-sauce-to-buy-uk"]
+
+
+def scm():
+    rx = (r'text-2xl mt-1">\s*<button[^>]*>\s*([^<]+?)\s*</button>(?:(?!text-2xl mt-1).)*?'
+          r'href="(https?://[^"]+)"\s*target="_blank"\s*class="btn btn-black-solid')
+    out = []
+    for n in range(1, 40):
+        try:
+            got = gp.pairs(f"https://specialistcheesemakers.co.uk/membership/member-directory?page={n}", rx, "", delay=5)
+        except Exception:  # noqa: BLE001
+            break
+        new = [e for e in got if e["website"] not in {o["website"] for o in out}]
+        if not new:
+            break
+        out += new
+    for e in out:
+        e["name"] = re.sub(r"^(.*), (The)$", r"\2 \1", html.unescape(e["name"]))
+    return out
+
+
+CHOC_RX = r'<a href="(https?://[^"]+)" title="([^"]+)" target="_blank"'
+MORE5 = {
+    "sfm": (sfm, "Speciality Food Magazine directory"),
+    "sfm_articles": (lambda: [e for a in SFM_ARTICLES for e in gp.pairs("https://www.specialityfoodmagazine.com/" + a,
+                                                                        r'<p><a href="(https?://[^"]+)"[^>]*>([^<]+)</a></p>',
+                                                                        "", name_first=False, delay=10)],
+                     "Speciality Food Magazine producer features"),
+    "scm": (scm, "Specialist Cheesemakers Association members"),
+    "chocolatier": (lambda: root([e for path in ["bean-to-bar/", "south-west-england", "south-east-england", "london",
+                                                  "scotland", "wales", "north-west-england", "north-east-england",
+                                                  "yorkshire", "east-midlands", "west-midlands", "east-of-england"]
+                                  for e in _safe(lambda: gp.pairs("https://www.chocolatier.co.uk/local-chocolate-shops/" + path,
+                                                                  CHOC_RX, "", name_first=False, delay=5))]),
+                    "Chocolatier.co.uk UK chocolate makers"),
+    "makeitbritish": (lambda: gp.pairs("https://makeitbritish.co.uk/?p=25890",
+                                       r'<h3 class="wp-block-heading"><a href="(https?://[^"]+)"[^>]*>([^<]+)</a>', "",
+                                       name_first=False), "Make It British chocolate brands"),
+}
+
+
+def _safe(fn):
+    try:
+        return fn()
+    except Exception:  # noqa: BLE001
+        return []
+
+
 SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
 
 SOURCES = {
@@ -412,6 +491,7 @@ SOURCES.update(MORE)
 SOURCES.update(MORE3)
 SOURCES.update(MORE4)
 SOURCES.update(SOURCES_IFE)
+SOURCES.update(MORE5)
 
 
 def check(entry):
