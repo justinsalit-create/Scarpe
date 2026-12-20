@@ -108,12 +108,19 @@ def profiles(urls, own, city_fn=None, delay=1.0, pick=None):
         links = list(dict.fromkeys(pick(page) if pick else ext_links(page, own)))
         for h in {ub.domain(x) for x in links}:
             freq[h] = freq.get(h, 0) + 1
+        tt = re.search(r"<title>(.*?)</title>", page, re.S)
         if t and text(t.group(1)):
             rows.append((u, text(t.group(1)).split(" | ")[0].split(" - ")[0], links,
-                         city_fn(page) if city_fn else ""))
+                         city_fn(page) if city_fn else "", text(tt.group(1)).split(" | ")[0].split(" - ")[0]
+                         if tt else ""))
     limit = max(3, len(rows) // 20)
+    names = {}
+    for r in rows:
+        names[r[1]] = names.get(r[1], 0) + 1
     out = []
-    for u, name, links, city in rows:
+    for u, name, links, city, title in rows:
+        if names[name] > 3 and title:  # a heading shared by many profiles is page chrome, not the member
+            name = title
         own_links = [h for h in links if freq.get(ub.domain(h), 0) <= limit]
         if own_links:
             out.append({"name": name, "website": own_links[0], "city": city, "src": u})
