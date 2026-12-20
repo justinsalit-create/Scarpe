@@ -47,7 +47,7 @@ RETAIL = re.compile(r"liquor|wine ?(&|and) ?spirits|wine (shop|store|merchants?|
 
 
 WINE_MAKER = re.compile(r"winery|vineyards?|cellar door|winemak|wine estate|\bestate\b|wine company|wines\b", re.I)
-NOT_BRAND2 = re.compile(r"candles?|bee rescue|strategies|pool removal|woodworks|photo ?booth|food trailers?|guide service|retreat|sports grill|basket liners|sew shop|food walks|storage|racks?\b|consult|education|communicators|journeys|(wine|food|brewery|beer) tours?\b|\bcards?\b|"
+NOT_BRAND2 = re.compile(r"candles?|kitchen rentals?|food defense|bee homes|bee rescue|strategies|pool removal|woodworks|photo ?booth|food trailers?|guide service|retreat|sports grill|basket liners|sew shop|food walks|storage|racks?\b|consult|education|communicators|journeys|(wine|food|brewery|beer) tours?\b|\bcards?\b|"
                         r"\bpaw|companion|network|\bdirect\b|buy ?wines?|wines? ?online|winestore|wine ?(cow|envy|valet|"
                         r"station|square|central|republic|divine|wave|plus)|club\b|subscription box|gift baskets?|"
                         r"hampers?|vouchers?|equipment|packaging|soaps?\b|woollens|glass(es|ware)?\b|travel kits?|machines?\b|"
