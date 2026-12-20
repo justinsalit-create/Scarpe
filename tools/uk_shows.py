@@ -5,6 +5,9 @@ Sources (public HTML, robots.txt allows; no bot checks):
   lcf         London Coffee Festival exhibitors (detail pages carry "Visit website")
   cakebake    Cake & Bake Show exhibitors (same platform)
   sfff        Speciality & Fine Food Fair / Pub Show shared exhibitor pool (gap filling only)
+  (MORE)      Scottish Craft Butchers, Food NI, British Distillers Alliance, Dumfries & Galloway, Made in
+              Gloucestershire, Scottish Wholesale Association, Arran, Central South expo, Burghley, Forth Valley,
+              Welsh Perry & Cider Society, Bramham food hall, Honey Association
 
 The listed website is crawled live; a row ships only when the homepage reads as food or drink, a page shows a UK
 address or +44 phone, and the email is on that domain (MX-checked, deduped against the UK list and suppression).
@@ -22,6 +25,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import gtm_programs as gp  # noqa: E402
 import gtm_ttb  # noqa: E402
 import gtm_wdc  # noqa: E402
 import uk_brands as ub  # noqa: E402
@@ -157,6 +161,67 @@ def freefrom():
     return list(out.values())
 
 
+
+WIX = r'<a href="(https?://[^"]+)" target="_blank"[^>]*class="wixui-rich-text__text"[^>]*>(.*?)</a>'
+
+
+def bda():
+    out = []
+    for part in ("a-e", "f-j", "k-o", "p-t", "u-z"):
+        out += gp.pairs("https://britishdistillersalliance.com/" + part, WIX, "", name_first=False)
+    return out
+
+
+def burghley():
+    rx = r'<h2 class="h4">(.*?)</h2>(?:(?!<h2\s).)*?<a\s+href="([^"]+)"\s+class="website"'
+    return gp.pairs("https://burghley-horse.co.uk/food-drink", rx, "") + \
+        gp.pairs("https://burghley-horse.co.uk/food-drink/p2", rx, "")
+
+
+SWA = r'<div class="business-name">(.*?)</div>\s*<a href="([^"]+)" class="visit-the-website-link'
+
+MORE = {
+    "scot_butchers": (lambda: gp.profiles(gp.sitemap("https://www.craftbutchers.co.uk/wpsl_stores-sitemap.xml",
+                                                     r"https://www\.craftbutchers\.co\.uk/stores/[^<]+"),
+                                          "craftbutchers.co.uk", pick=gp.href_after("<strong>Url</strong>")),
+                      "Scottish Craft Butchers shops"),
+    "food_ni": (lambda: gp.profiles(gp.listed("https://www.nigoodfood.com/producers/",
+                                              r'href="(https://www\.nigoodfood\.com/producers/[a-z0-9-]+/)"'),
+                                    "nigoodfood.com", pick=gp.href_after('class="members-web"')),
+                "Food NI producers"),
+    "bda": (bda, "British Distillers Alliance members"),
+    "dg_food": (lambda: gp.profiles(gp.sitemap("https://www.dgfoodanddrink.com/post_outlets-sitemap.xml",
+                                               r"https://www\.dgfoodanddrink\.com/outlet/[^<]+"),
+                                    "dgfoodanddrink.com", pick=gp.href_before('class="button-link">Visit Website')),
+                "Dumfries & Galloway Food & Drink outlets"),
+    "glos": (lambda: gp.profiles(gp.listed("https://www.madeingloucestershire.com/member-directory/",
+                                           r'href="(/member-directory/[a-z0-9-]+/)"', "https://www.madeingloucestershire.com"),
+                                 "madeingloucestershire.com", pick=gp.href_after("Website:")),
+             "Made in Gloucestershire members"),
+    "swa": (lambda: gp.pairs("https://www.scottishwholesale.co.uk/supplier-members", SWA, "") +
+            gp.pairs("https://www.scottishwholesale.co.uk/wholesale-members", SWA, ""),
+            "Scottish Wholesale Association members"),
+    "arran": (lambda: gp.profiles(gp.listed("https://www.arransfoodjourney.com/",
+                                            r'href="(https://www\.arransfoodjourney\.com/business/[a-z0-9-]+/?)"'),
+                                  "arransfoodjourney.com", pick=gp.href_before('uk-icon="icon: social;"')),
+              "Arran's Food Journey businesses"),
+    "bsouth": (lambda: gp.pairs("https://businesssouth.org/events/central-south-food-drink-trade-expo-exhibitors/",
+                                r'<p><a href="(https?://[^"]+)">([^<]+)</a></p>', "", name_first=False),
+               "Central South Food & Drink Trade Expo exhibitors"),
+    "burghley": (burghley, "Burghley Horse Trials food and drink exhibitors"),
+    "forth": (lambda: gp.pairs("https://forthvalleyfoodanddrink.org/forth-valley-five/directory/",
+                               r'<h2 class="h3">(.*?)</h2>(?:(?!<h2 ).)*?<a class="morelink" href="([^"]+)"', ""),
+              "Forth Valley Food & Drink directory"),
+    "welsh_cider": (lambda: gp.pairs("https://www.welshcider.co.uk/welsh-producers", WIX, "", name_first=False),
+                    "Welsh Perry & Cider Society producers"),
+    "bramham": (lambda: gp.pairs("https://bramham-horse.co.uk/foodhall/",
+                                 r'<td data-mtr-content="Website"[^>]*><a href="([^"]+)">([^<]+)</a>', "",
+                                 name_first=False, delay=20), "Bramham Horse Trials food hall"),
+    "honey": (lambda: gp.pairs("https://www.honeyassociation.com/members/",
+                               r'<p class="hmd-row"><a href="([^"]+)"[^>]*>([^<]+)</a>', "", name_first=False, delay=2),
+              "Honey Association members"),
+}
+
 SOURCES = {
     "ludlow": (ludlow, "Ludlow Food Festival exhibitors"),
     "lcf": (lambda: asp_events("https://www.londoncoffeefestival.com", 1), "London Coffee Festival exhibitors"),
@@ -169,6 +234,7 @@ SOURCES = {
     "nacm": (nacm, "National Association of Cider Makers members"),
     "freefrom": (freefrom, "Free From Food Awards winners"),
 }
+SOURCES.update(MORE)
 
 
 def check(entry):
