@@ -738,6 +738,70 @@ SOURCES.update(MORE3)
 SOURCES.update(MORE4)
 
 
+def _try(fn):
+    try:
+        return fn()
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def paged_pairs(fmt, rx, pages, city, start=1, name_first=True, delay=3.0):
+    """Paginated pairs(): stop at the first page that adds nothing new (or errors)."""
+    out = {}
+    for n in range(start, start + pages):
+        got = _try(lambda: pairs(fmt.format(n=n), rx, city, name_first, delay))
+        new = [e for e in got if e["website"] not in out]
+        if not new:
+            break
+        out.update({e["website"]: e for e in new})
+    return list(out.values())
+
+
+MIC_CATS = ["baking-products", "beer", "beverages", "bottled-water", "bread", "breakfast-products", "canned-foods",
+            "chocolate-drinks", "cider", "coffee", "condiments", "dairy", "energy-drinks", "food", "frozen-food",
+            "gluten-free-products", "ingredients", "juice", "kitchen-products", "liquor", "meal-preparation-products",
+            "meat-fish-poultry", "owned-bakeries", "sauce", "smoothies", "snacks", "soft-drinks", "spreads", "tea",
+            "vegan-products", "vegetarian-products", "wine"]
+MIC_RX = (r'<div class="item-title">\s*<a href="[^"]+">\s*<h3>\s*([^<]+?)\s*</h3>'
+          r'(?:(?!class="item-title").)*?<div class="item-web">.*?<a href="(https?://[^"]+)"')
+
+
+def gotmead():
+    urls = []
+    for c in "abcdefghijklmnopqrstuvwxyz":
+        urls += _try(lambda: listed(f"https://gotmead.com/directory-meaderies/?l={c}",
+                                    r'href="(https://gotmead\.com/directory/[a-z0-9-]+/)"'))
+    return profiles(list(dict.fromkeys(urls)), "gotmead.com", delay=3)
+
+
+MORE5 = {
+    "canada_brand": (lambda: paged_pairs("https://marque-canada-brand.agriculture.canada.ca/en-CA/home-accueil/directory-annuaire/?page={n}",
+                                         r'<a href="(https?://[^"]+)"\s*target="_blank" class="learn-more uppercase">\s*([^<]+?)\s*<',
+                                         60, "", name_first=False), "CA", "Canada Brand directory (AAFC)"),
+    "alberta": (lambda: [{"name": a.strip(), "website": c, "city": "AB",
+                          "src": "https://www.alberta.ca/lookup/agricultural-processing-industry-listings.aspx"}
+                         for a, _, c in re.findall(r'goa-accordion-event-location-title-date">([^<]+)</span>'
+                                                   r'((?:(?!goa-accordion-event-location-title-date).)*?)'
+                                                   r"<a href='(https?://[^']+)' target=\"_blank\" itemprop=\"url\"",
+                                                   fetch("https://www.alberta.ca/lookup/agricultural-processing-industry-listings.aspx"),
+                                                   re.S)],
+                "CA", "Alberta agricultural processing industry listings"),
+    "made_in_canada": (lambda: [e for c in MIC_CATS for e in paged_pairs(
+        "https://madeincanadadirectory.ca/cat/canadian-" + c + "/page/{n}/", MIC_RX, "", delay=3)],
+        "CA", "Made in Canada Directory food and drink categories"),
+    "gotmead": (gotmead, "US", "Gotmead meadery directory"),
+    "salmon_safe": (lambda: _try(lambda: pairs("https://salmonsafe.org/salmon-safe-wine/",
+                                               r'<h4 class="p-h4">\s*<a href="(https?://[^"]+)"[^>]*>\s*([^<]+?)\s*<',
+                                               "", name_first=False))
+                    + [{"name": ub.domain(w).split(".")[0].replace("-", " ").title(), "website": w, "city": "", "src": u}
+                       for u in ["https://salmonsafe.org/salmon-safe-beer/", "https://salmonsafe.org/salmonsafe-whiskey/"]
+                       for w in dict.fromkeys(re.findall(r'<div class="logo">\s*<a href="(https?://[^"]+)"',
+                                                         _try(lambda: fetch(u)) or ""))],
+                    "US", "Salmon-Safe certified wine, beer and spirits"),
+}
+SOURCES.update(MORE5)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"
