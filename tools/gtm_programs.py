@@ -329,6 +329,30 @@ def hawaii():
     return out
 
 
+FREEMAIL = re.compile(r"^(gmail|yahoo|aol|hotmail|outlook|icloud|msn|live|comcast|frontier|suddenlink|att|"
+                      r"verizon|facebook|instagram|airbnb|wv|wvda|google|me|mac|ymail|charter|sbcglobal)\.", re.I)
+
+
+def wv():
+    import subprocess
+    out = {}
+    for url in ("https://agriculture.wv.gov/wp-content/uploads/WV-Grown-Directory.pdf",
+                "https://agriculture.wv.gov/wp-content/uploads/WVG-Directory-2025-EP.pdf"):
+        pdf = os.path.join(DIR, os.path.basename(url))
+        try:
+            with open(pdf, "wb") as fh:
+                fh.write(urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120).read())
+            txt = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, text=True).stdout
+        except Exception:  # noqa: BLE001
+            continue
+        for d in re.findall(r"(?:https?://)?(?:www\.)?([a-z0-9-]+\.(?:com|net|org|farm|us|co|biz))\b", txt, re.I):
+            d = d.lower()
+            if not FREEMAIL.search(d):
+                out.setdefault(d, {"name": d.split(".")[0].replace("-", " ").title(), "website": f"https://{d}/",
+                                   "city": "WV", "src": url})
+    return list(out.values())
+
+
 SOURCES = {
     "kansas": (kansas, "US", "From the Land of Kansas members"),
     "alabama": (alabama, "US", "Sweet Grown Alabama members"),
@@ -350,6 +374,7 @@ SOURCES = {
     "novascotia": (novascotia, "CA", "Taste of Nova Scotia members"),
     "montana": (montana, "US", "Made in Montana trade show exhibitors"),
     "hawaii": (hawaii, "US", "Hawaii Seals of Quality companies"),
+    "wv": (wv, "US", "West Virginia Grown directory"),
 }
 
 
