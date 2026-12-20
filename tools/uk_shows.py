@@ -222,6 +222,92 @@ MORE = {
               "Honey Association members"),
 }
 
+
+def domain_names(rows):
+    """Logo grids give generic alt text ('Coffee'); name each row after its domain instead."""
+    return [dict(e, name=ub.domain(e["website"]).split(".")[0].replace("-", " ").title()) for e in rows]
+
+
+def gin_awards():
+    rx = r'class="winnerTitle[^"]*"\s*>\s*<a\s+href="(https?://[^"]+)"[^>]*>\s*([^<]+?)\s*</a>'
+    out = []
+    for path in ["winners", "finalists"] + [f"winners/winners-{y}" for y in range(2017, 2026)]:
+        try:
+            for e in gp.pairs("https://www.scottishginawards.com/sga/" + path, rx, "", name_first=False):
+                e["name"] = re.sub(r"^\s*(GOLD|SILVER|BRONZE|WINNER|FINALIST)\s*:\s*", "", e["name"], flags=re.I)
+                e["name"] = re.split(r" [–-] ", e["name"])[0].strip()
+                out.append(e)
+        except Exception:  # noqa: BLE001
+            continue
+    return list({ub.domain(e["website"]): e for e in out}.values())
+
+
+def jersey():
+    cats = gp.fetch("https://www.genuinejersey.com/find-producers/food-drink/")
+    paths = dict.fromkeys(re.findall(r'href="(?:https://www\.genuinejersey\.com)?(/find-producers/food-drink/[a-z0-9-]+/)"', cats))
+    urls = []
+    for p in paths:
+        for n in range(1, 6):
+            try:
+                pg = gp.fetch("https://www.genuinejersey.com" + p + (f"?page={n}" if n > 1 else ""))
+            except Exception:  # noqa: BLE001
+                break
+            found = re.findall(r'href="(?:https://www\.genuinejersey\.com)?(/producers/[a-z0-9-]+/)"', pg)
+            if not found or all(("https://www.genuinejersey.com" + f) in urls for f in found):
+                break
+            urls += ["https://www.genuinejersey.com" + f for f in found]
+    return gp.profiles(list(dict.fromkeys(urls)), "genuinejersey.com", pick=gp.href_after("buttons--container"))
+
+
+MORE3 = {
+    "leamington": (lambda: gp.pairs("https://leamingtonfoodfestival.co.uk/exhibitors/",
+                                    r'<td class="column-1">([^<]+)</td>\s*<td class="column-2">[^<]*</td>\s*<td class="column-3">\s*<a href="(https?://[^"]+)"',
+                                    ""), "Leamington Food Festival exhibitors"),
+    "cheltenham": (lambda: domain_names(gp.pairs("https://cheltenhamfooddrinkfestival.co.uk/exhibitors-cheltenham-food-drink-festival/",
+                                    r'<a href="(https?://[^"]+)"[^>]*target="_blank"[^>]*>\s*<img[^>]*alt="([^"]*)"', "",
+                                    name_first=False)), "Cheltenham Food & Drink Festival exhibitors"),
+    "clitheroe": (lambda: gp.profiles(gp.listed("https://clitheroefoodfestival.com/exhibitors/",
+                                                r'href="(https://clitheroefoodfestival\.com/exhibitors2024/[a-z0-9-]+/)"'),
+                                      "clitheroefoodfestival.com", pick=gp.href_after("sc_button")),
+                  "Clitheroe Food Festival exhibitors"),
+    "gin_awards": (gin_awards, "Scottish Gin Awards winners and finalists"),
+    "jersey": (jersey, "Genuine Jersey food and drink producers"),
+    "lincs_coop": (lambda: gp.profiles(gp.listed("https://www.lincolnshire.coop/food/love-local",
+                                                 r'href="(/local-producers/[a-z0-9-]+)"', "https://www.lincolnshire.coop"),
+                                       "lincolnshire.coop", pick=gp.href_before(">Go to the")),
+                   "Lincolnshire Co-op Love Local producers"),
+    "peterley": (lambda: gp.pairs("https://peterleymanorfarm.co.uk/local-suppliers-at-the-farm-shop/",
+                                  r'<p class="wp-block-paragraph">\s*<a href="(https?://[^"]+)"[^>]*>([^<]+)</a>', "",
+                                  name_first=False, delay=10), "Peterley Manor Farm shop suppliers"),
+    "csons": (lambda: gp.pairs("https://www.csons.uk/our-suppliers", r'<a title="([^"]+)" href="(https?://[^"]+)"', ""),
+              "CSONS Shropshire suppliers"),
+    "cheshire": (lambda: gp.profiles(gp.sitemap("https://tastecheshire.com/wp-sitemap-posts-tc_listing-1.xml",
+                                                r"https://tastecheshire\.com/local-producers/[^<]+"),
+                                     "tastecheshire.com", pick=gp.href_after("is-style-website")),
+                 "Taste Cheshire local producers"),
+    "crofting": (lambda: gp.pairs("https://www.crofting.org/croft_producers/",
+                                  r'<p class="wp-block-paragraph">\s*\d+\s*<a href="(https?://[^"]+)"[^>]*>([^<]+)</a>', "",
+                                  name_first=False), "Scottish Crofting Federation croft producers"),
+    "staffs": (lambda: gp.profiles(gp.listed("http://madeinstaffordshire.co.uk/business/food-and-drink-producers/",
+                                             r'href="(https?://madeinstaffordshire\.co\.uk/directory/[a-z0-9-]+/)"') +
+                                   gp.listed("http://madeinstaffordshire.co.uk/business/food-and-drink-producers/page/2/",
+                                             r'href="(https?://madeinstaffordshire\.co\.uk/directory/[a-z0-9-]+/)"'),
+                                   "madeinstaffordshire.co.uk", pick=gp.href_before('class="btn btn--blue')),
+               "Made in Staffordshire food and drink producers"),
+    "visit_cheshire": (lambda: gp.profiles(sum((gp.listed(f"https://visitcheshire.com/directory/category/{c}",
+                                                          r'href="(https://visitcheshire\.com/directory/(?!category)[a-z0-9-]+)"')
+                                                for c in ("food-drink", "brewery", "farm-shop")), []),
+                                           "visitcheshire.com", pick=gp.href_before("data-algoliaconversion")),
+                       "Visit Cheshire food and drink directory"),
+    "artisan_trail": (lambda: gp.profiles(gp.sitemap("https://artisanfoodtrail.co.uk/page-sitemap.xml",
+                                                     r"https://artisanfoodtrail\.co\.uk/[^<]+"),
+                                          "artisanfoodtrail.co.uk", pick=gp.href_before(">Visit the")),
+                      "Artisan Food Trail producers"),
+    "oswestry": (lambda: gp.pairs("http://oswestryfoodfestival.co.uk/exhibitors/",
+                                  r'<strong>([^<]+)</strong>(?:(?!<strong>).)*?Visit\s*<a href="(https?://[^"]+)"', ""),
+                 "Oswestry Food Festival exhibitors"),
+}
+
 SOURCES = {
     "ludlow": (ludlow, "Ludlow Food Festival exhibitors"),
     "lcf": (lambda: asp_events("https://www.londoncoffeefestival.com", 1), "London Coffee Festival exhibitors"),
@@ -235,6 +321,7 @@ SOURCES = {
     "freefrom": (freefrom, "Free From Food Awards winners"),
 }
 SOURCES.update(MORE)
+SOURCES.update(MORE3)
 
 
 def check(entry):
