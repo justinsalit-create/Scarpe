@@ -54,7 +54,7 @@ def text(s):
 
 ASSET = re.compile(r"gmpg\.org|typekit|fonts\.|googleapis|gstatic|w3\.org|schema\.org|wordpress\.org|wp\.com|"
                    r"chimpstatic|mailchimp|cookie|cdn|jquery|cloudflare|gravatar|apple\.com|play\.google|"
-                   r"mapbox|openstreetmap|maps\.|bit\.ly|eventbrite|squarespace\.com|wix\.com|shopify\.com", re.I)
+                   r"mapbox|openstreetmap|maps\.|bit\.ly|eventbrite|squarespace\.com|wix\.com|shopify\.com|parastorage|forms\.gle|wixstatic", re.I)
 
 
 def ext_links(page, own):
@@ -353,6 +353,79 @@ def wv():
     return list(out.values())
 
 
+def oregon_wine():
+    out = []
+    for n in range(1, 70):
+        try:
+            page = fetch("https://www.oregonwine.org/wineries/" + (f"page/{n}/" if n > 1 else ""))
+        except Exception:  # noqa: BLE001
+            break
+        cards = re.split(r'<h2 class="h2 text-moss', page)[1:]
+        if not cards:
+            break
+        for c in cards:
+            nm = re.search(r'<a href="https://www\.oregonwine\.org/wineries/[^"]+/">(.*?)</a>', c, re.S)
+            w = re.search(r'fa-link.*?<a href="(https?://[^"]+)"', c, re.S)
+            if nm and w and "oregonwine.org" not in w.group(1):
+                out.append({"name": text(nm.group(1)), "website": w.group(1), "city": "OR",
+                            "src": "https://www.oregonwine.org/wineries/"})
+    return list({e["website"]: e for e in out}.values())
+
+
+def vt_maple():
+    xml = fetch("https://www.vermontmaple.org/sitemap.xml")
+    urls = ["https://www.vermontmaple.org/visit/find-a-sugarhouse/" + u for u in
+            dict.fromkeys(re.findall(r"/visit/find-a-sugarhouse/([a-z0-9-]+)<", xml))]
+    pick = lambda pg: [h.strip() for h in re.findall(r'<a href="\s*(https?://[^"]+)"\s+class="button secondary"', pg)  # noqa: E731
+                       if not SOCIAL.search(h)]
+    return profiles(urls, "vermontmaple.org", lambda p: "VT", pick=pick)
+
+
+def mi_beer():
+    page = fetch("https://www.mibeer.com/Breweries")
+    blob = html.unescape(page[page.find("LocationsArray"):][:2_000_000])
+    out = []
+    for chunk in re.split(r"['\"]Name['\"]\s*:", blob)[1:]:
+        n = re.match(r"\s*['\"]([^'\"]+)['\"]", chunk)
+        w = re.search(r"['\"]WebsiteLink['\"]\s*:\s*['\"]([^'\"]*)['\"]", chunk)
+        c = re.search(r"['\"]City['\"]\s*:\s*['\"]([^'\"]*)['\"]", chunk)
+        if n and w and w.group(1).strip() and not SOCIAL.search(w.group(1)) and "facebook" not in w.group(1):
+            site = re.sub(r"^https?:", "", w.group(1).strip()).lstrip("/")
+            d = re.match(r"(?i)([a-z0-9.-]+?\.(?:com|net|org|beer|co|us|biz|info|io|pub|life|ale|xyz|mi\.us))", site)
+            if not d:
+                continue
+            out.append({"name": n.group(1), "website": "https://" + d.group(1),
+                        "city": f"{c.group(1) if c else ''}, MI".strip(", "), "src": "https://www.mibeer.com/Breweries"})
+    return out
+
+
+def domains_on(url, own, city):
+    page = fetch(url)
+    out = {}
+    for h in re.findall(r'href="(https?://[^"]+)"', page):
+        if own in h or SOCIAL.search(h) or ASSET.search(h):
+            continue
+        d = ub.domain(h)
+        out.setdefault(d, {"name": d.split(".")[0].replace("-", " ").title(), "website": h, "city": city, "src": url})
+    return list(out.values())
+
+
+def vt_cheese():
+    url = "https://www.vtcheese.com/members/"
+    page = fetch(url)
+    out = []
+    for h, name in re.findall(r'<a title="[^"]*" href="(https?://[^"]+)"[^>]*>(.*?)</a>', page, re.S):
+        if not SOCIAL.search(h) and "vtcheese" not in h:
+            out.append({"name": text(name), "website": h, "city": "VT", "src": url})
+    return out
+
+
+def me_cheese():
+    page = fetch("https://www.mainecheeseguild.org/cheesemakers")
+    urls = ["https://www.mainecheeseguild.org" + u for u in dict.fromkeys(re.findall(r'href="(/farms/[a-z0-9-]+)"', page))]
+    return profiles(urls, "mainecheeseguild.org", lambda p: "ME")
+
+
 SOURCES = {
     "kansas": (kansas, "US", "From the Land of Kansas members"),
     "alabama": (alabama, "US", "Sweet Grown Alabama members"),
@@ -375,6 +448,15 @@ SOURCES = {
     "montana": (montana, "US", "Made in Montana trade show exhibitors"),
     "hawaii": (hawaii, "US", "Hawaii Seals of Quality companies"),
     "wv": (wv, "US", "West Virginia Grown directory"),
+    "oregon_wine": (oregon_wine, "US", "Oregon Wine Board winery directory"),
+    "vt_maple": (vt_maple, "US", "Vermont Maple Sugar Makers' Association sugarhouses"),
+    "mi_beer": (mi_beer, "US", "Michigan Brewers Guild breweries"),
+    "ma_beer": (lambda: domains_on("https://www.massbrewersguild.org/breweries/", "massbrewersguild", "MA"), "US",
+                "Massachusetts Brewers Guild breweries"),
+    "wi_beer": (lambda: domains_on("https://www.wisconsinbrewersguild.com/breweries", "wisconsinbrewersguild", "WI"),
+                "US", "Wisconsin Brewers Guild breweries"),
+    "vt_cheese": (vt_cheese, "US", "Vermont Cheese Council members"),
+    "me_cheese": (me_cheese, "US", "Maine Cheese Guild cheesemakers"),
 }
 
 
