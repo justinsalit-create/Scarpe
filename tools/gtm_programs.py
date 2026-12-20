@@ -832,6 +832,37 @@ MORE6 = {
 SOURCES.update(MORE6)
 
 
+UB_RX = r'<td class=azienda><strong>\s*([^<]+?)\s*</strong>(?:(?!class=partner>).)*?<td class=sitoweb><a href="(https?://[^"]+)"'
+MORE7 = {
+    "unionbirrai": (lambda: [e for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" for e in
+                             _try(lambda: pairs(f"https://www.unionbirrai.it/it/soci/?fa={c}", UB_RX, "", delay=3))],
+                    "IT", "Unionbirrai Italian craft brewers"),
+    "nobile": (lambda: roots_on(["https://www.consorziovinonobile.it/produttori/"], "consorziovinonobile.it", "Montepulciano"),
+               "IT", "Consorzio Vino Nobile di Montepulciano producers"),
+    "cerveceros": (lambda: roots_on(["https://cerveceros.org/nuestros-asociados"], "cerveceros.org", ""),
+                   "ES", "Cerveceros de Espana members"),
+    "dorueda": (lambda: pairs("https://dorueda.com/bodegas/",
+                              r'class="bodega-field">\s*<a[^>]*>([^<]+)</a>\s*</td>\s*<td class="website-field">\s*<a href="(https?://[^"]+)"',
+                              "Rueda"), "ES", "DO Rueda wineries"),
+    "es_wine": (lambda: [e for u, own in [("https://vinosdemadrid.es/bodegas/", "vinosdemadrid.es"),
+                                          ("https://utielrequena.org/nuestras-bodegas/", "utielrequena.org"),
+                                          ("https://vinosalicantedop.org/nuestras-bodegas/", "vinosalicantedop.org")]
+                         for e in roots_on([u], own, "")],
+                "ES", "Vinos de Madrid, Utiel-Requena and Alicante DO wineries"),
+    "on_cider": (lambda: roots_on(["https://ontariocidertrail.ca/"], "ontariocidertrail.ca", "ON"), "CA", "Ontario Cider Trail"),
+    "ab_ale": (lambda: [{"name": html.unescape(n), "website": w.replace("\\/", "/"), "city": "AB",
+                         "src": "https://albertaaletrail.ca/breweries/"}
+                        for n, w in re.findall(r'"name":"([^"]+)","phone_number":"[^"]*","website":"(https?:[^"]+)"',
+                                               fetch("https://albertaaletrail.ca/breweries/"))],
+               "CA", "Alberta Ale Trail breweries"),
+    "dest_ontario": (lambda: roots_on([f"https://www.destinationontario.com/en-ca/things-to-do/{k}?page={n}"
+                                       for k in ("distilleries", "cideries") for n in range(0, 6)]
+                                      + ["https://www.destinationontario.com/en-ca/articles/guide-southern-ontario-distilleries"],
+                                      "destinationontario.com", "ON"), "CA", "Destination Ontario distilleries and cideries"),
+}
+SOURCES.update(MORE7)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"
