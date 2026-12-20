@@ -802,6 +802,36 @@ MORE5 = {
 SOURCES.update(MORE5)
 
 
+def roots_on(urls, own, city, delay=3.0):
+    """Several listing pages -> one row per external domain, site root only (links often go to product pages)."""
+    out = {}
+    for u in urls:
+        for e in _try(lambda: domains_on(u, own, city)):
+            if re.search(r"\.(gov|edu|mil)(\.[a-z]{2})?$|wordpress|google|apple\.com|adobe|w3\.org|addtoany|mailchimp",
+                         ub.domain(e["website"])):
+                continue
+            e["website"] = re.match(r"https?://[^/]+", e["website"]).group(0) + "/"
+            out.setdefault(ub.domain(e["website"]), e)
+        time.sleep(delay)
+    return list(out.values())
+
+
+MORE6 = {
+    "bird_friendly": (lambda: roots_on([f"https://nationalzoo.si.edu/migratory-birds/buy-bird-friendly-coffee-online?page={n}"
+                                        for n in range(17)], "si.edu", ""), "US", "Smithsonian Bird Friendly coffee roasters"),
+    "stonybrook": (lambda: roots_on(["https://www.stonybrook.edu/food-business-incubator/companies/",
+                                     "https://www.stonybrook.edu/food-business-incubator/companies/graduate-companies.html"],
+                                    "stonybrook.edu", "NY"), "US", "Stony Brook Food Business Incubator companies"),
+    "yspace": (lambda: roots_on([f"https://www.yorku.ca/yspace/news-story/meet-the-{y}-food-accelerator-cohort/"
+                                 for y in range(2021, 2027)], "yorku.ca", "ON"), "CA", "YSpace Food Accelerator cohorts"),
+    "demeter": (lambda: roots_on(["https://demeter-usa.org/2026/05/biodynamic-directory-spotlight-fresh-produce/",
+                                  "https://demeter-usa.org/2026/02/biodynamic-directory-spotlight-fruits-and-nuts/",
+                                  "https://demeter-usa.org/2026/03/biodynamic-directory-spotlight-herbs-supplements/"],
+                                 "demeter-usa.org", ""), "US", "Demeter USA biodynamic directory spotlights"),
+}
+SOURCES.update(MORE6)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"
