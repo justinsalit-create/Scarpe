@@ -583,6 +583,64 @@ MORE2 = {
                                  "Clare Valley, SA", name_first=False), "AU", "Clare Valley Wine & Grape Association members"),
 }
 
+
+def ofn(host, city):
+    """Open Food Network producers: enterprises JSON embedded in the page (websites stored without a scheme)."""
+    page = fetch(f"https://{host}/producers")
+    i = page.find('value("enterprises",')
+    if i < 0:
+        return []
+    data, _ = json.JSONDecoder().raw_decode(page[page.find("[", i):])
+    out = []
+    for e in data:
+        w = (e.get("website") or "").strip()
+        if not w or not e.get("is_primary_producer") or SOCIAL.search(w) or "openfoodnetwork" in w:
+            continue
+        out.append({"name": text(e.get("name") or ""), "website": w if w.startswith("http") else "https://" + w,
+                    "city": city, "src": f"https://{host}/producers"})
+    return out
+
+
+def good_food_awards():
+    out = []
+    for y in range(2011, 2027):
+        try:
+            out += pairs(f"https://goodfoodfdn.org/awards/winners/{y}/",
+                         r'<a href="(https?://(?!None)[^"]+)"[^>]*class="business-name"[^>]*>\s*([^<]+?)\s*</a>', "",
+                         name_first=False)
+        except Exception:  # noqa: BLE001
+            continue
+    return list({ub.domain(e["website"]): e for e in out}.values())
+
+
+MORE3 = {
+    "gfa": (good_food_awards, "US", "Good Food Awards winners"),
+    "eatwild": (lambda: profiles(sitemap("https://eatwild.com/sitemap.xml", r"https://(?:www\.)?eatwild\.com/farm-profile\.php\?id=\d+"),
+                                 "eatwild.com", pick=href_before("Visit Farm Website")), "US", "Eatwild grass-fed farm directory"),
+    "ofn_au": (lambda: ofn("openfoodnetwork.org.au", "AU"), "AU", "Open Food Network Australia producers"),
+    "ofn_ca": (lambda: ofn("openfoodnetwork.ca", "CA"), "CA", "Open Food Network Canada producers"),
+    "ofn_us": (lambda: ofn("openfoodnetwork.net", "US"), "US", "Open Food Network USA producers"),
+    "ofn_ie": (lambda: ofn("openfoodnetwork.ie", "IE"), "IE", "Open Food Network Ireland producers"),
+    "ofn_nz": (lambda: ofn("openfoodnetwork.org.nz", "NZ"), "NZ", "Open Food Network New Zealand producers"),
+    "kawartha": (lambda: profiles(sitemap("https://kawarthachoice.com/directory-sitemap.xml",
+                                          r"https://kawarthachoice\.com/directory/[^<]+"),
+                                  "kawarthachoice.com", lambda p: "Kawarthas, ON", pick=href_before("Visit Our Website")),
+                 "CA", "Kawartha Choice FarmFresh directory"),
+    "santa_cruz": (lambda: pairs("https://winesofthesantacruzmountains.com/wineries/",
+                                 r'<a class="main-link"[^>]*href="(https?://[^"]+)"[^>]*>\s*</a>(?:(?!grid-card).)*?<h2[^>]*>\s*([^<]+?)\s*</h2>',
+                                 "Santa Cruz Mountains, CA", name_first=False), "US", "Santa Cruz Mountains Winegrowers wineries"),
+    "irish_whiskey": (lambda: profiles(listed("https://irishwhiskeyway.ie/discover-irelands-whiskey-distilleries/",
+                                              r'href="(https://irishwhiskeyway\.ie/distilleries/[a-z0-9-]+/)"'),
+                                       "irishwhiskeyway.ie", lambda p: "IE", pick=href_before(">Visit Website")),
+                      "IE", "Irish Whiskey Way distilleries"),
+    "fleurieu": (lambda: pairs("https://fleurieufood.com.au/members/",
+                               r'<h3 class="font-serif[^"]*"[^>]*>([^<]+)<(?:(?!<h3 ).)*?<a href="(https?://[^"]+)" target="_blank"',
+                               "Fleurieu, SA"), "AU", "Fleurieu Food members"),
+    "cheese_trail": (lambda: profiles(sitemap("https://www.cheesetrail.org/sitemap.xml",
+                                              r"https://www\.cheesetrail\.org/business-profile/[^<]+"),
+                                      "cheesetrail.org", lambda p: "CA", delay=10), "US", "California Cheese Trail businesses"),
+}
+
 SOURCES = {
     "kansas": (kansas, "US", "From the Land of Kansas members"),
     "alabama": (alabama, "US", "Sweet Grown Alabama members"),
@@ -617,6 +675,7 @@ SOURCES = {
 }
 SOURCES.update(MORE)
 SOURCES.update(MORE2)
+SOURCES.update(MORE3)
 
 
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
