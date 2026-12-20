@@ -485,12 +485,13 @@ UK_ARTICLES = ["https://www.bartongrange.co.uk/farm-shop-local-suppliers/",
      "british-charcuterie", "best-british-chocolate-reviews",
      "best-british-kombucha-brands-7-top-uk-picks-and-kombucha-faqs"]]
 SKIP_LINK = re.compile(r"linkedin|amazon\.|ocado|waitrose|sainsbury|tesco|bbc\.|guardian|gov\.uk|nhs\.uk|wikipedia|"
-                       r"greatbritishfoodawards|bradtguides|goodwebguide|foodism|rivercottage|bartongrange|veganrecipeclub", re.I)
+                       r"greatbritishfoodawards|bradtguides|goodwebguide|foodism|rivercottage|bartongrange|veganrecipeclub|camra|stay22|"
+                       r"lovefromscotland|visitwales|cideruk|booking\\.com|tripadvisor|awin|skimlinks", re.I)
 
 
-def uk_articles():
+def uk_articles(urls=None):
     out = {}
-    for u in UK_ARTICLES:
+    for u in urls or UK_ARTICLES:
         try:
             page = gp.fetch(u, 3)
         except Exception:  # noqa: BLE001
@@ -509,6 +510,22 @@ def uk_articles():
 
 
 MORE6 = {"uk_articles": (uk_articles, "UK producer lists and brand round-up articles")}
+
+UK_LISTS2 = ["https://www.lovefromscotland.co.uk/independent-coffee-roasters-in-scotland/",
+             "https://www.lovefromscotland.co.uk/scottish-food-producers-farms-veg-boxes/",
+             "https://www.lovefromscotland.co.uk/new-scottish-distilleries-to-visit/",
+             "https://bristol.camra.org.uk/breweries", "https://sussex.camra.org.uk/breweries",
+             "https://colchester.camra.org.uk/breweries", "https://cideruk.com/meet-our-members",
+             "https://traveltrade.visitwales.com/node/64",
+             "https://www.kent.camra.org.uk/viewnode.php?id=150026", "https://nottingham.camra.org.uk/breweries",
+             "https://www.traveltrade.visitwales.com/fact-sheets/food-and-drink/vineyards-breweries-distilleries-in-north-and-mid-wales",
+             "https://cambridge.camra.org.uk/breweries", "https://norwich.camra.org.uk/beercider/cider/producers",
+             "https://rob.camra.org.uk/viewnode.php?id=54"]
+MORE6["uk_lists2"] = (lambda: uk_articles(UK_LISTS2), "UK coffee roaster, brewery, cider and producer lists")
+MORE6["winegb"] = (lambda: gp.pairs("https://winegb.co.uk/producer-directory/",
+                                    r'class="entry-title[^"]*">\s*([^<]+?)\s*</h3>(?:(?!entry-title).)*?producer-website">'
+                                    r'(?:(?!entry-title).)*?<a href="(https?://[^"]+)"', ""),
+                   "WineGB producer directory")
 
 
 SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
