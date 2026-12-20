@@ -67,7 +67,9 @@ NOT_BRAND2 = re.compile(r"candles?|storage|racks?\b|consult|education|communicat
                         r"foodsafe|chefs\b|reptile|kitchen (and|&) bar|systems\b|e-?juice|vape|livestock|furniture|"
                         r"associates|portal\b|food cent(er|re)|ministry|food pantry|food ?share|justice|sommselect|\bcars?\b|"
                         r"brewpub|pizza (&|and) pasta|\binn\b|brewsterinn|\bbooks?\b|letters|sale\.com|foodstore|"
-                        r"universestore|brew supply|cashmere|\bgolf|birdie|corkdelivers", re.I)
+                        r"universestore|brew supply|cashmere|\bgolf|birdie|corkdelivers|plant ?food|fertili[sz]|\bsalon\b|"
+                        r"landscap|foodscapes?|academy|beer ?spa|steak ?(&|and) ?seafood|seafood bar|castle|sportswear|"
+                        r"\btogs\b|near ?me|icecreamnear", re.I)
 
 
 NOT_FOOD_PAGE = re.compile(r"clothing|clothes|childrenswear|baby ?wear|fabrics?\b|camping|glamping|caravan|"
