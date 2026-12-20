@@ -443,8 +443,11 @@ def pairs(url, rx, city, name_first=True, delay=1.0):
     for a, b in re.findall(rx, fetch(url, delay), re.S):
         name, site = (a, b) if name_first else (b, a)
         site = site.strip()
-        if site.startswith("http") and not SOCIAL.search(site) and text(name):
-            out.append({"name": text(name), "website": site, "city": city, "src": url})
+        nm = text(name)
+        if site.startswith("http") and re.search(r"https?:|www\.|\.(com|ca|net|org|co)\b|logo|KDA", nm, re.I):
+            nm = ub.domain(site).split(".")[0].replace("-", " ").title()  # URL or logo text, not a name
+        if site.startswith("http") and not SOCIAL.search(site) and nm:
+            out.append({"name": nm, "website": site, "city": city, "src": url})
     return list({e["website"]: e for e in out}.values())
 
 
@@ -503,6 +506,83 @@ MORE = {
                                        pick=href_before('>Visit website')), "AU", "Canberra District Wine Industry members"),
 }
 
+
+US_STATES = set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH "
+                "OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
+
+
+def us_states(rows):
+    """Keep members tagged with a US state code, e.g. 'Brand (CT)', and drop the tag from the name."""
+    out = []
+    for e in rows:
+        m = re.search(r"\(([A-Z]{2})\)\s*$", e["name"])
+        if m and m.group(1) in US_STATES:
+            out.append(dict(e, name=e["name"][:m.start()].strip(), city=m.group(1)))
+    return out
+
+
+def tempered(start, stop):
+    """Regex piece: anything after `start` that does not run into the next `stop`."""
+    return start + r"(?:(?!" + stop + r").)*?"
+
+
+SABAI = (r'sabai-directory-title(?:(?!sabai-directory-title).)*?<a[^>]*title="([^"]+)"'
+         r'(?:(?!sabai-directory-title).)*?sabai-directory-contact-website(?:(?!sabai-directory-title).)*?<a href="([^"]+)"')
+KY = r'<div class="img-wrapper[^"]*">\s*<a href="(https?://[^"]+)"[^>]*>\s*<img[^>]*alt="([^"]*)"'
+
+MORE2 = {
+    "ky_distillers": (lambda: pairs("https://kybourbon.com/industry/members/craft-members/", KY, "KY", name_first=False) +
+                      pairs("https://kybourbon.com/industry/members/heritage-members/", KY, "KY", name_first=False),
+                      "US", "Kentucky Distillers' Association members"),
+    "nh_maple": (lambda: pairs("https://nhmapleproducers.com/member-directory/", SABAI, "NH"), "US",
+                 "New Hampshire Maple Producers Association members"),
+    "kombucha": (lambda: us_states(pairs("https://kombuchabrewers.org/about-us/membership/",
+                                         r'<div class="member_info"\s*>\s*<a href="(https?://[^"]+)"[^>]*>.*?<p>([^<]+)</p>',
+                                         "", name_first=False)), "US", "Kombucha Brewers International members"),
+    "ie_cheese": (lambda: pairs("https://irishcheese.ie/our-members/",
+                                r'<h[23][^>]*>([^<]+)</h[23]>(?:(?!<h[23]).)*?<a class="wp-block-button__link[^"]*" href="(https?://[^"]+)"',
+                                "IE"), "IE", "Cais Irish Farmhouse Cheesemakers members"),
+    "eurotoques": (lambda: pairs("https://www.euro-toques.ie/producers-search/",
+                                 r'producers-name[^"]*">([^<]+)</h4>(?:(?!producers-name).)*?<a target="_blank" rel="nofollow" href="(https?://[^"]+)"',
+                                 "IE"), "IE", "Euro-Toques Ireland producers"),
+    "tipperary": (lambda: profiles(listed("https://tipperaryfoodproducers.ie/our-producers/",
+                                          r'href="(https://tipperaryfoodproducers\.ie/producers/[a-z0-9-]+/)"'),
+                                   "tipperaryfoodproducers.ie", lambda p: "Tipperary", pick=href_after("Web:</strong>")),
+                  "IE", "Tipperary Food Producers"),
+    "certified_sc": (lambda: profiles(sum((sitemap(f"https://certifiedsc.com/member-sitemap{n}.xml",
+                                                   r"https://certifiedsc\.com/member/[^<]+") for n in ("", "2", "3")), []),
+                                      "certifiedsc.com", lambda p: "SC", delay=3,
+                                      pick=href_before("VISIT WEBSITE")), "US", "Certified South Carolina members"),
+    "nj_wine": (lambda: pairs("https://www.newjerseywines.com/directory/", SABAI, "NJ"), "US",
+                "Garden State Wine Growers Association wineries"),
+    "id_wine": (lambda: sum((pairs(f"https://www.idahowines.org/visit/{r}/",
+                                   r'<h3 class="winery-title[^>]*>(.*?)</h3>(?:(?!winery-title).)*?<a class="icon icon-website" href="(https?://[^"]+)"',
+                                   "ID") for r in ("boise-garden-city", "coeur-dalene-sandpoint", "eagle", "lewiston-moscow",
+                                                   "south-central", "western-treasure-valley")), []),
+                "US", "Idaho Wine Commission wineries"),
+    "tn_wine": (lambda: profiles(listed("https://www.tennesseewines.com/wineries/",
+                                        r'href="(https://(?:www\.)?tennesseewines\.com/wineries/[a-z0-9-]+/)"'),
+                                 "tennesseewines.com", lambda p: "TN", pick=href_before(">Visit Website")),
+                "US", "Tennessee Farm Winegrowers wineries"),
+    "sonoma": (lambda: pairs("https://www.sonomawine.com/sonoma-county-wineries/",
+                             r'<tr[^>]*ninja_table_row[^>]*>\s*<td[^>]*>\s*<a href="(https?://[^"]+)"[^>]*>([^<]+)</a>',
+                             "Sonoma County, CA", name_first=False), "US", "Sonoma County Vintners wineries"),
+    "amador": (lambda: pairs("https://amadorwine.com/amador-county-wineries/",
+                             r'<h3[^>]*>([^<]+)</h3>(?:(?!<h3).)*?<a href="(https?://(?!goo\.gl|maps\.|www\.google)[^"]+)"', "Amador County, CA"),
+               "US", "Amador Vintners wineries"),
+    "lake_wine": (lambda: pairs("https://lakecountywineries.org/wineries/",
+                                r'fa-link"></i></strong>\s*<span>\s*<a href="(https?://[^"]+)">([^<]+)</a>', city="Lake County, CA", name_first=False), "US", "Lake County Winery Association wineries"),
+    "li_wine": (lambda: profiles(listed("https://liwines.com/visit/", r'href="(https://liwines\.com/visit/[a-z0-9-]+/)"'),
+                                 "liwines.com", lambda p: "Long Island, NY", pick=href_before(">Check Out Their Website")),
+                "US", "Long Island Wine Council members"),
+    "hb_wine": (lambda: pairs("https://www.hawkesbaywine.co.nz/our-wineries/",
+                              r'<a class="elementor-element[^"]*"[^>]*href="(https?://[^"]+)"[^>]*>(?:(?!</a>).)*?elementor-heading-title[^>]*>([^<]+)<',
+                              "Hawke's Bay", name_first=False), "NZ", "Hawke's Bay Winegrowers wineries"),
+    "clare_wine": (lambda: pairs("https://www.clarevalleywine.com.au/our-association/our-members",
+                                 r'<h3 class="event-card__title">\s*<a href="(https?://[^"]+)"[^>]*>([^<]+)<',
+                                 "Clare Valley, SA", name_first=False), "AU", "Clare Valley Wine & Grape Association members"),
+}
+
 SOURCES = {
     "kansas": (kansas, "US", "From the Land of Kansas members"),
     "alabama": (alabama, "US", "Sweet Grown Alabama members"),
@@ -536,6 +616,7 @@ SOURCES = {
     "me_cheese": (me_cheese, "US", "Maine Cheese Guild cheesemakers"),
 }
 SOURCES.update(MORE)
+SOURCES.update(MORE2)
 
 
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
