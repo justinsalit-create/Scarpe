@@ -211,6 +211,117 @@ def gfi():
     return profiles(urls, "goodfoodireland.ie", lambda p: "Ireland")
 
 
+def paged(fmt, pattern, maxp, delay=1.0):
+    urls = []
+    for n in range(1, maxp + 1):
+        try:
+            page = fetch(fmt.format(n), delay)
+        except Exception:  # noqa: BLE001
+            break
+        new = [u for u in dict.fromkeys(re.findall(pattern, page)) if u not in urls]
+        if not new:
+            break
+        urls += new
+    return urls
+
+
+def href_after(marker):
+    """Picker: first external href after a marker string on the profile page."""
+    def pick(pg):
+        i = pg.find(marker)
+        return [h for h in re.findall(r'href=["\']?(https?://[^"\'\s>]+)', pg[i:i + 3000])
+                if not SOCIAL.search(h)][:1] if i >= 0 else []
+    return pick
+
+
+def nc():
+    urls = paged("https://gottobenc.com/product/page/{}/?filter=yes&member-category=product",
+                 r'href="?(https://gottobenc\.com/member-list/[a-z0-9-]+/)', 120)
+    urls += [u for u in paged("https://gottobenc.com/find-local/growers-producers/page/{}/?filter=yes&member-category="
+                              "growers-producers", r'href="?(https://gottobenc\.com/member-list/[a-z0-9-]+/)', 80)
+             if u not in urls]
+    return profiles(urls, "gottobenc.com", lambda p: "NC", pick=href_after("<strong>Website</strong>"))
+
+
+def oklahoma():
+    urls = sitemap("https://www.madeinoklahoma.net/sitemap.xml", r"https://www\.madeinoklahoma\.net/producer/[^<]+")
+
+    def pick(pg):
+        return [h for h in re.findall(r'<a[^>]*class="c-product-buttons__link(?![^"]*w-condition-invisible)[^"]*"'
+                                      r'[^>]*href="(https?://[^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*Learn More', pg)
+                if not SOCIAL.search(h)]
+    return profiles(urls, "madeinoklahoma.net", lambda p: "OK", pick=pick)
+
+
+def idaho():
+    urls = sitemap("https://idahopreferred.com/organization-sitemap.xml", r"https://idahopreferred\.com/members/[^<]+")
+    return profiles(urls, "idahopreferred.com", lambda p: "ID", pick=href_after('class="links"'))
+
+
+def dakota():
+    page = fetch("https://www.prideofdakota.nd.gov/foodandbeverage/")
+    urls = ["https://www.prideofdakota.nd.gov/" + u for u in
+            dict.fromkeys(re.findall(r'(companies/profile/[^"\' >]+)', page))]
+    return profiles(urls, "prideofdakota.nd.gov", lambda p: "ND", pick=href_after("pnlWebsite"))
+
+
+def mississippi():
+    urls = sitemap("https://genuinems.com/directory-sitemap.xml", r"https://genuinems\.com/directory/[^<]+")
+    return profiles(urls, "genuinems.com", lambda p: "MS", pick=href_after('class="prov-web"'))
+
+
+def au_distillers():
+    page = fetch("https://www.australiandistillers.org.au/distillery-members")
+    urls = ["https://www.australiandistillers.org.au" + u for u in
+            dict.fromkeys(re.findall(r'href="(/membership-directory/corporate/[^"]+)"', page))]
+    return profiles(urls, "australiandistillers.org.au", lambda p: "Australia",
+                    pick=href_after("Company Website Address"))
+
+
+def utah():
+    urls = paged("https://utahsown.org/member-directory/?_page={}&num=20&sort=",
+                 r'href="(https://utahsown\.org/member-directory/listing/[^"]+/)"', 15, delay=10)
+    return profiles(urls, "utahsown.org", lambda p: "UT", delay=10, pick=href_after("field_website"))
+
+
+def nevada():
+    urls = paged("https://madeinnevada.org/places/category/food-bev/page/{}/",
+                 r'href="(https://madeinnevada\.org/places/[a-z0-9-]+/[a-z0-9-]*/?)"', 20)
+    urls = [u for u in urls if "/category/" not in u]
+    return profiles(urls, "madeinnevada.org", lambda p: "NV", pick=href_after("geodir-field-website"))
+
+
+def novascotia():
+    page = fetch("https://tasteofnovascotia.com/members/")
+    urls = list(dict.fromkeys(re.findall(r'href="(https://tasteofnovascotia\.com/members/[a-z0-9-]+/)"', page)))
+    return profiles(urls, "tasteofnovascotia.com", lambda p: "Nova Scotia",
+                    pick=href_after("taste_single_member__website"))
+
+
+def montana():
+    url = "https://commerce.mt.gov/Business/Programs-and-Services/Made-in-Montana/Tradeshow/Exhibitors"
+    page = fetch(url)
+    out = []
+    for card in page.split('class="wfcard"')[1:]:
+        t = re.search(r'class="wfcard-title">(.*?)<', card, re.S)
+        w = re.search(r'href="(https?://[^"]+)"[^>]*aria-label="Visit Exhibitor Website"', card) or \
+            re.search(r'aria-label="Visit Exhibitor Website"[^>]*href="(https?://[^"]+)"', card) or \
+            re.search(r'class="wfcard-title-link" href="(https?://[^"]+)"', card)
+        if t and w:
+            out.append({"name": text(t.group(1)), "website": w.group(1), "city": "MT", "src": url})
+    return out
+
+
+def hawaii():
+    url = "https://dab.hawaii.gov/add/seals-of-quality/companies/"
+    page = fetch(url, 10)
+    out = []
+    for h, name in re.findall(r'<li[^>]*>\s*<a[^>]*href="(https?://[^"]+)"[^>]*>(.*?)</a>', page, re.S):
+        if "hawaii.gov" not in h and not SOCIAL.search(h):
+            out.append({"name": text(name), "website": h, "city": "HI", "src": url})
+    return out
+
+
 SOURCES = {
     "kansas": (kansas, "US", "From the Land of Kansas members"),
     "alabama": (alabama, "US", "Sweet Grown Alabama members"),
@@ -221,6 +332,17 @@ SOURCES = {
     "vermont": (vermont, "US", "Vermont Fresh Network members"),
     "wa_au": (wa_au, "AU", "Buy West Eat Best members"),
     "gfi": (gfi, "IE", "Good Food Ireland makers"),
+    "nc": (nc, "US", "Got to Be NC members"),
+    "oklahoma": (oklahoma, "US", "Made in Oklahoma producers"),
+    "idaho": (idaho, "US", "Idaho Preferred members"),
+    "dakota": (dakota, "US", "Pride of Dakota food and beverage companies"),
+    "mississippi": (mississippi, "US", "Genuine MS members"),
+    "au_distillers": (au_distillers, "AU", "Australian Distillers Association members"),
+    "utah": (utah, "US", "Utah's Own members"),
+    "nevada": (nevada, "US", "Made in Nevada food and beverage members"),
+    "novascotia": (novascotia, "CA", "Taste of Nova Scotia members"),
+    "montana": (montana, "US", "Made in Montana trade show exhibitors"),
+    "hawaii": (hawaii, "US", "Hawaii Seals of Quality companies"),
 }
 
 
