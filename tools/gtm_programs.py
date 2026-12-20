@@ -863,6 +863,50 @@ MORE7 = {
 SOURCES.update(MORE7)
 
 
+def ivmf():
+    url = "https://ivmf.syracuse.edu/buy-military-owned/"
+    page = fetch(url)
+    out = {}
+    for m in re.finditer(r">\s*(Food &amp; Beverage|Beer &amp; Spirits|Coffee)\s*<", page):
+        t = page.find("<table", m.end())
+        tbl = page[t:page.find("</table>", t)]
+        for href, name in re.findall(r'<td><a href="(https?://[^"]+)"[^>]*>([^<]+)</a></td>', tbl):
+            out.setdefault(href, {"name": html.unescape(name).strip(), "website": href, "city": "", "src": url})
+    return list(out.values())
+
+
+def root_rows(rows):
+    return [dict(e, website=re.match(r"https?://[^/]+", e["website"]).group(0) + "/") for e in rows]
+
+
+MORE8 = {
+    "regen_organic": (lambda: [dict(e, name=html.unescape(e["name"]).split(" \u2013 ")[-1].strip())
+                               for e in pairs("https://regenorganic.org/product-directory/",
+                                              r'vcex-page-title__text">([^<]+)</span></h2>(?:(?!vcex-page-title__text).)*?<a href="(https?://[^"]+)"',
+                                              "")], "US", "Regenerative Organic Certified product directory"),
+    "ivmf": (ivmf, "US", "IVMF veteran-owned food, beverage and coffee businesses"),
+    "certified_humane": (lambda: root_rows(pairs("https://certifiedhumane.org/take-action-for-farm-animals/shop/",
+                                                 r'<td class="column-1">([^<]+)</td>\s*<td class="column-2"><a href="(https?://[^"]+)"',
+                                                 "")), "US", "Certified Humane brands"),
+    "walla_walla": (lambda: root_rows(pairs("https://www.wallawallawine.com/wineries/winery-list/",
+                                            r'<h5 class="title">([^<]+)</h5>(?:(?!<h5 class="title">).)*?<a href="(https?://[^"]+)" class="loc-link-reservation"',
+                                            "Walla Walla, WA")), "US", "Walla Walla Valley wineries"),
+    "us_lists": (lambda: [e for u, own in [
+        ("https://ultimatechocolateblog.blogspot.com/2014/03/bean-to-bar-craft-chocolate-makers-in.html", "blogspot.com"),
+        ("https://spoonuniversity.com/lifestyle/aapi-owned-food-brands-to-add-to-your-kitchen-asap", "spoonuniversity.com"),
+        ("https://spoonuniversity.com/lifestyle/latinx-hispanic-owned-food-brands", "spoonuniversity.com"),
+        ("https://spoonuniversity.com/lifestyle/best-black-owned-food-brands", "spoonuniversity.com"),
+        ("https://www.tastingtable.com/1376345/black-owned-food-brands-should-be-radar", "tastingtable.com"),
+        ("https://utahbrewersguild.org/our-members", "utahbrewersguild.org"),
+        ("https://www.virginiacider.org/", "virginiacider.org"),
+        ("https://keukawinetrail.com/member-wineries", "keukawinetrail.com"),
+        ("https://equitablefood.org/efi-certified-farms/", "equitablefood.org"),
+        ("https://www.americanhumane.org/what-we-do/certify-humane-treatment/farms/", "americanhumane.org")]
+        for e in roots_on([u], own, "")], "US", "US brand lists and member pages"),
+}
+SOURCES.update(MORE8)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"
