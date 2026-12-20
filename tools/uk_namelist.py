@@ -47,7 +47,18 @@ def vegsoc():
     return out
 
 
-SOURCES = {"vegsoc": (vegsoc, "Vegetarian Society Approved brand list")}
+def taste_london():
+    url = "https://london.tastefestivals.com/artisan-producers/"
+    page = fetch(url)
+    out = []
+    for slug in dict.fromkeys(re.findall(r'artisan-producers/([a-z0-9-]+)', page)):
+        out.append({"name": slug.replace("-", " ").title(), "slug": slug,
+                    "src": f"https://london.tastefestivals.com/artisan-producers/{slug}/"})
+    return out
+
+
+SOURCES = {"vegsoc": (vegsoc, "Vegetarian Society Approved brand list"),
+           "taste_london": (taste_london, "Taste of London artisan producers")}
 
 
 def page_name(entry):
