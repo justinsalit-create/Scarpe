@@ -426,6 +426,82 @@ def me_cheese():
     return profiles(urls, "mainecheeseguild.org", lambda p: "ME")
 
 
+
+def href_before(marker):
+    """Picker: the last external href just before a marker string on the profile page."""
+    def pick(pg):
+        i = pg.find(marker)
+        hs = re.findall(r'href=["\']?(https?://[^"\'\s>]+)', pg[max(0, i - 600):i]) if i >= 0 else []
+        return [h for h in hs if not SOCIAL.search(h)][-1:]
+    return pick
+
+
+def pairs(url, rx, city, name_first=True, delay=1.0):
+    """Single listing page: each regex match gives a member name and website (re.S)."""
+    out = []
+    for a, b in re.findall(rx, fetch(url, delay), re.S):
+        name, site = (a, b) if name_first else (b, a)
+        site = site.strip()
+        if site.startswith("http") and not SOCIAL.search(site) and text(name):
+            out.append({"name": text(name), "website": site, "city": city, "src": url})
+    return list({e["website"]: e for e in out}.values())
+
+
+def listed(url, rx, base=""):
+    return [base + u for u in dict.fromkeys(re.findall(rx, fetch(url)))]
+
+
+CHAMBER = r'<span itemprop="name"><a href="/[^"]+">(.*?)</a>.*?ListingResults_Level3_VISITSITE[^>]*>[^<]*<a href="([^"]+)"'
+
+MORE = {
+    "nh_brewers": (lambda: pairs("https://nhbrewers.org/breweries/",
+                                 r'<div class="brewery-title">(.*?)</div>.*?<div class="brewery-contacts">\s*<a href="([^"]+)"',
+                                 "NH", delay=10), "US", "New Hampshire Brewers Association breweries"),
+    "il_brewers": (lambda: pairs("https://web.illinoisbeer.org/members/Brewer-Members", CHAMBER, "IL", delay=10),
+                   "US", "Illinois Craft Brewers Guild brewer members"),
+    "sd_brewers": (lambda: pairs("https://web.sdbeer.com/atb/Brewery-Member", CHAMBER, "San Diego, CA", delay=10),
+                   "US", "San Diego Brewers Guild brewery members"),
+    "in_brewers": (lambda: profiles(listed("https://drinkin.beer/members/breweries/",
+                                           r'href="(https://drinkin\.beer/members/breweries/entry/\d+/)"'),
+                                    "drinkin.beer", lambda p: "IN", delay=10, pick=href_after('gv-field-9-6')),
+                   "US", "Brewers of Indiana Guild breweries"),
+    "bc_brewers": (lambda: profiles(listed("https://bccraftbeer.ca/breweries/",
+                                           r'href="(https://bcaletrail\.ca/breweries/[a-z0-9-]+/)"'),
+                                    "bcaletrail.ca", lambda p: "BC", pick=href_after('t-stakeholder')),
+                   "CA", "BC Craft Brewers Guild breweries"),
+    "tn_distillers": (lambda: pairs("https://www.tnwhiskeytrail.com/distilleries/",
+                                    r'<h3 class="wpgb-block-3"><a[^>]*>(.*?)</a></h3>.*?<a class="wpgb-block-11" href="([^"]+)"',
+                                    "TN"), "US", "Tennessee Distillers Guild whiskey trail distilleries"),
+    "nw_cider": (lambda: pairs("https://www.nwcider.com/map/",
+                               r'class="firstHeading[^"]*"[^>]*>([^<]*)</h2>(?:(?!firstHeading).)*?class="fa fa-globe" title="website" href="([^"]+)"',
+                               "Pacific Northwest"), "US", "Northwest Cider Association members"),
+    "wineamerica": (lambda: pairs("https://wineamerica.org/membership/current-members",
+                                  r'<td>([^<]+)</td>\s*<td>Winery</td>\s*<td><a[^>]*href="([^"]+)"', "", delay=20),
+                    "US", "WineAmerica winery members"),
+    "sb_vintners": (lambda: profiles(listed("https://sbcountywines.com/wineries/",
+                                            r'href="(https://sbcountywines\.com/portfolio_page/[a-z0-9-]+/)"'),
+                                     "sbcountywines.com", lambda p: "Santa Barbara County, CA",
+                                     pick=href_after('info_section_title">Website')),
+                    "US", "Santa Barbara Vintners wineries"),
+    "ontario_wine": (lambda: pairs("https://winecountryontario.ca/winery-listings/",
+                                   r'<p><a href="(https?://[^"]+)" target="_blank" rel="noopener">([^<]+)</a></p>', "ON",
+                                   name_first=False), "CA", "Wine Country Ontario winery listings"),
+    "wine_bc": (lambda: profiles(sitemap("https://winebc.com/winery-sitemap.xml", r"https://winebc\.com/[^<]+"),
+                                 "winebc.com", lambda p: "BC", pick=href_after('class="external_link')),
+                "CA", "Wines of British Columbia wineries"),
+    "ar_grown": (lambda: profiles(sitemap("https://arkansasgrown.org/job_listing-sitemap.xml",
+                                          r"https://arkansasgrown\.org/listing/[^<]+"),
+                                  "arkansasgrown.org", lambda p: "AR", pick=href_before('<i class="fa fa-link')),
+                 "US", "Arkansas Grown / Arkansas Made listings"),
+    "mudgee_wine": (lambda: pairs("https://www.mudgeewine.com.au/wineries",
+                                  r'<h5 class="eltdf-tab-title">(.*?)</h5>.*?icon-basic-world.*?<a href="([^"]+)"',
+                                  "Mudgee, NSW"), "AU", "Mudgee Wine Grape Growers wineries"),
+    "canberra_wine": (lambda: profiles(listed("https://www.canberrawines.com.au/explore/",
+                                              r'href="(https://www\.canberrawines\.com\.au/explore/[a-z0-9-]+/)"'),
+                                       "canberrawines.com.au", lambda p: "Canberra District",
+                                       pick=href_before('>Visit website')), "AU", "Canberra District Wine Industry members"),
+}
+
 SOURCES = {
     "kansas": (kansas, "US", "From the Land of Kansas members"),
     "alabama": (alabama, "US", "Sweet Grown Alabama members"),
@@ -458,6 +534,7 @@ SOURCES = {
     "vt_cheese": (vt_cheese, "US", "Vermont Cheese Council members"),
     "me_cheese": (me_cheese, "US", "Maine Cheese Guild cheesemakers"),
 }
+SOURCES.update(MORE)
 
 
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
