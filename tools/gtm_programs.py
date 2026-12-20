@@ -641,6 +641,65 @@ MORE3 = {
                                       "cheesetrail.org", lambda p: "CA", delay=10), "US", "California Cheese Trail businesses"),
 }
 
+
+def loose_sitemap(url, pattern):
+    """Sitemaps whose <loc> values carry whitespace."""
+    return [u for u in re.findall(r"<loc>\s*(\S+?)\s*</loc>", fetch(url)) if re.fullmatch(pattern, u)]
+
+
+def sfa():
+    urls = []
+    for n in range(1, 500):
+        try:
+            pg = fetch(f"https://www.specialtyfood.com/membership/member-directory/?type=Manufacturer%2FProducer&page={n}")
+        except Exception:  # noqa: BLE001
+            break
+        new = [u for u in dict.fromkeys(re.findall(r'href="(?:https://www\.specialtyfood\.com)?(/organization/\d+/[a-z0-9-]+/?)"', pg))
+               if "https://www.specialtyfood.com" + u not in urls]
+        if not new:
+            break
+        urls += ["https://www.specialtyfood.com" + u for u in new]
+    return profiles(urls, "specialtyfood.com", pick=href_after("#icon-globe"))
+
+
+def vegan_org():
+    out = []
+    for n in range(1, 65):
+        try:
+            out += pairs(f"https://vegan.org/certified-products?_paged={n}",
+                         r'wp-block-post-title[^>]*>([^<]+)</h2>(?:(?!wp-block-post-title).)*?vp_company_website(?:(?!wp-block-post-title).)*?href="(https?://[^"]+)"',
+                         "", delay=10)
+        except Exception:  # noqa: BLE001
+            continue
+    by_dom = {}
+    for e in out:
+        d = ub.domain(e["website"])
+        by_dom.setdefault(d, dict(e, name=d.split(".")[0].replace("-", " ").title()))
+    return list(by_dom.values())
+
+
+MORE4 = {
+    "sfa": (sfa, "US", "Specialty Food Association producer members"),
+    "ccof": (lambda: profiles(sum((sitemap(f"https://www.ccof.org/directory-member-sitemap{n}.xml",
+                                           r"https://www\.ccof\.org/directory-member/[^<]+") for n in ("", "2", "3", "4", "5")), []),
+                              "ccof.org", pick=href_after("<strong>Website:</strong>")), "US", "CCOF certified organic members"),
+    "real_organic": (lambda: profiles(sitemap("https://realorganicproject.org/directory-sitemap.xml",
+                                              r"https://realorganicproject\.org/directory/[^<]+"),
+                                      "realorganicproject.org", pick=href_before(">Visit the Website")),
+                     "US", "Real Organic Project certified farms"),
+    "ou_kosher": (lambda: [dict(e, name=re.sub(r"^Search OU Kosher certified\s+|\s+Products$", "", e["name"])) for e in profiles(sitemap("https://oukosher.org/companies-sitemap.xml", r"https://oukosher\.org/companies/[^<]+"),
+                                   "oukosher.org", pick=href_after("<span>Website:</span>"))], "US", "OU Kosher certified companies"),
+    "agw": (lambda: profiles(loose_sitemap("https://agreenerworld.org/wp-sitemap-posts-gd_place-1.xml",
+                                           r"https://agreenerworld\.org/.+"),
+                             "agreenerworld.org", delay=5, pick=href_after("geodir-field-website")),
+            "US", "A Greener World certified listings"),
+    "vegan_org": (vegan_org, "US", "vegan.org Certified Vegan brands"),
+    "realmilk": (lambda: profiles(sum((sitemap(f"https://www.realmilk.com/wpbdp_listing-sitemap{n}.xml",
+                                               r"https://www\.realmilk\.com/farm-directory/[^<]+") for n in ("", "2", "3", "4", "5")), []),
+                                  "realmilk.com", delay=10, pick=href_after("wpbdp-field-website")),
+                 "US", "RealMilk.com farm directory"),
+}
+
 SOURCES = {
     "kansas": (kansas, "US", "From the Land of Kansas members"),
     "alabama": (alabama, "US", "Sweet Grown Alabama members"),
@@ -676,6 +735,7 @@ SOURCES = {
 SOURCES.update(MORE)
 SOURCES.update(MORE2)
 SOURCES.update(MORE3)
+SOURCES.update(MORE4)
 
 
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
