@@ -254,9 +254,9 @@ def oklahoma():
     urls = sitemap("https://www.madeinoklahoma.net/sitemap.xml", r"https://www\.madeinoklahoma\.net/producer/[^<]+")
 
     def pick(pg):
-        return [h for h in re.findall(r'<a[^>]*class="c-product-buttons__link(?![^"]*w-condition-invisible)[^"]*"'
-                                      r'[^>]*href="(https?://[^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*Learn More', pg)
-                if not SOCIAL.search(h)]
+        return [h for h, cls in re.findall(r'<a href="(https?://[^"]+)" class="([^"]*c-product-buttons__link[^"]*)">'
+                                           r'Learn More', pg) if "w-condition-invisible" not in cls
+                and not SOCIAL.search(h)]
     return profiles(urls, "madeinoklahoma.net", lambda p: "OK", pick=pick)
 
 
