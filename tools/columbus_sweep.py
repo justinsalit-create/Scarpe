@@ -453,7 +453,7 @@ def browser_check(urls):
 # ---------------------------------------------------------------- per town
 FIELDS = ["name", "email", "instagram", "website", "contact_form_url", "phone", "address", "city", "category",
           "source", "verified_date"]
-EXTRA = ["other_emails", "form_status", "lat", "lon"]
+EXTRA = ["facebook", "other_emails", "form_status", "lat", "lon"]
 
 
 def fmt_phone(p):
@@ -1613,17 +1613,17 @@ def write(state, towns_done, all_towns):
     for r in rows:
         if r["email"] and r["email"] not in seen:
             seen.add(r["email"]); em.append(r)
-    w("columbus_claude_emails.csv", em, FIELDS + ["other_emails"])
+    w("columbus_claude_emails.csv", em, FIELDS + ["facebook", "other_emails"])
     ig, seen = [], set()
     for r in rows:
         if r["instagram"] and r["instagram"] not in seen:
             seen.add(r["instagram"]); ig.append(r)
-    w("columbus_claude_instagram.csv", ig, FIELDS)
+    w("columbus_claude_instagram.csv", ig, FIELDS + ["facebook"])
     fm, seen = [], set()
     for r in rows:
         if r["form_status"] == "working" and r["contact_form_url"] and names.site_key(r["contact_form_url"]) not in seen:
             seen.add(names.site_key(r["contact_form_url"])); fm.append(r)
-    w("columbus_claude_contact_forms.csv", fm, FIELDS)
+    w("columbus_claude_contact_forms.csv", fm, FIELDS + ["facebook"])
     return len(rows), len(em), len(ig), len(fm)
 
 

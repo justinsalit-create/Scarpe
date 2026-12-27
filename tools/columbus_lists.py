@@ -1,0 +1,285 @@
+"""Columbus lane: restaurant contacts from public local directories (visitor bureau, chambers, blogs).
+
+Each source gives name, and where published: email, website, phone, address. Results are cached per source in
+~/.foodcontacts-cache/columbus/lists/<source>.json; `--merge` folds them into the master: an entry that matches
+a listed venue (same name nearby, or same website domain) fills that venue's blanks; an entry with no match is
+added as a new venue. Every email must pass the MX check and is never invented. Research only: no forms sent.
+"""
+
+import argparse
+import csv
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from londonfood import emails, http, validate  # noqa: E402
+
+OUT = "/home/user/hmm-partner-finder/muse-claude-handoffs/results/columbus"
+CACHE = os.path.expanduser("~/.foodcontacts-cache/columbus")
+LISTS = os.path.join(CACHE, "lists")
+UA = {"User-Agent": "foodcontacts-research/1.0"}
+FOOD_TYPES = {"FoodEstablishment", "Restaurant", "CafeOrCoffeeShop", "Bakery", "BarOrPub", "Brewery", "Winery",
+              "Distillery", "FastFoodRestaurant", "IceCreamShop"}
+
+
+def get(url, delay=2.0):
+    time.sleep(delay)
+    return http.get(url, timeout=30, headers=UA)[1]
+
+
+def ld_blocks(page):
+    out = []
+    for blob in re.findall(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', page, re.S):
+        try:
+            d = json.loads(blob)
+        except ValueError:
+            continue
+        stack = [d]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, list):
+                stack += x
+            elif isinstance(x, dict):
+                out.append(x)
+                stack += [v for k, v in x.items() if k == "@graph"]
+    return out
+
+
+def experience_columbus():
+    base = "https://www.experiencecolumbus.com"
+    sm = get(base + "/sitemap.xml")
+    urls = list(dict.fromkeys(re.findall(r"<loc>(https://www\.experiencecolumbus\.com/listing/[^<]+)</loc>", sm)))
+    out = []
+    for n, u in enumerate(urls, 1):
+        try:
+            page = get(u)
+        except Exception:  # noqa: BLE001
+            continue
+        biz = next((b for b in ld_blocks(page) if set([b.get("@type")] if isinstance(b.get("@type"), str)
+                                                        else b.get("@type") or []) & FOOD_TYPES), None)
+        if not biz:
+            continue
+        a = biz.get("address") or {}
+        geo = biz.get("geo") or {}
+        web = re.search(r'"weburl":"(https?:[^"]+)"', page)
+        out.append({"name": biz.get("name", "").strip(), "email": (biz.get("email") or "").strip().lower(),
+                    "website": web.group(1).replace("\\/", "/") if web else "", "phone": biz.get("telephone", ""),
+                    "address": a.get("streetAddress", ""), "city": a.get("addressLocality", ""),
+                    "lat": geo.get("latitude"), "lon": geo.get("longitude"), "source": u})
+        if n % 100 == 0:
+            print(f"  experiencecolumbus {n}/{len(urls)}: {len(out)} food listings", flush=True)
+    return out
+
+
+SOURCES = {"experiencecolumbus": (experience_columbus, "Experience Columbus visitor bureau listing")}
+
+
+SKIP_DOMAINS = re.compile(r"google\.|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|yelp|"
+                          r"tripadvisor|opentable|resy|tock|doordash|ubereats|grubhub|amazon|apple\.com|"
+                          r"wikipedia|dispatch\.com|columbusnavigator|chamberhive|wordpress|gravatar|"
+                          r"eventbrite|ticketmaster|spotify|mailchimp|bit\.ly|linktr\.ee|squareup\.com/gift", re.I)
+
+
+def chamberhive(base, category):
+    page = get(f"{base}/directory?category={category}")
+    out = []
+    for lid in dict.fromkeys(re.findall(r'href="/directory/listings/(\d+)"', page)):
+        u = f"{base}/directory/listings/{lid}"
+        try:
+            pg = get(u)
+        except Exception:  # noqa: BLE001
+            continue
+        name = re.search(r'<h1[^>]*>\s*([^<]+)', pg)
+        own = urllib.parse.urlparse(base).netloc.removeprefix("www.")
+        webs = [h for h in re.findall(r'href="(https?://[^"]+)"', pg) if own not in h and not SKIP_DOMAINS.search(h)
+                and not re.search(r"worthington|businessworth|mcconnellarts", h)]
+        mails = [m for m in re.findall(r'mailto:([^"?]+)', pg) if own.split(".")[0] not in m]
+        out.append({"name": name.group(1).strip() if name else "", "email": (mails[0] if mails else "").lower(),
+                    "website": webs[0] if webs else "", "phone": "", "address": "", "city": "", "source": u})
+    return out
+
+
+NAV_FOOD = re.compile(r"best-|restaurant|food|eat|brunch|coffee|bakery|bakeries|pizza|taco|burger|bbq|barbecue|"
+                      r"diner|dessert|ice-cream|brew|bar|patio|dining|sushi|ramen|wing|chicken|sandwich|donut", re.I)
+
+
+def navigator():
+    base = "https://www.columbusnavigator.com"
+    posts = []
+    for n in range(1, 30):
+        try:
+            sm = get(f"{base}/post-sitemap{n}.xml")
+        except Exception:  # noqa: BLE001
+            break
+        locs = re.findall(r"<loc>(https://www\.columbusnavigator\.com/[^<]+)</loc>", sm)
+        if not locs:
+            break
+        posts += [u for u in locs if NAV_FOOD.search(u.rsplit("/", 2)[-2]) and "closures" not in u]
+    out, seen = [], set()
+    for u in posts:
+        try:
+            pg = get(u)
+        except Exception:  # noqa: BLE001
+            continue
+        body = pg.split('class="entry-content', 1)[-1].split('class="entry-footer', 1)[0]
+        for href, txt in re.findall(r'<a\s[^>]*?href="(https?://[^"]+)"[^>]*>(.*?)</a>', body, re.S):
+            name = re.sub(r"<[^>]+>|&#\d+;|&amp;", lambda m: "&" if m.group(0) == "&amp;" else "", txt).strip()
+            d = urllib.parse.urlparse(href).netloc.lower().removeprefix("www.")
+            if SKIP_DOMAINS.search(href) or not name or len(name) > 60 or d in seen \
+                    or re.search(r"^(here|this|website|menu|read|click|link|instagram|facebook)", name, re.I):
+                continue
+            seen.add(d)
+            out.append({"name": name, "email": "", "website": href.split("?")[0], "phone": "", "address": "",
+                        "city": "", "source": u})
+    return out
+
+
+SOURCES.update({
+    "worthington_chamber": (lambda: chamberhive("https://www.worthingtonchamber.org", "restaurants-food-beverages"),
+                            "Worthington Area Chamber of Commerce directory"),
+    "navigator": (navigator, "Columbus Navigator restaurant guides"),
+})
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
+
+
+def dom(u):
+    return urllib.parse.urlparse(u if "://" in u else "http://" + u).netloc.lower().removeprefix("www.")
+
+
+def merge():
+    mp = os.path.join(OUT, "columbus_claude_master.csv")
+    rows = list(csv.DictReader(open(mp, newline="")))
+    fields = list(rows[0].keys())
+    mx = validate.MXChecker(os.path.join(CACHE, "mx.jsonl"))
+    by_dom, by_name = {}, {}
+    for r in rows:
+        if r["website"]:
+            by_dom.setdefault(dom(r["website"]), r)
+        by_name.setdefault(norm(r["name"])[:14], []).append(r)
+    stats = {"matched": 0, "filled_email": 0, "filled_website": 0, "added": 0, "added_with_email": 0}
+    seen_new = set()
+    for src in sorted(os.listdir(LISTS)):
+        label = SOURCES.get(src[:-5], (None, src[:-5]))[1]
+        for e in json.load(open(os.path.join(LISTS, src))):
+            em = e.get("email", "")
+            if em and (not emails.extract_emails(em) or emails.NO_OUTREACH.search(em) or mx.check(em) != "valid"):
+                em = ""
+            m = by_dom.get(dom(e["website"])) if e.get("website") else None
+            if not m:
+                for r in by_name.get(norm(e["name"])[:14], []):
+                    try:
+                        near = e.get("lat") and r["lat"] and abs(float(r["lat"]) - float(e["lat"])) < 0.01 \
+                            and abs(float(r["lon"]) - float(e["lon"])) < 0.01
+                    except ValueError:
+                        near = False
+                    if near or (e.get("city", "").lower() in r["city"].lower() and e.get("city")):
+                        m = r
+                        break
+            if m:
+                stats["matched"] += 1
+                if em and not m["email"]:
+                    m["email"], m["source"] = em, f"{label}: {e['source']}"
+                    stats["filled_email"] += 1
+                elif em and em != m["email"] and em not in m.get("other_emails", ""):
+                    m["other_emails"] = "; ".join(x for x in [m.get("other_emails", ""), em] if x)
+                if e.get("website") and not m["website"]:
+                    m["website"] = e["website"]
+                    m["form_status"] = ""
+                    m["source"] = m["source"] + f" + website from {label}"
+                    stats["filled_website"] += 1
+                m["phone"] = m["phone"] or e.get("phone", "")
+                continue
+            k = norm(e["name"]) + norm(e.get("address", ""))[:10]
+            if k in seen_new or not (em or e.get("website")):
+                continue
+            seen_new.add(k)
+            new = {f: "" for f in fields}
+            new.update({"name": e["name"], "email": em, "website": e.get("website", ""), "phone": e.get("phone", ""),
+                        "address": e.get("address", ""), "city": e.get("city", "") or "Columbus",
+                        "category": "Restaurant", "source": f"{label}: {e['source']}",
+                        "verified_date": time.strftime("%Y-%m-%d"),
+                        "lat": e.get("lat") or "", "lon": e.get("lon") or ""})
+            rows.append(new)
+            if e.get("website"):
+                by_dom.setdefault(dom(e["website"]), new)
+            stats["added"] += 1
+            stats["added_with_email"] += bool(em)
+    with open(mp, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+    print(json.dumps(stats))
+
+
+def enrich(workers=24):
+    """Website crawl + contact-form check (the sweep's own code) for master rows from these lists that have a
+    website but no email or form yet."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_sweep as cs
+    mp = os.path.join(OUT, "columbus_claude_master.csv")
+    rows = list(csv.DictReader(open(mp, newline="")))
+    fields = list(rows[0].keys())
+    labels = tuple(v[1] for v in SOURCES.values())
+    todo = [r for r in rows if r["website"] and not r["email"] and not r.get("form_status")
+            and (r["source"].startswith(labels) or " + website from " in r["source"])]
+    print(f"enrich: {len(todo)} rows to crawl", flush=True)
+    if not todo:
+        return
+    vs = [{"name": r["name"], "website": r["website"], "email": "", "instagram": r.get("instagram", ""),
+           "phone": r["phone"], "address": r["address"], "source": r["source"], "tags": {}, "category": r["category"],
+           "lat": float(r["lat"]) if r["lat"] else None, "lon": float(r["lon"]) if r["lon"] else None,
+           "city": "_lists", "postcode": "", "locality": ""} for r in todo]
+    sites = cs.SiteCache(os.path.join(CACHE, "sites.jsonl"))
+    mx = validate.MXChecker(os.path.join(CACHE, "mx.jsonl"))
+    got = cs.town_rows("_lists", vs, [], sites, mx, workers)
+    by = {(norm(g["name"]), dom(g["website"])): g for g in got if g["website"]}
+    n_e = n_f = 0
+    for r in todo:
+        g = by.get((norm(r["name"]), dom(r["website"])))
+        if not g:
+            continue
+        if g["email"]:
+            r["email"], r["other_emails"] = g["email"], g["other_emails"]
+            r["source"] += " + venue website"
+            n_e += 1
+        if g["contact_form_url"]:
+            r["contact_form_url"], r["form_status"] = g["contact_form_url"], "working"
+            n_f += 1
+        elif g["form_status"]:
+            r["form_status"] = g["form_status"]
+        r["instagram"] = r["instagram"] or g["instagram"]
+        if not r["website"] or not g["website"]:
+            r["website"] = g["website"]
+    with open(mp, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+    print(json.dumps({"crawled": len(todo), "emails_found": n_e, "forms_found": n_f}))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--source", nargs="*")
+    ap.add_argument("--merge", action="store_true")
+    ap.add_argument("--enrich", action="store_true")
+    a = ap.parse_args()
+    os.makedirs(LISTS, exist_ok=True)
+    for s in a.source or []:
+        got = SOURCES[s][0]()
+        json.dump(got, open(os.path.join(LISTS, s + ".json"), "w"))
+        print(f"{s}: {len(got)} entries, {sum(1 for e in got if e.get('email'))} with email", flush=True)
+    if a.merge:
+        merge()
+    if a.enrich:
+        enrich()
+
+
+if __name__ == "__main__":
+    main()
