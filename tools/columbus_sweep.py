@@ -82,6 +82,9 @@ COUNTIES = ["Franklin", "Delaware", "Licking", "Fairfield", "Pickaway", "Madison
             "Richland"]
 for _c in COUNTIES:
     TOWNS[f"Rest of {_c} County"] = None
+# City of Columbus itself (added 2026-12-27 at Justin's request; it was Muse's area before). Its boundary is the
+# "_columbus" locality polygon, renamed to "Columbus" in boundaries() so venues there are labelled with it.
+TOWNS["Columbus"] = (39.9612, -82.9988)
 RADIUS_ONLY = {"Lewis Center": 3500}  # census-designated place: no boundary in Overture
 
 US_FREEMAIL = ("comcast.net", "att.net", "sbcglobal.net", "ymail.com", "msn.com", "rocketmail.com",
@@ -124,7 +127,8 @@ def log(msg):
 def boundaries():
     path = os.path.join(CACHE, "boundaries.json")
     cached = json.load(open(path)) if os.path.exists(path) else {}
-    want = [t for t in TOWNS if t not in RADIUS_ONLY and TOWNS[t] and t not in cached and t not in cached.get("_none", [])]
+    want = [t for t in TOWNS if t not in RADIUS_ONLY and TOWNS[t] and t not in cached and t not in cached.get("_none", [])
+            and t != "Columbus"]
     want_c = [c for c in COUNTIES if f"Rest of {c} County" not in cached]
     if cached and not want and not want_c and "_columbus" in cached:
         return cached
@@ -153,7 +157,7 @@ def boundaries():
         if names.near({"lat": lat, "lon": lon}, {"lat": clat, "lon": clon}, 6000):
             out.setdefault(name, []).append({"wkt": wkt, "area": area})
     out["_release"] = rel
-    out["_none"] = sorted(set(out.get("_none", [])) | {t for t in want if t not in out})
+    out["_none"] = sorted(set(out.get("_none", [])) | {t for t in want if t not in out} - {"Columbus"})
     if out["_none"]:
         log(f"no Overture boundary (skipped): {out['_none']}")
     os.makedirs(CACHE, exist_ok=True)
@@ -1710,7 +1714,9 @@ def main(argv=None):
     os.makedirs(CACHE, exist_ok=True)
     if argv is None:
         check_muse_brief()
-    polys = boundaries()
+    polys = dict(boundaries())
+    if "_columbus" in polys:
+        polys["Columbus"] = polys.pop("_columbus")
     missing = [t for t in TOWNS if t not in polys and t not in RADIUS_ONLY]
     if missing:
         log(f"no boundary for {missing}")
