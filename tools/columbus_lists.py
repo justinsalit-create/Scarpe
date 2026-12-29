@@ -318,6 +318,51 @@ def pickaway_clean(e):
 
 SOURCES["visit_pickaway"] = (visit_pickaway, "Pickaway County Visitors Bureau places")
 
+EASTON_NONFOOD = re.compile(r"^amc\b|capital one|^rh\b|funny bone|^life time\b", re.I)
+
+
+def easton():
+    """Easton Town Center (Columbus) dining directory. robots.txt allows all but paginated, search and calendar
+    URLs, names no AI agents, and asks Crawl-delay 10, which is kept. The /dining/ page lists the dining tenant
+    pages; a tenant page is kept only if its main element carries a tenant-category-dining class. The page shows
+    the tenant's name, phone, address and a "Connect online" link to its own website."""
+    import html as _html
+    base = "https://eastontowncenter.com"
+    pg = get(base + "/dining/", delay=10)
+    urls = list(dict.fromkeys(re.findall(r'href="(https://eastontowncenter\.com/tenant/[^"#?]+/)"', pg)))
+    print(f"  easton: {len(urls)} dining tenant pages", flush=True)
+    out = []
+    for n, u in enumerate(urls, 1):
+        if n % 20 == 0:
+            print(f"  easton {n}/{len(urls)}, {len(out)} kept", flush=True)
+        try:
+            pg = get(u, delay=10, timeout=60)
+        except Exception:  # noqa: BLE001
+            continue
+        if "tenant-category-dining" not in pg:
+            continue
+        name = re.search(r'<h1 class="elementor-heading-title[^"]*">([^<]+)</h1>', pg)
+        if not name or EASTON_NONFOOD.search(_html.unescape(name.group(1))):
+            continue
+        tel = re.search(r'class="tenant-phone-h2">\s*<a href="tel:([^"]+)"', pg)
+        addr = re.search(r'class="tenant-address-text-h2">\s*([^<]+?)\s*</h2>', pg)
+        web = re.search(r'<a href="(https?://[^"]+)"[^>]*>Connect online with', pg)
+        website = _html.unescape(web.group(1)) if web else ""
+        if SKIP_DOMAINS.search(website) or "eastontowncenter.com" in website:
+            website = ""
+        website = re.sub(r"[?#].*$", "", website)
+        a = _html.unescape(addr.group(1)) if addr else ""
+        a = re.sub(r",?\s*Columbus,?\s*(?:OH|Ohio)\b.*$", "", a).strip(" ,")
+        mails = [m for m in re.findall(r'mailto:([^"?]+)', pg) if "eastontowncenter" not in m.lower()]
+        out.append({"name": _html.unescape(name.group(1)).replace("\u2019", "'").strip(),
+                    "email": (mails[0] if mails else "").strip().lower(), "website": website,
+                    "phone": tel.group(1).strip() if tel else "", "address": a, "city": "Columbus",
+                    "lat": None, "lon": None, "source": u})
+    return out
+
+
+SOURCES["easton"] = (easton, "Easton Town Center dining directory")
+
 
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))

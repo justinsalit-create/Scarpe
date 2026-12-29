@@ -164,8 +164,7 @@ SOURCES = {
     "Bramham Horse Trials food hall": (["https://bramham-horse.co.uk/foodhall/"], None, "Speciality food"),
     # wave 3 (2026-12-18)
     "Open Food Network UK producers": (["https://openfoodnetwork.org.uk/producers"], "fn:ofn", "Speciality food"),
-    "Real Bread Campaign map": (["https://www.sustainweb.org/processors/real-bread-map-2024-xml.php?lat=53&lng=-2"
-                                 "&keyword=&outlet_id=&limit_start=0&limit_finish=9999"], "fn:realbread", "Bakery"),
+    # Real Bread Campaign map retired 2026-12-29: sustainweb.org robots.txt disallows /processors/.
     "SIBA brewery finder": (["https://indiebeer.uk/brewery_map_only.php"], "fn:domains", "Beer & cider"),
     "Hampshire Fare members": (["https://hampshirefare.co.uk/directory-search/"] +
                                [f"https://hampshirefare.co.uk/directory-search/page/{n}/" for n in range(2, 48)],
@@ -286,8 +285,7 @@ SOURCES = {
     "Bramham Horse Trials food hall": (["https://bramham-horse.co.uk/foodhall/"], None, "Speciality food"),
     # wave 3 (2026-12-18)
     "Open Food Network UK producers": (["https://openfoodnetwork.org.uk/producers"], "fn:ofn", "Speciality food"),
-    "Real Bread Campaign map": (["https://www.sustainweb.org/processors/real-bread-map-2024-xml.php?lat=53&lng=-2"
-                                 "&keyword=&outlet_id=&limit_start=0&limit_finish=9999"], "fn:realbread", "Bakery"),
+    # Real Bread Campaign map retired 2026-12-29: sustainweb.org robots.txt disallows /processors/.
     "SIBA brewery finder": (["https://indiebeer.uk/brewery_map_only.php"], "fn:domains", "Beer & cider"),
     "Coffeeblog UK roasters": ([f"https://coffeeblog.co.uk/coffee-roasters-uk/page/{n}/" for n in range(1, 80)],
                                None, "Coffee & tea"),

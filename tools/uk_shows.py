@@ -11,6 +11,7 @@ Sources (public HTML, robots.txt allows; no bot checks):
   investni    Invest NI Northern Ireland food and drink supplier guide 2026 (PDF: name, published email, website)
   dorset      Dorset Food & Drink food, drinks and farm listings (sitemaps -> profile -> website)
   happerley   Happerley provenance network brand and producer members (search pages -> profile -> website)
+  qguild      Q Guild butcher and corporate members (member sitemaps -> profile -> website)
 
 The listed website is crawled live; a row ships only when the homepage reads as food or drink, a page shows a UK
 address or +44 phone, and the email is on that domain (MX-checked, deduped against the UK list and suppression).
@@ -625,6 +626,19 @@ def investni():
 
 
 MORE6["investni"] = (investni, "Invest NI food and drink supplier guide 2026")
+
+def qguild():
+    """Q Guild of independent butchers (plain WordPress, robots allow all): member and corporate-member sitemaps ->
+    profile -> member website. Corporate members include non-food suppliers; check() keeps food and drink only."""
+    rows = []
+    for kind in ("member", "corporate-member"):
+        urls = _safe(lambda: gp.sitemap(f"https://qguild.co.uk/{kind}-sitemap.xml",
+                                        rf"https://qguild\.co\.uk/{kind}/[^<]+"))
+        rows += gp.profiles(list(dict.fromkeys(urls)), "qguild.co.uk")
+    return rows
+
+
+MORE6["qguild"] = (qguild, "Q Guild butcher and corporate members")
 
 SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
 

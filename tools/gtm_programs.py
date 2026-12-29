@@ -1009,6 +1009,50 @@ MORE12 = {"georgia_grown": (georgia_grown, "US", "Georgia Grown member directory
 SOURCES.update(MORE12)
 
 
+# Indiana Grown (Indiana State Department of Agriculture): the public member directory on indianagrown.org is
+# drawn from the State of Indiana's public ArcGIS layer "IGmembersForPublicWeb", read here through the documented
+# ArcGIS REST query API (gisdata.in.gov has no robots.txt). Only the fields the public site itself shows are asked
+# for; members in the Food & Beverage, Craft Beverages or Food Co-Manufacturer categories are kept.
+IG = "https://gisdata.in.gov/server/rest/services/Hosted/IGmembersForPublicWeb/FeatureServer/9/query"
+IG_FIELDS = "objectid,user_display_name,user_physical_address___city,user_select_all_categories_that,user_business_website_"
+IG_FOOD = re.compile(r"food\s*(&|and|_)?\s*beverage|craft\s*beverage|co.?manufactur", re.I)
+
+
+def indiana_grown(page_size=500):
+    out, offset = {}, 0
+    while True:
+        url = (f"{IG}?where=1%3D1&outFields={IG_FIELDS}&returnGeometry=false&orderByFields=objectid"
+               f"&resultOffset={offset}&resultRecordCount={page_size}&f=json")
+        feats = None
+        for wait in (1, 10, 30):  # retry a failed or cut-off answer before taking it as the end
+            data = _try(lambda: json.loads(fetch(url, delay=wait))) or {}
+            if "features" in data:
+                feats = data["features"]
+                break
+        if not feats:
+            break
+        for f in feats:
+            a = f.get("attributes") or {}
+            site = (a.get("user_business_website_") or "").strip()
+            if site and not site.startswith("http"):
+                site = "https://" + site.lstrip("/")
+            if not (site and a.get("user_display_name") and IG_FOOD.search(a.get("user_select_all_categories_that") or "")
+                    and not SOCIAL.search(site)):
+                continue
+            out.setdefault(site, {"name": html.unescape(a["user_display_name"]).strip(), "website": site,
+                                  "city": ((a.get("user_physical_address___city") or "").strip() + ", IN").lstrip(", "),
+                                  "src": "https://www.indianagrown.org/indiana-grown/find-local-businesses/"
+                                         f"member-profile/?id={a.get('objectid')}"})
+        if len(feats) < page_size and not data.get("exceededTransferLimit"):
+            break
+        offset += len(feats)
+    return list(out.values())
+
+
+MORE13 = {"indiana_grown": (indiana_grown, "US", "Indiana Grown member directory (Food & Beverage, Craft Beverages)")}
+SOURCES.update(MORE13)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"
