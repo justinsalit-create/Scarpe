@@ -145,6 +145,48 @@ SOURCES.update({
 })
 
 
+def mainstreet_delaware():
+    """Main Street Delaware (downtown Delaware OH) "Dining & Spirits" directory. robots.txt allows all with
+    Crawl-delay 10, which is kept. Each place page has schema.org LocalBusiness (name, address, geo, website in
+    sameAs) and a tel: link; a published mailto is taken only if it is not the association's own."""
+    base = "https://www.mainstreetdelaware.com"
+    urls = []
+    for n in range(1, 10):
+        try:
+            pg = get(f"{base}/places/category/dining-spirits/" + (f"page/{n}/" if n > 1 else ""), delay=10)
+        except Exception:  # noqa: BLE001
+            break
+        got = [u for u in re.findall(r'href="(https://www\.mainstreetdelaware\.com/places/united-states/[^"]+)"', pg)
+               if "/dining-spirits/" in u and u not in urls]
+        if not got:
+            break
+        urls += list(dict.fromkeys(got))
+    out = []
+    for u in urls:
+        try:
+            pg = get(u, delay=10)
+        except Exception:  # noqa: BLE001
+            continue
+        biz = next((b for b in ld_blocks(pg) if b.get("@type") == "LocalBusiness"), None)
+        if not biz:
+            continue
+        a, geo = biz.get("address") or {}, biz.get("geo") or {}
+        same = biz.get("sameAs") or []
+        same = [same] if isinstance(same, str) else same
+        webs = [h for h in same if h.startswith("http") and not SKIP_DOMAINS.search(h)]
+        tel = re.search(r'href="tel:([^"]+)"', pg)
+        mails = [m for m in re.findall(r'mailto:([^"?]+)', pg) if "mainstreetdelaware" not in m.lower()]
+        out.append({"name": re.sub(r"&#8217;|&#039;", "'", biz.get("name", "")).replace("&amp;", "&").strip(),
+                    "email": (mails[0] if mails else "").strip().lower(), "website": webs[0] if webs else "",
+                    "phone": tel.group(1) if tel else "", "address": a.get("streetAddress", ""),
+                    "city": a.get("addressLocality", "") or "Delaware", "lat": geo.get("latitude"),
+                    "lon": geo.get("longitude"), "source": u})
+    return out
+
+
+SOURCES["mainstreet_delaware"] = (mainstreet_delaware, "Main Street Delaware dining directory")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -153,7 +195,7 @@ def dom(u):
     return urllib.parse.urlparse(u if "://" in u else "http://" + u).netloc.lower().removeprefix("www.")
 
 
-def merge():
+def merge(only=None):
     mp = os.path.join(OUT, "columbus_claude_master.csv")
     rows = list(csv.DictReader(open(mp, newline="")))
     fields = list(rows[0].keys())
@@ -166,6 +208,8 @@ def merge():
     stats = {"matched": 0, "filled_email": 0, "filled_website": 0, "added": 0, "added_with_email": 0}
     seen_new = set()
     for src in sorted(os.listdir(LISTS)):
+        if only is not None and src[:-5] not in only:
+            continue
         label = SOURCES.get(src[:-5], (None, src[:-5]))[1]
         for e in json.load(open(os.path.join(LISTS, src))):
             em = e.get("email", "")
@@ -269,14 +313,21 @@ def main():
     ap.add_argument("--source", nargs="*")
     ap.add_argument("--merge", action="store_true")
     ap.add_argument("--enrich", action="store_true")
+    ap.add_argument("--only", nargs="*", help="cached sources to merge")
     a = ap.parse_args()
     os.makedirs(LISTS, exist_ok=True)
     for s in a.source or []:
         got = SOURCES[s][0]()
         json.dump(got, open(os.path.join(LISTS, s + ".json"), "w"))
         print(f"{s}: {len(got)} entries, {sum(1 for e in got if e.get('email'))} with email", flush=True)
+    if a.merge or a.enrich:
+        sys.path.insert(0, os.path.dirname(__file__))
+        import columbus_deliver
+        lock = columbus_deliver.master_lock()  # noqa: F841
     if a.merge:
-        merge()
+        if not a.only:
+            sys.exit("--merge needs --only <source ...> (merging every cached list would re-add rows removed by review)")
+        merge(a.only)
     if a.enrich:
         enrich()
 

@@ -9,6 +9,7 @@ Sources (public HTML, robots.txt allows; no bot checks):
               Gloucestershire, Scottish Wholesale Association, Arran, Central South expo, Burghley, Forth Valley,
               Welsh Perry & Cider Society, Bramham food hall, Honey Association
   dorset      Dorset Food & Drink food, drinks and farm listings (sitemaps -> profile -> website)
+  happerley   Happerley provenance network brand and producer members (search pages -> profile -> website)
 
 The listed website is crawled live; a row ships only when the homepage reads as food or drink, a page shows a UK
 address or +44 phone, and the email is on that domain (MX-checked, deduped against the UK list and suppression).
@@ -539,6 +540,33 @@ def dorset():
 
 
 MORE6["dorset"] = (dorset, "Dorset Food & Drink producer listings")
+
+
+def happerley(max_pages=150):
+    """Happerley provenance network: brand (intermediary) and producer members from the public GET search form
+    (browse_members?user_type[...]&page=N; past the end it repeats page 1) -> profile -> member website."""
+    urls = []
+    for kind, path in (("intermediary", "intermediaries"), ("producer", "producers")):
+        seen = set()
+        for n in range(1, max_pages + 1):
+            try:
+                page = gp.fetch(f"https://happerley.co.uk/browse_members?user_type%5B{kind}%5D={kind}&page={n}", 1.0)
+            except Exception:  # noqa: BLE001
+                break
+            ids = set(re.findall(rf"https://happerley\.co\.uk/browse_{path}/profile/[A-Z0-9]+", page))
+            if not ids - seen:
+                break
+            seen |= ids
+            urls += sorted(ids)
+    pick = lambda pg: [h for h in gp.ext_links(pg, "happerley.co.uk")  # noqa: E731
+                       if not re.search(r"softwarefarm|feedmetruth|https?://@", h)][:1]
+    rows = gp.profiles(list(dict.fromkeys(urls)), "happerley.co.uk", pick=pick)
+    for r in rows:
+        r["name"] = re.sub(r"\s*\((brand|producer)\)\s*$", "", r["name"])
+    return rows
+
+
+MORE6["happerley"] = (happerley, "Happerley provenance network brand and producer members")
 
 SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
 

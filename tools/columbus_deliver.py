@@ -101,3 +101,11 @@ def overlap():
                 for k in ks:
                     where.setdefault(k, ln)
     return n
+
+
+def master_lock():
+    """Exclusive lock held by every script while it reads, changes and rewrites the master (fcntl, blocks)."""
+    import fcntl
+    f = open("/tmp/columbus_master.lock", "w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f

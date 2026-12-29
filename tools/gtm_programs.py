@@ -949,6 +949,13 @@ MORE9 = {"marketing_jobs": (marketing_jobs, "US", "Food and drink brands hiring 
 SOURCES.update(MORE9)
 
 
+MORE10 = {"fair_trade": (lambda: [e for e in roots_on(["https://www.fairtradecertified.org/our-community/shop-fair-trade/"],
+                                                     "fairtradecertified.org", "")
+                                  if not re.search(r"fairtrade|bill\.com|jsdelivr|gap\.com|arcteryx", e["website"])],
+                         "US", "Fair Trade USA shop Fair Trade Certified brands")}
+SOURCES.update(MORE10)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"

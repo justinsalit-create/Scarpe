@@ -18,8 +18,11 @@ Every run, first: `cd /home/user/hmm-partner-finder && git pull`, then read `mus
 first), each lane's `STATUS.md` and the newest `*-claude-to-muse.md` notes. Muse writes `tasks/`; Claude writes
 `results/` plus dated `YYYY-MM-DD-claude-to-muse.md` notes. Neither edits the other's files.
 
-Restart the lanes if they are not running: `pgrep -fc tools/lanes/` is 0 →
-`mkdir -p /tmp/claude-0; setsid nohup tools/lanes/all_lanes.sh > /tmp/claude-0/all_lanes.out 2>&1 < /dev/null &`.
+Restart the lanes if they are not running: `pgrep -fc tools/lanes/` is 0 → start
+`tools/lanes/all_lanes.sh > /tmp/claude-0/all_lanes.out 2>&1` with the Bash tool's `run_in_background: true` and
+the longest timeout. A tracked background job keeps the container alive; `setsid nohup` alone does not, and the
+container (and every loop) is shut down soon after the turn ends. When that job stops at its time limit, start
+it again straight away.
 The scripts cost no credits; model turns and subagents do. Keep a steady pace: one subagent per lane per run,
 no buying credits, no bursts.
 

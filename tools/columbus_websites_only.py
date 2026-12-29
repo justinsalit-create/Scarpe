@@ -58,6 +58,7 @@ def browser(urls):
 
 
 def main(workers=16, limit=None):
+    lock = cd.master_lock()  # noqa: F841  held for the whole batch
     rows = list(csv.DictReader(open(MASTER, newline="")))
     fields = list(rows[0].keys())
     done = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
