@@ -11,3 +11,37 @@ sources and method, and the new-city checklist.
 - Tests: `python3 -m unittest`. Run them before every commit.
 - Never put `python3 -m londonfood` in a `pkill -f` pattern: it matches and kills your own shell.
 - Give the client times in US Eastern time (EST/EDT), never UTC.
+
+## Standing orders from Justin (2026-12-29). Every run follows these. Only an explicit stop from Justin ends the work.
+
+Every run, first: `cd /home/user/hmm-partner-finder && git pull`, then read `muse-claude-handoffs/tasks/` (newest
+first), each lane's `STATUS.md` and the newest `*-claude-to-muse.md` notes. Muse writes `tasks/`; Claude writes
+`results/` plus dated `YYYY-MM-DD-claude-to-muse.md` notes. Neither edits the other's files.
+
+Restart the lanes if they are not running: `pgrep -fc tools/lanes/` is 0 →
+`mkdir -p /tmp/claude-0; setsid nohup tools/lanes/all_lanes.sh > /tmp/claude-0/all_lanes.out 2>&1 < /dev/null &`.
+The scripts cost no credits; model turns and subagents do. Keep a steady pace: one subagent per lane per run,
+no buying credits, no bursts.
+
+Three lanes, worked in parallel (one subagent each), results and `STATUS.md` committed every run:
+
+1. **Columbus OH** (`results/columbus/`, `tools/columbus_*.py`). The 1-hour ring only: do not extend it. City of
+   Columbus is included. Work is enrichment and new routes: maps, directories, licensing (liquor permits,
+   health inspections), chambers, venue websites. Record Instagram/Facebook handles published on venue
+   websites or in map data. Save working contact forms separately. Website + social pages for venues
+   without an email.
+2. **UK** (`results/uk/`, `tools/uk_*.py`). Food, beverage and kitchen only; non-food rows are parked in
+   `results/uk/nonfood_separate/`, never mixed in and never deleted. Published emails only.
+   Marketing/partnerships/social/collab addresses first. Dedupe against the Muse suppression keys and the
+   5,262 send-ready list. Exclude Gozney, Love Cocoa, Booja Booja. MX-check every email.
+3. **Auto-GTM** (`results/uk/gtm/`, `tools/gtm_*.py`). Discovery rounds continue (brand programs,
+   certifications, awards, trade lists), same email rules.
+
+Source types to keep adding: Companies House new incorporations by food SIC codes (`uk_fhrs.py --source
+chnew`), trade show exhibitor lists, retail range reviews (new listings at supermarkets/retailers), marketing
+job postings (brands hiring marketing staff, from public careers pages or documented public job-board APIs).
+
+All research only: no sends, no DMs, no follows, no form submissions, no invented or guessed emails. Skip
+sites that block bots (403, bot check, Cloudflare challenge) or whose robots.txt disallows `*`, ClaudeBot or
+anthropic-ai; never work around a block; no private or undocumented APIs; do not fetch Facebook or Instagram.
+No em dashes in reports to Justin; times in EST; no model names in commits.
