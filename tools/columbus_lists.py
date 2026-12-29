@@ -187,6 +187,53 @@ def mainstreet_delaware():
 SOURCES["mainstreet_delaware"] = (mainstreet_delaware, "Main Street Delaware dining directory")
 
 
+def visit_zanesville():
+    """Zanesville-Muskingum County Convention & Visitors Bureau "Where To Eat" and breweries/wineries listings
+    (visitzanesville.com, plain HTML; the site serves no robots.txt, so nothing is disallowed). Each destination
+    page shows the venue's address, tel: link, a mailto the venue published and its website; the map embed holds
+    the coordinates. The bureau's own links (footer, partners) are left out."""
+    base = "https://www.visitzanesville.com"
+    cats = ["13/Where-To-Eat/Coffee-Shops--Bakeries", "14/Where-To-Eat/Restaurants",
+            "20/What-To-Do/Breweries--Wineries", "36/Where-To-Eat/Hometown-Flavor"]
+    urls = []
+    for c in cats:
+        try:
+            pg = get(f"{base}/Explore/Locations/{c}/")
+        except Exception:  # noqa: BLE001
+            continue
+        urls += [u for u in dict.fromkeys(re.findall(r'href="(/Explore/Destinations/\d+/[^"]+)"', pg)) if u not in urls]
+    out = []
+    for u in urls:
+        try:
+            pg = get(base + u)
+        except Exception:  # noqa: BLE001
+            continue
+        main = pg[pg.find("<main"):pg.find("</main>")]
+        name = re.search(r"<h3>([^<]+)</h3>", main)
+        if not name:
+            continue
+        addr = re.search(r'fa-map-marker.*?<a href="[^"]*"[^>]*>([^<]+)</a>', main, re.S)
+        tel = re.search(r'href="tel:([^"]+)"', main)
+        mail = re.search(r'href="mailto:([^"?]+)"', main)
+        web = re.search(r'fa-globe.*?<a href="(https?://[^"]+)"', main, re.S)
+        geo = re.search(r"!2d(-?[0-9.]+)!3d(-?[0-9.]+)", main)
+        parts = [x.strip() for x in (addr.group(1) if addr else "").replace("&nbsp;", " ").split(",")]
+        website = web.group(1) if web and not SKIP_DOMAINS.search(web.group(1)) else ""
+        out.append({"name": html_text(name.group(1)), "email": (mail.group(1) if mail else "").strip().lower(),
+                    "website": website, "phone": tel.group(1) if tel else "", "address": parts[0],
+                    "city": parts[1] if len(parts) > 2 else "Zanesville",
+                    "lat": float(geo.group(2)) if geo else None, "lon": float(geo.group(1)) if geo else None,
+                    "source": base + u})
+    return out
+
+
+def html_text(s):
+    return re.sub(r"&#8217;|&#039;|&#39;", "'", s).replace("&amp;", "&").replace("&nbsp;", " ").strip()
+
+
+SOURCES["visit_zanesville"] = (visit_zanesville, "Visit Zanesville (Muskingum County CVB) dining listings")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 

@@ -568,6 +568,21 @@ def happerley(max_pages=150):
 
 MORE6["happerley"] = (happerley, "Happerley provenance network brand and producer members")
 
+
+def cumbria_norfolk():
+    """Made in Cumbria and Buy Local Norfolk member directories (plain WordPress, robots allow all): directory /
+    listing sitemaps -> profile -> member website. Both list non-food members too; check() keeps food and drink only."""
+    urls = _safe(lambda: gp.sitemap("https://madeincumbria.co.uk/directory-sitemap.xml",
+                                    r"https://madeincumbria\.co\.uk/directory/[^<]+"))
+    rows = gp.profiles(list(dict.fromkeys(urls)), "madeincumbria.co.uk")
+    urls = _safe(lambda: gp.sitemap("https://buylocalnorfolk.org.uk/job_listing-sitemap.xml",
+                                    r"https://buylocalnorfolk\.org\.uk/listing/[^<]+"))
+    urls = [u for u in dict.fromkeys(urls) if not re.search(r"networking|event|meeting", u)]
+    return rows + gp.profiles(urls, "buylocalnorfolk.org.uk")
+
+
+MORE6["cumbria_norfolk"] = (cumbria_norfolk, "Made in Cumbria and Buy Local Norfolk member directories")
+
 SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
 
 SOURCES = {

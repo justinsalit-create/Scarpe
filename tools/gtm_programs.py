@@ -956,6 +956,21 @@ MORE10 = {"fair_trade": (lambda: [e for e in roots_on(["https://www.fairtradecer
 SOURCES.update(MORE10)
 
 
+# FreeFrom Food Awards (UK): winner and shortlist pages link each brand's own site (robots.txt allows all).
+FF_PAGES = ["2008-2013-winners", "2014-2019-winners", "2020-winners", "2021-winners", "winners-past",
+            "overall-awards", "food-awards", "drinks-awards", "christmas-awards", "easter-awards", "halloween-awards",
+            "halloween-medallists", "special-awards", "start-up", "sustainability-award", "foodservice-awards",
+            "free-from-hero-award"]
+FF_NOT_BRAND = re.compile(r"byglee|allergyshow|romerlabs|oakland-international|coeliac|allergyuk|anaphylaxis|"
+                          r"foodsmatter|bbc\.|theguardian|telegraph|amazon\.|tesco|sainsburys|waitrose|ocado|asda|"
+                          r"morrisons|holland|boots\.com|wholefoods|justgiving|eventbrite", re.I)
+MORE11 = {"freefrom_awards": (lambda: [e for e in roots_on([f"https://freefromfoodawards.co.uk/{p}/" for p in FF_PAGES],
+                                                           "freefromfoodawards.co.uk", "")
+                                       if not FF_NOT_BRAND.search(e["website"])],
+                              "UK", "FreeFrom Food Awards winners and shortlisted brands")}
+SOURCES.update(MORE11)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"
