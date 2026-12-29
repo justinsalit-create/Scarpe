@@ -8,6 +8,7 @@ Sources (public HTML, robots.txt allows; no bot checks):
   (MORE)      Scottish Craft Butchers, Food NI, British Distillers Alliance, Dumfries & Galloway, Made in
               Gloucestershire, Scottish Wholesale Association, Arran, Central South expo, Burghley, Forth Valley,
               Welsh Perry & Cider Society, Bramham food hall, Honey Association
+  investni    Invest NI Northern Ireland food and drink supplier guide 2026 (PDF: name, published email, website)
   dorset      Dorset Food & Drink food, drinks and farm listings (sitemaps -> profile -> website)
   happerley   Happerley provenance network brand and producer members (search pages -> profile -> website)
 
@@ -583,6 +584,48 @@ def cumbria_norfolk():
 
 MORE6["cumbria_norfolk"] = (cumbria_norfolk, "Made in Cumbria and Buy Local Norfolk member directories")
 
+INVESTNI_PDF = "https://www.investni.com/sites/default/files/2026-04/northern-ireland-food-and-drink-supplier-guide.pdf"
+DOMAIN_LINE = re.compile(r"^(?:https?://)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:co\.uk|uk|com|ie|net|org|co|shop|farm|"
+                         r"coffee|beer|wine|scot|eu|biz|info))/?$", re.I)
+PHONE_LINE = re.compile(r"^\+?[\d ()]{9,}$")
+EMAIL_LINE = re.compile(r"^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$")
+
+
+def investni_cards(txt):
+    """Invest NI supplier guide, `pdftotext -raw` order: each card is name, Contact/Profile, profile text, then the
+    published email(s), phone, website and social handles. The website is the first bare domain line that follows an
+    email or phone line (profile text never sits there)."""
+    lines = [ln.strip() for ln in txt.splitlines()]
+    out, cur, prev = [], None, ""
+    for i, ln in enumerate(lines):
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        if ln and ln not in ("Contact", "Profile") and prev != "Contact" and nxt in ("Contact", "Profile"):
+            cur = {"name": ln, "website": "", "emails": [], "src": INVESTNI_PDF}
+            out.append(cur)
+        elif cur is not None:
+            if EMAIL_LINE.match(ln):
+                cur["emails"].append(ln.lower())
+            elif not cur["website"] and (EMAIL_LINE.match(prev) or PHONE_LINE.match(prev)) and DOMAIN_LINE.match(ln):
+                cur["website"] = "https://" + DOMAIN_LINE.match(ln).group(1).lower() + "/"
+        prev = ln
+    return [c for c in out if c["website"]]
+
+
+def investni():
+    """Invest NI Northern Ireland food and drink supplier guide (2026 PDF for retail buyers; robots allows /sites/)."""
+    import subprocess
+    import urllib.request
+    pdf = os.path.join(DIR, os.path.basename(INVESTNI_PDF))
+    os.makedirs(DIR, exist_ok=True)
+    if not os.path.exists(pdf):
+        with open(pdf, "wb") as fh:
+            fh.write(urllib.request.urlopen(urllib.request.Request(INVESTNI_PDF, headers=gp.UA), timeout=120).read())
+    txt = subprocess.run(["pdftotext", "-raw", pdf, "-"], capture_output=True, text=True).stdout
+    return investni_cards(txt)
+
+
+MORE6["investni"] = (investni, "Invest NI food and drink supplier guide 2026")
+
 SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
 
 SOURCES = {
@@ -656,6 +699,8 @@ def main():
             src = {}
             for em, purl in rec["found"]:
                 src.setdefault(emails.clean(em) or "", purl)
+            for em in e.get("emails", []):  # addresses the source itself publishes for this business
+                src.setdefault(emails.clean(em) or "", e["src"])
             good = [x for x in src if x and (x.split("@")[1] == d or x.split("@")[1].endswith("." + d))
                     and not emails.NO_OUTREACH.search(x) and x not in em_known]
             good = [x for x in sorted(dict.fromkeys(good), key=ub.rank) if mx.check(x) == "valid"]

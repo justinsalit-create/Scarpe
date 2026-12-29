@@ -971,6 +971,44 @@ MORE11 = {"freefrom_awards": (lambda: [e for e in roots_on([f"https://freefromfo
 SOURCES.update(MORE11)
 
 
+# Georgia Grown (Georgia Department of Agriculture): public member directory, 10 per page; each listing shows its
+# business categories, and the profile page links the member's own website (robots.txt allows all).
+GG = "https://georgiagrown.com/membership/member-directory/"
+
+
+def georgia_grown(max_pages=400):
+    out, misses = {}, 0
+    for p in range(1, max_pages + 1):
+        url = GG if p == 1 else f"{GG}page/{p}/"
+        blocks = []
+        for wait in (1, 10, 30):  # the server sometimes sends a cut-off page: retry before taking it as the end
+            page = _try(lambda: fetch(url, delay=wait)) or ""
+            blocks = page.split('<div class="membership-directory--member">')[1:]
+            if blocks:
+                break
+        misses = 0 if blocks else misses + 1
+        if misses >= 2:
+            break
+        for b in blocks:
+            name = re.search(r'<h3 class="titleSmall">([^<]+)</h3>', b)
+            cats = re.search(r"Business Categories:</strong>([^<]*)", b)
+            prof = re.search(r'href="(https://georgiagrown\.com/member/[^"]+)"', b)
+            if not (name and cats and prof and "Gourmet Food" in html.unescape(cats.group(1))):
+                continue
+            pp = _try(lambda: fetch(prof.group(1))) or ""
+            if "</html>" not in pp:
+                pp = _try(lambda: fetch(prof.group(1), delay=10)) or ""
+            site = re.search(r'<a href="(https?://[^"]+)" class="btn" target="_blank">Visit Website</a>', pp)
+            if site and not SOCIAL.search(site.group(1)):
+                out.setdefault(site.group(1), {"name": html.unescape(name.group(1)).strip(), "website": site.group(1),
+                                               "city": "GA", "src": prof.group(1)})
+    return list(out.values())
+
+
+MORE12 = {"georgia_grown": (georgia_grown, "US", "Georgia Grown member directory (Gourmet Food & Beverage)")}
+SOURCES.update(MORE12)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"

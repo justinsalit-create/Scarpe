@@ -26,9 +26,9 @@ FOOD_TYPES = {"FoodEstablishment", "Restaurant", "CafeOrCoffeeShop", "Bakery", "
               "Distillery", "FastFoodRestaurant", "IceCreamShop"}
 
 
-def get(url, delay=2.0):
+def get(url, delay=2.0, timeout=30):
     time.sleep(delay)
-    return http.get(url, timeout=30, headers=UA)[1]
+    return http.get(url, timeout=timeout, headers=UA)[1]
 
 
 def ld_blocks(page):
@@ -232,6 +232,91 @@ def html_text(s):
 
 
 SOURCES["visit_zanesville"] = (visit_zanesville, "Visit Zanesville (Muskingum County CVB) dining listings")
+
+
+PICKAWAY_FOOD = {"dining-and-drinks", "bar-and-grill", "pizza", "coffee-shop", "deli", "diner", "fine-dining",
+                 "ice-cream", "bakery", "international", "bar", "wineries-and-distilleries", "farm-market"}
+
+
+def visit_pickaway():
+    """Pickaway County Visitors Bureau (pickaway.com, Circleville). robots.txt allows all but /wp-admin/. Place
+    pages listed under its food categories are read; a page is kept only if its article carries a food or
+    drink places_categories class (dining, bar, pizza, coffee, bakery, winery, farm market...). The page shows
+    the venue's address, phone and website link; a mailto is taken only if it is not the bureau's own. Pages
+    answer slowly (about 25 s each), so only the place pages listed under the food categories are opened."""
+    base = "https://pickaway.com"
+    urls = []
+    for c in ("dining-and-drinks", "wineries-and-distilleries", "coffee-shop", "bakery", "ice-cream", "farm-market"):
+        for n in range(1, 15):
+            try:
+                pg = get(f"{base}/places_categories/{c}/" + (f"page/{n}/" if n > 1 else ""), timeout=90)
+            except Exception:  # noqa: BLE001
+                break
+            got = [u for u in dict.fromkeys(re.findall(r'href="(https://pickaway\.com/places/[^"#?]+)"', pg))
+                   if u not in urls]
+            urls += got
+            if f"/{c}/page/{n + 1}/" not in pg:
+                break
+    print(f"  pickaway: {len(urls)} place pages listed", flush=True)
+    out = []
+    for n, u in enumerate(urls, 1):
+        if n % 25 == 0:
+            print(f"  pickaway {n}/{len(urls)}, {len(out)} food", flush=True)
+        try:
+            pg = get(u, timeout=90)
+        except Exception:  # noqa: BLE001
+            continue
+        art = re.search(r'<article[^>]*class="([^"]*)"', pg)
+        cats = set(re.findall(r"places_categories-([a-z0-9-]+)", art.group(1) if art else ""))
+        if not cats & PICKAWAY_FOOD:
+            continue
+        body = pg[art.start():pg.find("</article>", art.start())]
+        name = re.search(r"<h1[^>]*>([^<]+)</h1>", body)
+        if not name:
+            continue
+        addr = re.search(r'alt="address"[^>]*>\s*<p>\s*(?:<p>)?([^<]+)', body)
+        tel = re.search(r'alt="phone"[^>]*>\s*<p>([^<]+)', body)
+        web = re.search(r'alt="website"[^>]*>\s*<a[^>]*href="(https?://[^"]+)"', body)
+        mails = [m for m in re.findall(r'mailto:([^"?]+)', body) if "pickaway.com" not in m.lower()]
+        website = web.group(1) if web and not SKIP_DOMAINS.search(web.group(1)) else ""
+        out.append(pickaway_clean({"name": name.group(1), "email": (mails[0] if mails else "").strip().lower(),
+                                   "website": website, "phone": tel.group(1) if tel else "",
+                                   "address": addr.group(1) if addr else "", "city": "", "lat": None, "lon": None,
+                                   "source": u}))
+    return [e for e in out if e]
+
+
+PICKAWAY_TOWNS = ("Circleville", "Ashville", "Commercial Point", "South Bloomfield", "Williamsport", "Orient",
+                  "Mount Sterling", "Mt Sterling", "New Holland", "Tarlton", "Darbyville", "Kingston", "Laurelville")
+PICKAWAY_NONFOOD = re.compile(r"christmas tree|flower|\bblooms?\b|landscap|greenhouse|garden center|royal gardens", re.I)
+
+
+def pickaway_clean(e):
+    """Splits "street, Town OH zip" (comma optional), decodes entities, drops plant/flower/tree farms listed under
+    the bureau's farm-market category, and drops ordering-platform links (Toast) as websites."""
+    import html as _html
+    e = dict(e)
+    e["name"] = _html.unescape(e["name"]).replace("\u2019", "'").strip()
+    if PICKAWAY_NONFOOD.search(e["name"]):
+        return None
+    a = _html.unescape(e.get("address", "")).replace("\xa0", " ").strip()
+    a = re.sub(r",?\s*(?:OH|Ohio)\b\.?\s*(\d{5})?\s*$", "", a).strip(" ,")
+    city = e.get("city", "")
+    for t in PICKAWAY_TOWNS:
+        m = re.search(r"[ ,]\s*" + re.escape(t) + r"$", a)
+        if m:
+            a, city = a[:m.start()].strip(" ,"), t
+            break
+    e["address"], e["city"] = a, (city or "Circleville").replace("Mt Sterling", "Mount Sterling")
+    e["phone"] = _html.unescape(e.get("phone", "")).strip()
+    w = e.get("website", "")
+    if re.search(r"toasttab\.com", w):
+        w = ""
+    e["website"] = re.sub(r"\?utm_[^#]*$", "", w)
+    return e
+
+
+SOURCES["visit_pickaway"] = (visit_pickaway, "Pickaway County Visitors Bureau places")
 
 
 def norm(s):
