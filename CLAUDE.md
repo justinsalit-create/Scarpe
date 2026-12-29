@@ -28,12 +28,20 @@ Three lanes, worked in parallel (one subagent each), results and `STATUS.md` com
 1. **Columbus OH** (`results/columbus/`, `tools/columbus_*.py`). The 1-hour ring only: do not extend it. City of
    Columbus is included. **Deliverables are exclusive lanes (Justin, 2026-12-28): one venue in one file only,
    so no business is contacted twice.** Priority: email (`columbus_claude_emails.csv`), then working contact
-   form (`columbus_claude_contact_forms.csv`, only venues with no email), then Instagram
-   (`columbus_claude_instagram.csv`, only venues with neither). Venues with none of the three go to
-   `columbus_claude_website_facebook_only.csv` or, if nothing is known, `columbus_claude_needs_social.csv`.
+   form (`columbus_claude_contact_forms.csv`, venues with no email), then Instagram
+   (`columbus_claude_instagram.csv`, venues with neither), then websites-only
+   (`columbus_claude_websites_only.csv`: a website but no email, no working form, no Instagram). After that
+   `columbus_claude_facebook_only.csv` (no website) and `columbus_claude_needs_social.csv` (nothing known).
    The same business (same website, Instagram, Facebook, email, or same name in the same town) is in one file
    only. `columbus_claude_master.csv` keeps every field for every venue. Always write the files through
-   `tools/columbus_deliver.py`. Work is enrichment and new routes: maps, directories, licensing (liquor permits,
+   `tools/columbus_deliver.py`.
+   **Every websites-only site is crawled again** (`tools/columbus_websites_only.py`, run every scheduled run;
+   it only does sites not yet rechecked): homepage, sitemap pages and contact / catering / private events /
+   about pages, for published emails, Instagram links and working contact forms. Sites that fail, block or
+   are JS-built get a real-browser render (`tools/browser_pages.js`), never dropped; a bot challenge is
+   recorded and left, never worked around. Found contacts move the venue up a lane and out of websites-only.
+   **Report counts per lane, and the cross-file overlap (must be 0, from `columbus_deliver.overlap()`), every
+   run.** Work is enrichment and new routes: maps, directories, licensing (liquor permits,
    health inspections), chambers, venue websites. Record Instagram/Facebook handles published on venue
    websites or in map data. Save working contact forms separately. Website + social pages for venues
    without an email.

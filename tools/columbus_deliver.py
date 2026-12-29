@@ -1,7 +1,7 @@
 """Columbus deliverables as exclusive lanes (Justin's rule, 2026-12-28): one venue in one file only, so no
 business is contacted twice. Priority: email, then working contact form, then Instagram. A venue (or another
 venue of the same business: same website, Instagram or Facebook) that is in a higher lane is in no lower one.
-Venues with none of the three go to the website/Facebook file, or to needs_social when nothing is known.
+Then websites-only (a website but none of the three), Facebook-only (no website), and needs_social (nothing known).
 The master keeps every field for every venue.
 """
 
@@ -14,8 +14,9 @@ OUT = "/home/user/hmm-partner-finder/muse-claude-handoffs/results/columbus"
 FIELDS = ["name", "email", "instagram", "facebook", "website", "contact_form_url", "phone", "address", "city",
           "category", "source", "verified_date"]
 FILES = {"email": "columbus_claude_emails.csv", "form": "columbus_claude_contact_forms.csv",
-         "instagram": "columbus_claude_instagram.csv", "web": "columbus_claude_website_facebook_only.csv",
-         "none": "columbus_claude_needs_social.csv"}
+         "instagram": "columbus_claude_instagram.csv", "websites": "columbus_claude_websites_only.csv",
+         "facebook": "columbus_claude_facebook_only.csv", "none": "columbus_claude_needs_social.csv"}
+ORDER = ["email", "form", "instagram", "websites", "facebook", "none"]
 
 
 def _dom(u):
@@ -49,14 +50,16 @@ def lane(r):
         return "form"
     if r.get("instagram"):
         return "instagram"
-    if r.get("website") or r.get("facebook"):
-        return "web"
+    if r.get("website"):
+        return "websites"
+    if r.get("facebook"):
+        return "facebook"
     return "none"
 
 
 def split(rows):
     """Returns {lane: rows}, each venue in at most one lane, highest-priority lane first."""
-    order = ["email", "form", "instagram", "web", "none"]
+    order = ORDER
     out = {k: [] for k in order}
     claimed = set()
     for ln in order:
@@ -72,7 +75,7 @@ def split(rows):
 
 
 def write(rows):
-    for f in ("columbus_claude_no_email.csv",):  # superseded: it overlapped the form and Instagram files
+    for f in ("columbus_claude_no_email.csv", "columbus_claude_website_facebook_only.csv"):  # superseded: it overlapped the form and Instagram files
         p = os.path.join(OUT, f)
         if os.path.exists(p):
             os.remove(p)
@@ -83,3 +86,18 @@ def write(rows):
             w.writeheader()
             w.writerows(rs)
     return {ln: len(rs) for ln, rs in parts.items()}
+
+
+def overlap():
+    """Re-reads the written files: number of businesses (by the same keys) found in more than one file. Must be 0."""
+    where = {}
+    n = 0
+    for ln in ORDER:
+        with open(os.path.join(OUT, FILES[ln]), newline="") as f:
+            for r in csv.DictReader(f):
+                ks = _keys(r)
+                if any(where.get(k, ln) != ln for k in ks):
+                    n += 1
+                for k in ks:
+                    where.setdefault(k, ln)
+    return n
