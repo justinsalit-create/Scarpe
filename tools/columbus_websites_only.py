@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 
@@ -43,7 +44,7 @@ def from_pages(pages):
 def browser(urls):
     if not urls:
         return {}
-    inp = os.path.join(cs.CACHE, f"bp_in_{os.getpid()}.json")
+    inp = os.path.join(cs.CACHE, f"bp_in_{os.getpid()}_{threading.get_ident()}.json")
     json.dump(urls, open(inp, "w"))
     env = dict(os.environ, NODE_PATH=subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip())
     try:
@@ -112,5 +113,15 @@ def main(workers=16, limit=None):
     print(json.dumps({"recrawled": len(recs), "found": stat, "lanes": counts, "overlap": cd.overlap()}), flush=True)
 
 
+def remaining():
+    rows = list(csv.DictReader(open(MASTER, newline="")))
+    done = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
+    return sum(1 for r in cd.split(rows)["websites"] if cs.SiteCache.key(r["website"]) not in done)
+
+
 if __name__ == "__main__":
-    main(limit=int(sys.argv[1]) if len(sys.argv) > 1 else None)
+    if len(sys.argv) > 1:
+        main(limit=int(sys.argv[1]))
+    else:  # batches of 45 sites, saved after each, so a container restart loses at most one batch
+        while remaining():
+            main(limit=45)

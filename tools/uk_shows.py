@@ -8,6 +8,7 @@ Sources (public HTML, robots.txt allows; no bot checks):
   (MORE)      Scottish Craft Butchers, Food NI, British Distillers Alliance, Dumfries & Galloway, Made in
               Gloucestershire, Scottish Wholesale Association, Arran, Central South expo, Burghley, Forth Valley,
               Welsh Perry & Cider Society, Bramham food hall, Honey Association
+  dorset      Dorset Food & Drink food, drinks and farm listings (sitemaps -> profile -> website)
 
 The listed website is crawled live; a row ships only when the homepage reads as food or drink, a page shows a UK
 address or +44 phone, and the email is on that domain (MX-checked, deduped against the UK list and suppression).
@@ -527,6 +528,17 @@ MORE6["winegb"] = (lambda: gp.pairs("https://winegb.co.uk/producer-directory/",
                                     r'(?:(?!entry-title).)*?<a href="(https?://[^"]+)"', ""),
                    "WineGB producer directory")
 
+
+def dorset():
+    """Dorset Food & Drink member listings: food, drinks and farm listing sitemaps -> profile -> member website."""
+    urls = []
+    for kind in ("food", "drinks", "farm"):
+        urls += _safe(lambda: gp.sitemap(f"https://dorsetfoodanddrink.org/{kind}_listings-sitemap.xml",
+                                         rf"https://dorsetfoodanddrink\.org/{kind}_listings/[^<]+"))
+    return gp.profiles(list(dict.fromkeys(urls)), "dorsetfoodanddrink.org")
+
+
+MORE6["dorset"] = (dorset, "Dorset Food & Drink producer listings")
 
 SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
 

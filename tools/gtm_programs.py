@@ -907,6 +907,48 @@ MORE8 = {
 SOURCES.update(MORE8)
 
 
+MKT_ROLE = re.compile(r"marketing|brand|social|influencer|partnership|(?<!talent )community|content|creative|pr\b|"
+                      r"communications|collab|growth|e-?commerce|shopper", re.I)
+# Food/drink brands with a public job board on a documented ATS API (Greenhouse job board API, Lever postings API,
+# Ashby posting API). Board tokens were checked by hand against the brand, since tokens are not unique to a brand.
+MKT_BOARDS = [("gh", "olipop", "OLIPOP", "https://drinkolipop.com/"),
+              ("gh", "misfitsmarket", "Misfits Market", "https://www.misfitsmarket.com/"),
+              ("gh", "vitalfarms", "Vital Farms", "https://vitalfarms.com/"),
+              ("gh", "zevia", "Zevia", "https://www.zevia.com/"),
+              ("gh", "banza", "Banza", "https://eatbanza.com/"),
+              ("gh", "hungryroot", "Hungryroot", "https://www.hungryroot.com/"),
+              ("gh", "kindsnacks", "KIND Snacks", "https://www.kindsnacks.com/"),
+              ("gh", "liquiddeath", "Liquid Death", "https://liquiddeath.com/"),
+              ("gh", "feastables", "Feastables", "https://feastables.com/"),
+              ("gh", "ag1", "AG1", "https://drinkag1.com/"),
+              ("lever", "skinny-dipped", "SkinnyDipped", "https://skinnydipped.com/"),
+              ("lever", "goodeggs", "Good Eggs", "https://www.goodeggs.com/"),
+              ("lever", "onceuponafarm", "Once Upon a Farm", "https://onceuponafarmorganics.com/"),
+              ("lever", "tovala", "Tovala", "https://www.tovala.com/"),
+              ("lever", "factor", "Factor", "https://www.factor75.com/"),
+              ("lever", "bluebottlecoffee", "Blue Bottle Coffee", "https://bluebottlecoffee.com/"),
+              ("ashby", "koro", "KoRo", "https://www.korodrogerie.de/", "DE")]
+ATS = {"gh": ("https://boards-api.greenhouse.io/v1/boards/{t}/jobs", lambda d: [j["title"] for j in d.get("jobs", [])]),
+       "lever": ("https://api.lever.co/v0/postings/{t}?mode=json", lambda d: [j["text"] for j in d]),
+       "ashby": ("https://api.ashbyhq.com/posting-api/job-board/{t}", lambda d: [j["title"] for j in d.get("jobs", [])])}
+
+
+def marketing_jobs(boards=MKT_BOARDS):
+    """Brands currently hiring marketing, brand, social or partnership staff (public job-board APIs only)."""
+    out = []
+    for ats, tok, name, site, *cc in boards:
+        url, titles = ATS[ats]
+        url = url.format(t=tok)
+        roles = [t for t in _try(lambda: titles(json.loads(fetch(url, delay=1.5)))) if MKT_ROLE.search(t)]
+        if roles:
+            out.append({"name": name, "website": site, "city": "", "src": url, "roles": roles[:3], **({"country": cc[0]} if cc else {})})
+    return out
+
+
+MORE9 = {"marketing_jobs": (marketing_jobs, "US", "Food and drink brands hiring marketing staff (public job boards)")}
+SOURCES.update(MORE9)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"
@@ -969,7 +1011,7 @@ def main():
             dom_known.add(d)
             stats["new"] += 1
             batch.append({"name": e["name"], "email": good[0], "website": rec["final"].split("?")[0].split("#")[0],
-                          "city": e.get("city", ""), "country": country, "category": "food producer",
+                          "city": e.get("city", ""), "country": e.get("country", country), "category": "food producer",
                           "contact_name": "", "role": "", "hook": "", "source": src.get(good[0], rec["final"]),
                           "instagram": "", "kind": "brand", "hook_url": "",
                           "found_via": f"{label} ({e['src']}); website listed by the program; email on own site",
