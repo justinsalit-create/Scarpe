@@ -26,7 +26,14 @@ no buying credits, no bursts.
 Three lanes, worked in parallel (one subagent each), results and `STATUS.md` committed every run:
 
 1. **Columbus OH** (`results/columbus/`, `tools/columbus_*.py`). The 1-hour ring only: do not extend it. City of
-   Columbus is included. Work is enrichment and new routes: maps, directories, licensing (liquor permits,
+   Columbus is included. **Deliverables are exclusive lanes (Justin, 2026-12-28): one venue in one file only,
+   so no business is contacted twice.** Priority: email (`columbus_claude_emails.csv`), then working contact
+   form (`columbus_claude_contact_forms.csv`, only venues with no email), then Instagram
+   (`columbus_claude_instagram.csv`, only venues with neither). Venues with none of the three go to
+   `columbus_claude_website_facebook_only.csv` or, if nothing is known, `columbus_claude_needs_social.csv`.
+   The same business (same website, Instagram, Facebook, email, or same name in the same town) is in one file
+   only. `columbus_claude_master.csv` keeps every field for every venue. Always write the files through
+   `tools/columbus_deliver.py`. Work is enrichment and new routes: maps, directories, licensing (liquor permits,
    health inspections), chambers, venue websites. Record Instagram/Facebook handles published on venue
    websites or in map data. Save working contact forms separately. Website + social pages for venues
    without an email.

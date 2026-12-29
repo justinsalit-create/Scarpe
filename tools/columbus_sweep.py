@@ -1609,22 +1609,10 @@ def write(state, towns_done, all_towns):
             wr.writerows(rs)
 
     w("columbus_claude_master.csv", rows, FIELDS + EXTRA)
-    em, seen = [], set()
-    for r in rows:
-        if r["email"] and r["email"] not in seen:
-            seen.add(r["email"]); em.append(r)
-    w("columbus_claude_emails.csv", em, FIELDS + ["facebook", "other_emails"])
-    ig, seen = [], set()
-    for r in rows:
-        if r["instagram"] and r["instagram"] not in seen:
-            seen.add(r["instagram"]); ig.append(r)
-    w("columbus_claude_instagram.csv", ig, FIELDS + ["facebook"])
-    fm, seen = [], set()
-    for r in rows:
-        if r["form_status"] == "working" and r["contact_form_url"] and names.site_key(r["contact_form_url"]) not in seen:
-            seen.add(names.site_key(r["contact_form_url"])); fm.append(r)
-    w("columbus_claude_contact_forms.csv", fm, FIELDS + ["facebook"])
-    return len(rows), len(em), len(ig), len(fm)
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_deliver
+    c = columbus_deliver.write(rows)  # exclusive lanes: email, then form, then Instagram
+    return len(rows), c["email"], c["instagram"], c["form"]
 
 
 def status_md(state, towns_done, all_towns, counts, form_stats, final=False, note=""):

@@ -127,24 +127,9 @@ def main():
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         w.writerows(rows)
-    ne = [r for r in rows if not r["email"]]
-    nf = ["name", "website", "contact_form_url", "facebook", "instagram", "phone", "address", "city", "category"]
-    with open(os.path.join(OUT, "columbus_claude_no_email.csv"), "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=nf, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(sorted(ne, key=lambda r: (r["city"], r["name"])))
-    ns = [r for r in ne if not r["website"] and not r["facebook"] and not r["instagram"]]
-    sf = ["name", "phone", "address", "city", "category", "lat", "lon"]
-    with open(os.path.join(OUT, "columbus_claude_needs_social.csv"), "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=sf, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(ns)
-    has = lambda k: sum(1 for r in ne if r[k])  # noqa: E731
-    print(json.dumps({"venues": len(rows), "with_email": len(rows) - len(ne), "no_email": len(ne),
-                      "no_email_website": has("website"), "no_email_form": has("contact_form_url"),
-                      "no_email_facebook": has("facebook"), "no_email_instagram": has("instagram"),
-                      "nothing_found": len(ns)}))
-
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_deliver
+    print(json.dumps({"venues": len(rows), **columbus_deliver.write(rows)}))
 
 if __name__ == "__main__":
     main()
