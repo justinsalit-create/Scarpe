@@ -457,6 +457,46 @@ def visit_dublin():
 TOWN_FIX = {"Dubiln": "Dublin", "Shawnee Hills": "Rest of Delaware County"}  # typo; village outside the town list
 SOURCES["visit_dublin"] = (visit_dublin, "Visit Dublin Ohio visitor bureau listing")
 
+DOWNTOWN_NOT_VENUE = re.compile(r"cscc\.edu|columbusconventions\.com|columbusmuseum\.org|downtownservices|"
+                                r"toasttab|order\.online|doordash|grubhub|ubereats")
+
+
+def downtown_columbus():
+    """Capital Crossroads & Discovery Special Improvement Districts (downtown Columbus, downtownservices.org):
+    "Drink & Dine Downtown" restaurant directory. robots.txt allows all with Crawl-delay 10, which is kept (one
+    page). Each entry is the venue name, cuisine line, street address and the venue's own website; no emails
+    or social links are shown. The list dates from 2021, so every website is opened once (robots-aware) and an
+    entry whose site no longer answers or is a parked/for-sale page is left out, never added as a venue."""
+    pg = get("https://downtownservices.org/open-restaurants/", delay=10, timeout=60)
+    out = []
+    for title, sub, addr in re.findall(r'(?s)<h5 class="business-listing-title[^"]*">(.*?)</h5>\s*'
+                                       r'(?:<p class="business-listing-subtitle">(.*?)</p>)?\s*'
+                                       r'(?:<p class="business-listing-address">(.*?)</p>)?', pg):
+        m = re.search(r'href="([^"]+)"', title)
+        web = re.sub(r"[?#].*$", "", m.group(1).strip()) if m else ""
+        if web and (SKIP_DOMAINS.search(web) or DOWNTOWN_NOT_VENUE.search(web)):
+            web = ""
+        if not web:
+            continue  # nothing to contact and nothing to match by
+        try:
+            time.sleep(1.5)
+            final, body = http.get(web, timeout=25, headers=UA)
+        except Exception:  # noqa: BLE001  dead, blocked or robots-refused: not added from this list
+            continue
+        if emails.PARKED_RX.search(body) and len(re.sub(r"<[^>]+>", " ", body).split()) < 400:
+            continue
+        txt = lambda x: re.sub(r"\s+", " ", html_text(re.sub(r"<[^>]+>", "", x or ""))).strip()  # noqa: E731
+        kind = txt(sub)
+        cat = "Cafe" if re.search(r"coffee|cafe|bakery|breakfast", kind, re.I) else \
+            "Bar" if re.search(r"\b(bar|pub|tavern|brew|wine|cocktail)", kind, re.I) else "Restaurant"
+        out.append({"name": txt(title), "email": "", "website": web, "instagram": "", "facebook": "", "phone": "",
+                    "address": txt(addr), "city": "Columbus", "category": cat,
+                    "source": "https://downtownservices.org/open-restaurants/"})
+    return out
+
+
+SOURCES["downtown_columbus"] = (downtown_columbus, "Downtown Columbus SID Drink & Dine directory")
+
 
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))

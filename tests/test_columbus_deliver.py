@@ -25,5 +25,18 @@ class ExclusiveLanes(unittest.TestCase):
         self.assertEqual([r["name"] for r in p["none"]], ["D"])
 
 
+    def test_same_name_and_street_under_two_towns(self):
+        rows = [
+            {"name": "Casa Patron", "city": "Dublin", "address": "6094 Parkcenter Cir, Dublin, OH 43017",
+             "email": "", "website": "https://casa.example", "instagram": "", "facebook": ""},
+            {"name": "Casa Patron", "city": "Columbus", "address": "6094 Parkcenter Circle",
+             "email": "", "website": "", "instagram": "", "facebook": "https://www.facebook.com/1"},
+            {"name": "Casa Patron", "city": "Columbus", "address": "100 Other St",
+             "email": "", "website": "", "instagram": "", "facebook": "https://www.facebook.com/2"},
+        ]
+        p = cd.split(rows)
+        self.assertEqual(len(p["websites"]), 1)
+        self.assertEqual([r["address"] for r in p["facebook"]], ["100 Other St"])
+
 if __name__ == "__main__":
     unittest.main()

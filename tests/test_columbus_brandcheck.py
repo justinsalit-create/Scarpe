@@ -50,6 +50,16 @@ class BrandCheck(unittest.TestCase):
         b.check(rows)
         self.assertEqual(rows[1]["instagram"], "https://www.instagram.com/galenabrew/")
 
+    def test_chain_store_page(self):
+        rows = [row("The Trattoria", website="http://www.wholefoodsmarket.com/stores/columbus",
+                    instagram="https://www.instagram.com/wholefoods/"),
+                row("Burger King", website="https://www.bk.com/store-locator/store/restaurant_2597"),
+                row("Condado", website="https://condadotacos.com/stores/columbus")]
+        b.check(rows)
+        self.assertEqual((rows[0]["website"], rows[0]["instagram"]), ("", ""))
+        self.assertIn("store page", rows[0]["source"])
+        self.assertTrue(rows[1]["website"] and rows[2]["website"])
+
     def test_food_hall_site_on_tenant(self):
         rows = [row("COLO Market & Oyster Bar", website="https://northmarket.org/", email="info@northmarket.org",
                     instagram="https://www.instagram.com/northmarket/")]

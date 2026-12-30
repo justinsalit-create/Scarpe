@@ -40,6 +40,11 @@ def _keys(r):
     nm = re.sub(r"[^a-z0-9]", "", re.sub(r"\band\b|&", "", (r.get("name") or "").lower()))
     if nm:  # same name in the same town: one business (chain branches included)
         ks.add("n:" + nm + "|" + (r.get("city") or "").lower())
+        # same name at the same street address under two town labels (Dublin / Columbus, Zanesville / Rest of
+        # Muskingum County): one business. House number + first street word, as columbus_lists.street_key.
+        m = re.match(r"\s*(\d+)\s+(?:(?:[NSEW]|North|South|East|West)\.?\s+)?([A-Za-z0-9]+)", r.get("address") or "")
+        if m:
+            ks.add("a:" + nm + "|" + m.group(1) + m.group(2).lower())
     return ks
 
 

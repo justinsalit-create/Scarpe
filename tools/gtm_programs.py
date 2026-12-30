@@ -1166,6 +1166,36 @@ def mv_wine():
 MORE17 = {"mv_wine": (mv_wine, "AU", "McLaren Vale wine and tourism producer listings")}
 SOURCES.update(MORE17)
 
+
+# Paleo Foundation certification registry (Certified Paleo, Grain-Free, KETO Certified and related marks): the
+# public sitemap lists every certified brand page, whose "visit website" link (rel="nofollow ...", the only
+# external link in the brand block) is the brand's own site. robots.txt allows / and disallows only /portal/,
+# /admin/ and /api/ for * (checked 2026-12-30). Supplement-only brands fail the food-site check in check().
+# (Tried first the same day: americancraftspirits.org answers 403 to our robots.txt request, so it is skipped.)
+PALEO = "https://paleofoundation.com"
+PALEO_TLD = ((".co.uk", "UK"), (".uk", "UK"), (".ca", "CA"), (".com.au", "AU"), (".au", "AU"), (".nz", "NZ"),
+             (".ie", "IE"))
+PALEO_OWN = re.compile(r"paleofoundation|ketocertified|heavymetal|grainfree|certifiedpaleo", re.I)
+
+
+def paleo_certified():
+    out = {}
+    for u in dict.fromkeys(sitemap(PALEO + "/sitemap.xml", re.escape(PALEO) + r"/brands/[a-z0-9-]+")):
+        page = _try(lambda: fetch(u, 2)) or ""
+        t = re.search(r"<title>(.*?)</title>", page, re.S)
+        sites = [h for h in re.findall(r'<a href="(https?://[^"]+)" target="_blank" rel="nofollow noopener noreferrer"',
+                                       page) if not SOCIAL.search(h) and not PALEO_OWN.search(h) and not ASSET.search(h)]
+        if t and sites:
+            d = ub.domain(sites[0])
+            cc = next((c for tld, c in PALEO_TLD if d.endswith(tld)), "US")
+            out.setdefault(d, {"name": text(t.group(1)).split("|")[0].strip(), "website": sites[0], "city": "",
+                               "country": cc, "src": u})
+    return list(out.values())
+
+
+MORE18 = {"paleo_certified": (paleo_certified, "US", "Paleo Foundation certified brands (Paleo, Grain-Free, KETO)")}
+SOURCES.update(MORE18)
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

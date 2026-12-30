@@ -45,6 +45,7 @@ PLATFORMS = re.compile(r"facebook|instagram|google|yelp|toasttab|toast|square|li
 # Food halls and shopping centres: their site, email and Instagram are the host's, never a tenant's.
 HOSTS = {"northmarket", "buddfoodhall", "eastontowncenter", "bridgeparkdublin", "polarisfashionplace",
          "shopstoneridge", "grandviewyard"}
+STORE_PAGE = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:stores?|store-locator|store-details)(?:/|$)")
 FREEMAIL = {"gmail.com", "yahoo.com", "hotmail.com", "aol.com", "outlook.com", "live.com", "icloud.com",
             "me.com", "msn.com", "ymail.com", "comcast.net", "att.net", "sbcglobal.net", "roadrunner.com",
             "verizon.net", "frontier.com", "mail.com", "protonmail.com", "rocketmail.com", "bellsouth.net"}
@@ -241,6 +242,28 @@ def check(rows, today="2026-12-30"):
                 r["instagram"] = ""
             _note(r, f"website {site} removed {today}: the host food hall's site, not this venue's")
             by_dom[host(site)] = [x for x in by_dom.get(host(site), []) if x is not r]
+
+    for r in rows:  # a chain's store-locator page (wholefoodsmarket.com/stores/columbus on "The Trattoria", the
+        # in-store restaurant): the chain's page, email and Instagram are not this venue's own
+        site = r.get("website") or ""
+        d = domain_stem(site)
+        path = urllib.parse.urlparse(site if "://" in site else "http://" + site).path.lower()
+        if not d or PLATFORMS.fullmatch(d) or not STORE_PAGE.search(path) or matches(d, r["name"]) \
+                or d == "".join(t[0] for t in tokens(r["name"]) if t not in ("the", "and")):  # bk.com = Burger King
+            continue
+        log.append(("website", r["name"], site, "cleared: a chain's store page"))
+        r["website"] = ""
+        if r.get("email") and domain_stem("http://" + r["email"].split("@")[-1]) == d:
+            log.append(("email", r["name"], r["email"], "cleared with the store page"))
+            r["email"], r["other_emails"] = "", ""
+        if r.get("contact_form_url") and domain_stem(r["contact_form_url"]) == d:
+            r["contact_form_url"], r["form_status"] = "", ""
+        if r.get("instagram") and matches(handle(r["instagram"]), d) and not matches(handle(r["instagram"]), r["name"]):
+            log.append(("instagram", r["name"], r["instagram"], "cleared: the chain's account"))
+            _note(r, f"Instagram @{handle(r['instagram'])} removed {today}: the {d} chain's account")
+            r["instagram"] = ""
+        _note(r, f"website {site} removed {today}: a {d} store page, not this venue's own site")
+        by_dom[host(site)] = [x for x in by_dom.get(host(site), []) if x is not r]
 
     for hst, rs in by_dom.items():
         labels = host_labels("http://" + hst)

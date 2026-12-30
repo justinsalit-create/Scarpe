@@ -121,6 +121,70 @@ def bfff():
     return list(out.values())
 
 
+GG = "https://www.grocerygazette.co.uk"
+RETAILER = (r"tesco|sainsbury|waitrose|asda|morrisons|aldi|lidl|co-?op|ocado|m-?s|marks-(?:and-)?spencer|booths|iceland|"
+            r"boots|whsmith|holland-(?:and-)?barrett|spar|nisa|costco|selfridges|harrods|fortnum|planet-organic|"
+            r"whole-foods|amazon|deliveroo|gopuff|getir|b-?m|home-bargains|poundland|farmfoods|budgens|londis|"
+            r"one-stop|bookers|booker|costcutter|premier|centra|dunnes|musgrave|wilko|tk-?maxx|john-lewis")
+GG_LISTING = re.compile(rf"listing|stockist|(?:lands|secures|debuts|launches|rolls-out|arrives|stocked|expands)\b.*"
+                        rf"\b(?:{RETAILER})\b")
+GG_BRAND_NEWS = re.compile(r"-(?:secures|lands|launches|debuts|expands|rolls-out|enters|unveils|moves-into|introduces|"
+                           r"adds|extends|brings)-")  # brand-led product news: a new line on UK shelves
+GG_VERB = re.compile(r"-(?:secures|lands|launches|debuts|expands|rolls|arrives|enters|hits|gains|wins|bags|scores|"
+                     r"moves|unveils|makes|takes|grows|extends|brings|adds|is|to|set|now|goes|heads|celebrates|marks|"
+                     r"partners|teams|announces|introduces|reveals|returns|joins|boosts|doubles)-")
+GG_RETAILER_LEAD = re.compile(rf"^(?:{RETAILER})s?(?:-|$)|^(?:the-)?(?:uk|british|supermarket|retailer|grocer|"
+                              r"discounter|convenience|online|new|brand|start|founder|family|indie|independent|"
+                              r"government|just-eat|uber|kantar|circana|nielsen|fsa|defra|cma|report|study)")
+GG_SKIP_LINK = re.compile(r"grocerygazette|linkedin|twitter|x\.com|facebook|instagram|tiktok|youtube|wikipedia|gov\.uk|"
+                          r"bbc\.|kantar|nielsen|circana|tesco|sainsbury|waitrose|asda|morrisons|aldi|lidl|coop\.|"
+                          r"co-operative|ocado|marksandspencer|booths|iceland\.co|boots\.com|whsmith|hollandandbarrett|"
+                          r"spar\.co|nisa|costco|selfridges|harrods|fortnumandmason|planetorganic|wholefoods|amazon|"
+                          r"deliveroo|gopuff|getir|bmstores|homebargains|poundland|farmfoods|budgens|londis|onestop|"
+                          r"booker|costcutter|johnlewis", re.I)
+
+
+def grocery_gazette(min_year=2025):
+    """Retail range reviews: Grocery Gazette news posts where a brand secures or lands a listing at a UK
+    retailer (post sitemaps, robots.txt disallows only /wp-admin/, checked 2026-12-30). The brand name is
+    the headline slug before its verb; the article itself is fetched later for the brand's own link."""
+    xml = fetch(GG + "/sitemap_index.xml")
+    urls = set()
+    for sm in re.findall(r"<loc>([^<]*(?:post-sitemap\d*|news-sitemap)\.xml)</loc>", xml):
+        try:
+            for loc in re.findall(r"<loc>([^<]+)</loc>", fetch(sm)):
+                m = re.match(re.escape(GG) + r"/(\d{4})/\d\d/\d\d/([a-z0-9-]+)/?$", loc)
+                if m and int(m.group(1)) >= min_year:
+                    urls.add((loc, m.group(2)))
+        except Exception:  # noqa: BLE001
+            continue
+    out = {}
+    for loc, slug in sorted(urls):
+        m = GG_VERB.search(slug)
+        brand = slug[:m.start()] if m else ""
+        if GG_RETAILER_LEAD.search(brand) or len(brand) > 40:
+            brand = ""  # a retailer story: only a brand link in the article can name the brand
+        if not (GG_LISTING.search(slug) or (brand and GG_BRAND_NEWS.search(slug))):
+            continue
+        name = brand.replace("-", " ").title() if brand else ""
+        out[slug] = {"name": name, "slug": slug, "src": loc, "article": True}
+    return list(out.values())
+
+
+def article_site(entry):
+    """The brand's own website linked from the article body (the first link that is not the publisher,
+    a retailer, a social network or a data firm)."""
+    page = fetch(entry["src"])
+    i = page.find("post_content")
+    body = page[i:] if i >= 0 else ""
+    j = body.find("grocery-gazette")  # the publisher's own social links close the article
+    body = body[:j] if j > 0 else body[:30000]
+    for href in re.findall(r'href="(https?://[^"]+)"', body):
+        if not GG_SKIP_LINK.search(ub.domain(href)) and not emails.is_aggregator(href):
+            return emails.normalize_url(html.unescape(href))
+    return ""
+
+
 def detail_site(entry):
     """The member's own website from its BFFF detail page: the link beside the laptop icon."""
     _, page = http.get(entry["src"], timeout=30, headers=UA, max_bytes=5_000_000)
@@ -152,6 +216,7 @@ def check_site(site):
 
 
 SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
+           "grocery_gazette": (grocery_gazette, "Retail range reviews: Grocery Gazette new retailer listings"),
            "clf": (clf, "CLF Wholesale brand list"),
            "fdf": (fdf, "Food and Drink Federation members"),
            "vegsoc": (vegsoc, "Vegetarian Society Approved brand list"),
@@ -228,9 +293,20 @@ def main():
     stats = {"checked": 0, "site": 0, "new": 0}
 
     def work(e):
-        name = page_name(e) if a.source not in ("clf", "fdf", "bfff") else e["name"]
+        name = page_name(e) if a.source not in ("clf", "fdf", "bfff", "grocery_gazette") else e["name"]
         time.sleep(0.5)  # gentle on the register
-        if e.get("detail"):  # the list links the member's own site
+        if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
+            try:
+                listed = article_site(e)
+            except Exception:  # noqa: BLE001
+                listed = ""
+            site = check_site(listed) if listed else ""
+            e["linked"] = bool(site)
+            if not site and name:
+                site = find(name, dns)
+            if site and not name:
+                name = ub.domain(site).split(".")[0].replace("-", " ").title()
+        elif e.get("detail"):  # the list links the member's own site
             try:
                 listed = detail_site(e)
             except Exception:  # noqa: BLE001
@@ -268,7 +344,8 @@ def main():
                           "other_emails": "; ".join(good[1:4]), "category": uk_cc.category(d + " " + name),
                           "city": "", "region": "", "country": "UK", "postcode": "", "phone": "",
                           "source_url": src.get(good[0], rec["final"]),
-                          "found_via": f"{label} ({e['src']}); " + ("site linked from the member page" if e.get("detail") else
+                          "found_via": f"{label} ({e['src']}); " + ("site linked from the article" if e.get("linked") else
+                                                                     "site linked from the member page" if e.get("detail") else
                                                                      "site found from the name") + ", shows a UK address",
                           "mx": "ok", "verified_date": datetime.date.today().isoformat()})
             with open(pend, "a") as fh:

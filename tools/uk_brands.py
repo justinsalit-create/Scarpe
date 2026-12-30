@@ -107,6 +107,7 @@ def known():
     files = [os.path.join(HANDOFF, "results", f) for f in ("au-ca-uk-food-brands-UK.csv", "health-brands-UK.csv")]
     files += sorted(glob.glob(os.path.join(OUT, "uk_brands_round*.csv")))
     files += sorted(glob.glob(os.path.join(NONFOOD_DIR, "*.csv")))
+    files += sorted(glob.glob(os.path.join(OUT, "removed_*.csv")))  # rows taken out (non-UK, wrong site) stay out
     files += sorted(glob.glob(os.path.join(HANDOFF, "**", "*suppress*.csv"), recursive=True))
     files += sorted(glob.glob(os.path.join(HANDOFF, "**", "*UK*SEND*READY*.csv"), recursive=True))
     for f in files:
@@ -607,6 +608,10 @@ def status():
               "24. **Brands hiring marketing staff** (from 2026-12-30): schema.org JobPosting markup in Web Data",
               "   Commons 2024-12; UK marketing, brand, social, partnerships, PR and ecommerce roles. The employer's",
               "   own published url (or careers domain carrying its name) is crawled; recruiters and job boards skipped.",
+              "25. **Retail range reviews** (from 2026-12-30): Grocery Gazette news posts (2025 on) where a brand",
+              "   secures or lands a listing at a UK retailer or launches a new line; the brand's own site linked",
+              "   from the article (else found from the brand named in the headline) must read as food or drink",
+              "   and show a UK address or phone.",
               "Every round passes a final check: not already in an earlier round, not a service business (salon,",
               "clinic, therapist), not a college, council or media site, website not a closed shop page.",
               "Checked and dropped: Great Taste (bot check), asp.events list pages (the detail pages and exhibitor sitemaps are used instead),",
