@@ -1129,6 +1129,43 @@ def ahw_wine():
 MORE16 = {"ahw_wine": (ahw_wine, "AU", "Adelaide Hills Wine Region member producers")}
 SOURCES.update(MORE16)
 
+
+# McLaren Vale Grape Wine & Tourism Association visitor site (South Australia): the public ATDW-listings sitemap
+# mixes producers with events, tours, stays and restaurants, so listings are filtered by slug to producers
+# (wineries, distilleries, brewery, chocolate, coffee) before any page is fetched; each listing's "Visit Website"
+# button is the producer's own site. robots.txt sets Crawl-delay: 30 for * and disallows only /cpresources/,
+# /vendor/, /.env and /cache/ (checked 2026-12-30), so every fetch waits 30 s.
+MV = "https://mclarenvale.info"
+MV_NOT = re.compile(
+    r"wedding|function|event|experience|tour|session|sunday|friday|summer|festival|market|music|beach|hike|trail|"
+    r"walk|park|accommodation|retreat|cottage|motel|hotel|getaway|bike|tuktuk|restaurant|dining|lunch|degustation|"
+    r"osteria|exhibition|workshop|concert|quiz|party|pop-up|tasting|masterclass|private|deck-days|weekend|twilight|"
+    r"yappy|maze|cube|chauffeur|charter|biplane|radio|suites|domes|bed-and-breakfast|garden|20\d\d|loop|santos|"
+    r"letting-go|carving|tribute|kaurna|disco|sounds|knock-offs|anniversary|clink|bespoke|gallery|lounge|verandah|"
+    r"deli|taphouse|inn$|star-of-greece|eye$|shed$|wine-region|my-mclaren|gone-awol|sup-down|lino|willunga-100|"
+    r"samson|amandas|bellevue|ramble|creating|full-circle|underground|funk|from-the|in-praise|porchetta|stomp|"
+    r"odyssey|daily-grind|pizzateca|main-cherry|vale-194|frankie|pearl|arthouse|cocktail|little-plate|mirth|"
+    r"boots-on|bubbles|ambler|off-piste|integrity|trailhopper|vicary|chooks|holy-daze|picnic|charlee|award-winning|"
+    r"resort|monapilla|never-never-i-|treehouse|elephant-door|sauerbier|fiore-at|food-drink")
+
+
+def mv_wine():
+    urls = [u for u in sitemap(MV + "/sitemaps-1-section-atdw-1-sitemap.xml", re.escape(MV) + r"/[^<\s/]+")
+            if not MV_NOT.search(u.rsplit("/", 1)[1])]
+    out = {}
+    for u in dict.fromkeys(urls):
+        page = _try(lambda: fetch(u, 30)) or ""
+        site = re.search(r'<a class="btn\s+btn-dark" href="(https?://[^"]+)"[^>]*>\s*Visit Website', page)
+        t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+        if site and t and not SOCIAL.search(site.group(1)) and "mclarenvale" not in site.group(1):
+            out.setdefault(ub.domain(site.group(1)), {"name": text(t.group(1)), "website": site.group(1),
+                                                      "city": "McLaren Vale, SA", "src": u})
+    return list(out.values())
+
+
+MORE17 = {"mv_wine": (mv_wine, "AU", "McLaren Vale wine and tourism producer listings")}
+SOURCES.update(MORE17)
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

@@ -75,6 +75,18 @@ def split(rows):
 
 
 def write(rows):
+    """Writes the lane files. The brand check (columbus_brandcheck) runs first on the full master: a contact
+    that names another business comes off the venue; when it changes anything the master is rewritten too."""
+    import columbus_brandcheck
+    mp = os.path.join(OUT, "columbus_claude_master.csv")
+    if rows and os.path.exists(mp):
+        with open(mp, newline="") as f:
+            n_master = sum(1 for _ in csv.DictReader(f))
+        if columbus_brandcheck.check(rows) and len(rows) == n_master:
+            with open(mp, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+                w.writeheader()
+                w.writerows(rows)
     for f in ("columbus_claude_no_email.csv", "columbus_claude_website_facebook_only.csv"):  # superseded: it overlapped the form and Instagram files
         p = os.path.join(OUT, f)
         if os.path.exists(p):

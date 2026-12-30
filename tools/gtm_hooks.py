@@ -302,12 +302,14 @@ def write_round(rows, what="fresh-hook contacts"):
         w.writeheader()
         w.writerows(rows)
     status()
+    import shlex
     import subprocess
     subprocess.run(["flock", "/tmp/hmm-partner-finder.git.lock", "sh", "-c",
                     f"cd {HANDOFF.rsplit('/', 1)[0]} && git add muse-claude-handoffs/results/auto-gtm && "
-                    f"git commit -qm 'Auto-GTM round {n:02d}: {len(rows)} {what}\n\n"
-                    "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"
-                    "Claude-Session: https://claude.ai/code/session_01YDdpQgmmn1DfyfSPQzXwa7' && "
+                    "git commit -qm " + shlex.quote(f"Auto-GTM round {n:02d}: {len(rows)} {what}\n\n"
+                                                     "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"
+                                                     "Claude-Session: https://claude.ai/code/"
+                                                     "session_01YDdpQgmmn1DfyfSPQzXwa7") + " && "
                     "git pull -q --rebase --autostash && git push -q"], check=False)
     lk.close()
     log(f"round {n:02d}: {len(rows)} contacts written and pushed")

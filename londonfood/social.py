@@ -13,7 +13,9 @@ IG_RESERVED = {"p", "reel", "reels", "explore", "stories", "tv", "accounts", "di
 # Found 2026-12-30 on Columbus venue domains that had lapsed (domain sale pages, gambling spam, ordering
 # platforms that build pages for restaurants).
 IG_NOT_VENUE = {"expireddomainscom", "domainmarketcom", "teepublic", "slot", "lazada_id", "foodeist_com",
-                "squarespace", "wix", "godaddy", "hugedomains", "sedo", "afternic", "dan.com"}
+                "squarespace", "wix", "godaddy", "hugedomains", "sedo", "afternic", "dan.com",
+                # 2026-12-30: site-builder, unrelated-brand, gambling-spam and city accounts found on Columbus venues
+                "shopify", "adidas", "menangjudi88", "express", "cityofwesterville"}
 FB_RESERVED = {"sharer", "sharer.php", "share", "dialog", "login", "events", "groups", "photo", "photo.php",
                "watch", "marketplace", "hashtag", "search", "help", "policies", "l.php", "plugins"}
 

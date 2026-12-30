@@ -411,6 +411,53 @@ def destination_grandview():
 SOURCES["destination_grandview"] = (destination_grandview, "Destination Grandview shop & dine directory")
 
 
+def visit_dublin():
+    """Visit Dublin Ohio (Dublin Convention & Visitors Bureau) listing pages. robots.txt allows all agents
+    (only /plugins/crm/count/ is disallowed) with a 2 s crawl delay, and names no AI agents. The listing URLs
+    come from the public sitemap.xml; each listing page carries its record (name, category, phone, street, town,
+    the venue's own website, map point) in the page itself, so no search API is used. Only food and drink
+    categories are kept. Listing pages show the bureau's own social links and email, never the venue's: those
+    are left out."""
+    sm = get("https://www.visitdublinohio.com/sitemap.xml", delay=2)
+    urls = sorted(set(re.findall(r"<loc>(https://www\.visitdublinohio\.com/listing/[^<]+)</loc>", sm)))
+    food = re.compile(r"restaurant|dining|food|brew|wine|winer|distill|coffee|cafe|bakery|bakeries|bar|pub|"
+                      r"dessert|sweet|ice cream|tea|drink|tap|cider|deli|market", re.I)
+    out = []
+    for u in urls:
+        try:
+            pg = get(u, delay=2.5)
+        except Exception:  # noqa: BLE001  a listing that fails is skipped, not retried around
+            continue
+        i = pg.find('var data = {"latitude"')
+        if i < 0:
+            continue
+        try:
+            d, _ = json.JSONDecoder().raw_decode(pg[i + len("var data = "):])
+        except ValueError:
+            continue
+        cat = d.get("primaryCategory") or {}
+        cats = f"{cat.get('catname', '')} {cat.get('subcatname', '')}"
+        if not food.search(cats) or re.search(r"hotel|lodging|golf|salon|spa\b|shopping|retail", cats, re.I) \
+                and not re.search(r"restaurant", cats, re.I):
+            continue
+        web = (d.get("weburl") or "").strip()
+        if web and (SKIP_DOMAINS.search(web) or re.search(r"visitdublinohio|toasttab|order\.online|doordash|"
+                                                          r"grubhub|ubereats", web)):
+            web = ""
+        out.append({"name": html_text(d.get("title") or "").strip(), "email": "",
+                    "website": re.sub(r"[?#].*$", "", web), "instagram": "", "facebook": "",
+                    "phone": (d.get("phone") or "").strip(), "address": (d.get("address1") or "").strip(),
+                    "city": TOWN_FIX.get((d.get("city") or "Dublin").strip().title(),
+                                         (d.get("city") or "Dublin").strip().title()),
+                    "category": cat.get("subcatname", ""),
+                    "lat": d.get("latitude"), "lon": d.get("longitude"), "source": u})
+    return out
+
+
+TOWN_FIX = {"Dubiln": "Dublin", "Shawnee Hills": "Rest of Delaware County"}  # typo; village outside the town list
+SOURCES["visit_dublin"] = (visit_dublin, "Visit Dublin Ohio visitor bureau listing")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -492,7 +539,7 @@ def merge(only=None):
             new = {f: "" for f in fields}
             new.update({"name": e["name"], "email": em, "website": e.get("website", ""), "phone": e.get("phone", ""),
                         "address": e.get("address", ""), "city": e.get("city", "") or "Columbus",
-                        "category": "Restaurant", "source": f"{label}: {e['source']}",
+                        "category": e.get("category") or "Restaurant", "source": f"{label}: {e['source']}",
                         "verified_date": time.strftime("%Y-%m-%d"),
                         "instagram": e.get("instagram", ""), "facebook": e.get("facebook", ""),
                         "lat": e.get("lat") or "", "lon": e.get("lon") or ""})

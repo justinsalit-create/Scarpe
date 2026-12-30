@@ -604,11 +604,18 @@ def status():
               "   and drink classes (29, 30, 32, 33), about 13,000 owners (IPO open data, Open Government Licence).",
               "   The brand site is found from the mark or company name and kept only when its domain carries that",
               "   name and its own pages show the company name with Ltd / Limited / plc and a UK address or phone.",
+              "24. **Brands hiring marketing staff** (from 2026-12-30): schema.org JobPosting markup in Web Data",
+              "   Commons 2024-12; UK marketing, brand, social, partnerships, PR and ecommerce roles. The employer's",
+              "   own published url (or careers domain carrying its name) is crawled; recruiters and job boards skipped.",
               "Every round passes a final check: not already in an earlier round, not a service business (salon,",
               "clinic, therapist), not a college, council or media site, website not a closed shop page.",
               "Checked and dropped: Great Taste (bot check), asp.events list pages (the detail pages and exhibitor sitemaps are used instead),",
               "wholesaler brand pages (no links), sites behind 403 or Cloudflare."]
-    open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines) + "\n")
+    path = os.path.join(OUT, "STATUS.md")
+    # The dated run lines each scheduled run appends live under "## Run log": keep them when regenerating.
+    old = open(path).read() if os.path.exists(path) else ""
+    keep = old[old.index("## Run log"):].rstrip("\n") if "## Run log" in old else "## Run log"
+    open(path, "w").write("\n".join(lines) + "\n\n" + keep + "\n")
 
 
 # ---------------------------------------------------------------- main
