@@ -1196,6 +1196,31 @@ def paleo_certified():
 MORE18 = {"paleo_certified": (paleo_certified, "US", "Paleo Foundation certified brands (Paleo, Grain-Free, KETO)")}
 SOURCES.update(MORE18)
 
+
+# Colorado Wine Industry Development Board (coloradowine.com, state program): the public Yoast winery sitemap lists
+# every winery profile, whose "View Website" button is the winery's own site and whose address block gives the
+# town. robots.txt disallows only /wp-admin/ for * (checked 2026-12-30). (Tried first the same day and dropped:
+# gfco.org manufacturer pages and the Oregon Cheese Guild cheese-trail pages carry a name only, no website, and
+# washingtonwine.org location pages and its REST data carry no winery website either.)
+CO_WINE = "https://coloradowine.com"
+
+
+def co_wine():
+    out = {}
+    for u in dict.fromkeys(sitemap(CO_WINE + "/winery-sitemap.xml", re.escape(CO_WINE) + r"/winery/[a-z0-9-]+/")):
+        page = _try(lambda: fetch(u, 2)) or ""
+        site = re.search(r'<a class="btn[^"]*" href="(https?://[^"]+)" target="_blank">\s*View Website', page)
+        t = re.search(r'<h1 class="display-2[^"]*">(.*?)</h1>', page, re.S)
+        town = re.search(r"<br />\s*([^<>,]+), CO \d{5}", page)
+        if site and t and not SOCIAL.search(site.group(1)) and "coloradowine" not in site.group(1):
+            out.setdefault(ub.domain(site.group(1)), {"name": text(t.group(1)), "website": site.group(1),
+                                                      "city": f"{text(town.group(1))}, CO" if town else "CO", "src": u})
+    return list(out.values())
+
+
+MORE19 = {"co_wine": (co_wine, "US", "Colorado Wine Industry Development Board winery directory")}
+SOURCES.update(MORE19)
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

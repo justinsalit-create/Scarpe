@@ -497,6 +497,67 @@ def downtown_columbus():
 
 SOURCES["downtown_columbus"] = (downtown_columbus, "Downtown Columbus SID Drink & Dine directory")
 
+HILLIARD_FOOD = {"american", "bars-pubs", "breakfast-brunch", "breweries", "catering", "coffee-tea", "fast-casual",
+                 "fast-food", "fine-dining", "food", "international", "subs-pizza", "sweets", "vegetarian", "wineries"}
+HILLIARD_NOT_VENUE = re.compile(r"golf club|leap-n-lizard|nutrition$", re.I)  # tagged food, not a food venue
+HILLIARD_TOWNS = {"hilliard", "columbus", "dublin", "upper arlington", "grove city", "plain city", "galloway"}
+
+
+def destination_hilliard():
+    """Destination Hilliard (the city's visitor bureau, destinationhilliard.org) business directory. robots.txt
+    only names the sitemap, nothing is disallowed. Business URLs come from the public sitemap.xml; each page
+    carries a schema.org LocalBusiness block (name, phone, email, street address, sameAs social links) and a
+    "Visit Our Website" button with the venue's own site. Only pages tagged with a food or drink category are
+    kept. The bureau's own email, phone and social links (footer) are never taken."""
+    from londonfood import social
+    sm = get("https://www.destinationhilliard.org/sitemap.xml")
+    urls = sorted(set(re.findall(r"<loc>(https://www\.destinationhilliard\.org/business/[^<]+)</loc>", sm)))
+    out = []
+    for u in urls:
+        try:
+            pg = get(u, delay=2.0)
+        except Exception:  # noqa: BLE001  a page that fails is skipped
+            continue
+        tags = set(re.findall(r'href="/category/([a-z0-9-]+)" class="button-category', pg))
+        if not tags & HILLIARD_FOOD:
+            continue
+        biz = next((b for b in ld_blocks(pg) if b.get("@type") == "LocalBusiness"), None)
+        if not biz or not biz.get("name"):
+            continue
+        web = re.search(r'<a href="(https?://[^"]+)" target="_blank" class="button big w-button">Visit Our Website',
+                        pg)
+        web = re.sub(r"[?#].*$", "", web.group(1).strip()) if web else ""
+        if web and (SKIP_DOMAINS.search(web) or re.search(r"destinationhilliard|toasttab|order\.online|doordash|"
+                                                          r"grubhub|ubereats|hilliardohio\.gov|clover\.com|hungerrush|appfront\.app", web)):
+            web = ""  # the bureau, the city, or an ordering platform: not the venue's own site
+        em = (biz.get("email") or "").strip().lower()
+        if "destinationhilliard" in em:
+            em = ""
+        ig = fb = ""
+        for s in biz.get("sameAs") or []:
+            ig = ig or (social.canonical_instagram(s) if s and "instagram" in s else "") or ""
+            fb = fb or (social.canonical_facebook(s) if s and "facebook" in s else "") or ""
+        if re.search(r"destinationhilliard|hilliardrecreation|hilliardgov", ig + fb):
+            ig = fb = ""  # the bureau's or the city's own account, not the venue's
+        if HILLIARD_NOT_VENUE.search(biz["name"]):
+            continue
+        street = ((biz.get("address") or {}).get("streetAddress") or "").strip()
+        addr, town = re.sub(r",?\s*\b(OH|Ohio)\b.*$", "", street).strip(" ,"), "Hilliard"
+        for t in sorted(HILLIARD_TOWNS, key=len, reverse=True):  # "5354 Center Street Hilliard, OH 43026"
+            if addr.lower().endswith(" " + t) or addr.lower().endswith("," + t):
+                addr, town = addr[: -len(t)].strip(" ,"), t.title()
+                break
+        cat = "Bar" if tags & {"bars-pubs", "breweries", "wineries"} else \
+            "Cafe" if tags & {"coffee-tea", "breakfast-brunch", "sweets"} else \
+            "Caterers" if tags == {"catering"} else "Restaurant"
+        out.append({"name": html_text(biz["name"]), "email": em, "website": web, "instagram": ig, "facebook": fb,
+                    "phone": (biz.get("telephone") or "").strip(), "address": addr, "city": town,
+                    "category": cat, "source": u})
+    return out
+
+
+SOURCES["destination_hilliard"] = (destination_hilliard, "Destination Hilliard visitor bureau directory")
+
 
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
@@ -517,6 +578,20 @@ def street_key(a):
     listings name different towns (Grandview Heights addresses are often written as Columbus)."""
     m = re.match(r"\s*(\d+)\s+(?:(?:[NSEW]|North|South|East|West)\.?\s+)?([A-Za-z0-9]+)", a or "")
     return (m.group(1) + m.group(2).lower()) if m else ""
+
+
+def same_place(e, r):
+    """False when a list entry and a master row are plainly two different branches: different towns, and the
+    street address or the phone number also disagree (both given). Used for domain matches, where chains share
+    one website across every branch (whitscustard.com in Hilliard and in Delaware)."""
+    town = (e.get("city") or "").lower()
+    if not town or town in (r.get("city") or "").lower():
+        return True
+    se, sr = street_key(e.get("address")), street_key(r.get("address"))
+    pe, pr = phone10(e.get("phone")), phone10(r.get("phone"))
+    if (se and se == sr) or (pe and pe == pr):
+        return True
+    return not ((se and sr) or (pe and pr))
 
 
 def merge(only=None):
@@ -542,6 +617,8 @@ def merge(only=None):
             if em and (not emails.extract_emails(em) or emails.NO_OUTREACH.search(em) or mx.check(em) != "valid"):
                 em = ""
             m = by_dom.get(dom(e["website"])) if e.get("website") else None
+            if m and not same_place(e, m):
+                m = None  # a chain's shared domain on another town's branch: match by name or phone instead
             if not m:
                 for r in by_name.get(norm(e["name"])[:14], []):
                     try:

@@ -136,15 +136,30 @@ GG_VERB = re.compile(r"-(?:secures|lands|launches|debuts|expands|rolls|arrives|e
 GG_RETAILER_LEAD = re.compile(rf"^(?:{RETAILER})s?(?:-|$)|^(?:the-)?(?:uk|british|supermarket|retailer|grocer|"
                               r"discounter|convenience|online|new|brand|start|founder|family|indie|independent|"
                               r"government|just-eat|uber|kantar|circana|nielsen|fsa|defra|cma|report|study)")
+GG_SHORT_PRODUCT = re.compile(r"(?:^|-)(?:range|ranges|new|launch|launches|launched|listing|listings|stock|stocks|"
+                              r"stocked|stockist|brand|brands|lines?|debut|debuts|product|products|flavour|flavours|"
+                              r"drinks?|snacks?|beer|beers|cider|gin|wine|coffee|tea|chocolate|vegan|plant|free-from|"
+                              r"hero|exclusive|rollout|roll-out|shelves|nationwide)(?:-|$)")
+GG_SHORT_CORPORATE = re.compile(r"(?:^|-)(?:ceo|boss|chair|director|chief|pay|strike|union|jobs|job|staff|workers?|"
+                                r"profits?|sales|revenue|ebitda|results|inflation|prices?|cuts?|fined|fine|court|"
+                                r"injunction|crime|theft|stores?|closures?|closing|shut|lease|leaseback|payout|"
+                                r"acquires|acquisition|takeover|stake|investment|investor|funding|government|tax|"
+                                r"tory|labour|conservatives|election|recall|survey|report|study|loyalty|delivery|"
+                                r"warehouse|ecommerce|apps?|ad|advert|campaign)(?:-|$)")
 GG_SKIP_LINK = re.compile(r"grocerygazette|linkedin|twitter|x\.com|facebook|instagram|tiktok|youtube|wikipedia|gov\.uk|"
                           r"bbc\.|kantar|nielsen|circana|tesco|sainsbury|waitrose|asda|morrisons|aldi|lidl|coop\.|"
                           r"co-operative|ocado|marksandspencer|booths|iceland\.co|boots\.com|whsmith|hollandandbarrett|"
                           r"spar\.co|nisa|costco|selfridges|harrods|fortnumandmason|planetorganic|wholefoods|amazon|"
                           r"deliveroo|gopuff|getir|bmstores|homebargains|poundland|farmfoods|budgens|londis|onestop|"
-                          r"booker|costcutter|johnlewis", re.I)
+                          r"booker|costcutter|johnlewis|theretailbulletin|standard\.co\.uk|mintel|productoftheyear|"
+                          r"thegrocer|talkingretail|betterretailing|conveniencestore|foodnavigator|just-food|"
+                          r"theguardian|telegraph|independent\.co|dailymail|thetimes|ft\.com|reuters|"
+                          r"winegb|proveg|fdf\.org|\.org(?:\.uk)?$|\.gov|\.ac\.uk$|\.nhs\.uk$", re.I)
+GG_NOT_BRAND_PAGE = re.compile(r"\b(?:news|magazine|journal|press release|insights?|market research|charity|"
+                               r"trade (?:body|association)|membership organisation|product of the year|awards (?:scheme|programme))\b", re.I)
 
 
-def grocery_gazette(min_year=2025):
+def grocery_gazette(min_year=2025, max_year=9999):
     """Retail range reviews: Grocery Gazette news posts where a brand secures or lands a listing at a UK
     retailer (post sitemaps, robots.txt disallows only /wp-admin/, checked 2026-12-30). The brand name is
     the headline slug before its verb; the article itself is fetched later for the brand's own link."""
@@ -154,7 +169,7 @@ def grocery_gazette(min_year=2025):
         try:
             for loc in re.findall(r"<loc>([^<]+)</loc>", fetch(sm)):
                 m = re.match(re.escape(GG) + r"/(\d{4})/\d\d/\d\d/([a-z0-9-]+)/?$", loc)
-                if m and int(m.group(1)) >= min_year:
+                if m and min_year <= int(m.group(1)) <= max_year:
                     urls.add((loc, m.group(2)))
         except Exception:  # noqa: BLE001
             continue
@@ -165,7 +180,11 @@ def grocery_gazette(min_year=2025):
         if GG_RETAILER_LEAD.search(brand) or len(brand) > 40:
             brand = ""  # a retailer story: only a brand link in the article can name the brand
         if not (GG_LISTING.search(slug) or (brand and GG_BRAND_NEWS.search(slug))):
-            continue
+            # 2023-2024 posts carry short editorial slugs ("hot-honey-waitrose-2024-hero"), not headlines: keep
+            # product, range and brand stories and leave corporate news; the article's brand link names the brand
+            if min_year >= 2025 or not GG_SHORT_PRODUCT.search(slug) or GG_SHORT_CORPORATE.search(slug):
+                continue
+            brand = ""
         name = brand.replace("-", " ").title() if brand else ""
         out[slug] = {"name": name, "slug": slug, "src": loc, "article": True}
     return list(out.values())
@@ -180,8 +199,12 @@ def article_site(entry):
     j = body.find("grocery-gazette")  # the publisher's own social links close the article
     body = body[:j] if j > 0 else body[:30000]
     for href in re.findall(r'href="(https?://[^"]+)"', body):
+        href = html.unescape(href)
+        # 2026-12-30: a deep link to another site is a story (publisher, research firm, trade body), not the brand
+        if re.match(r"https?://[^/]+/[^?#]*[a-z0-9-]{25,}", href) or re.search(r"/(?:news|press|insights|blog)/", href):
+            continue
         if not GG_SKIP_LINK.search(ub.domain(href)) and not emails.is_aggregator(href):
-            return emails.normalize_url(html.unescape(href))
+            return emails.normalize_url(href)
     return ""
 
 
@@ -194,7 +217,7 @@ def detail_site(entry):
     return emails.normalize_url(html.unescape(m.group(1)))
 
 
-def check_site(site):
+def check_site(site, article=False):
     """A listed website, kept when the homepage reads as food or drink and a page shows a UK address or phone."""
     try:
         final, page = http.get(site, timeout=12)
@@ -203,6 +226,8 @@ def check_site(site):
     if emails.is_aggregator(final):
         return ""
     summ = gtm_wdc.page_summary(page)
+    if article and (GG_SKIP_LINK.search(ub.domain(final)) or GG_NOT_BRAND_PAGE.search(summ)):
+        return ""  # publishers, trade bodies, charities and awards are not brands
     if gtm_wdc.NOT_FOOD_PAGE.search(summ) or not uk_ipo.food_site(summ + " " + emails.visible_text(page),
                                                                   ub.domain(final).split(".")[0]):
         return ""
@@ -217,6 +242,8 @@ def check_site(site):
 
 SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "grocery_gazette": (grocery_gazette, "Retail range reviews: Grocery Gazette new retailer listings"),
+           "grocery_gazette_2023": (lambda: grocery_gazette(2023, 2024),
+                                    "Retail range reviews: Grocery Gazette new retailer listings (2023-2024)"),
            "clf": (clf, "CLF Wholesale brand list"),
            "fdf": (fdf, "Food and Drink Federation members"),
            "vegsoc": (vegsoc, "Vegetarian Society Approved brand list"),
@@ -293,14 +320,14 @@ def main():
     stats = {"checked": 0, "site": 0, "new": 0}
 
     def work(e):
-        name = page_name(e) if a.source not in ("clf", "fdf", "bfff", "grocery_gazette") else e["name"]
+        name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:
                 listed = article_site(e)
             except Exception:  # noqa: BLE001
                 listed = ""
-            site = check_site(listed) if listed else ""
+            site = check_site(listed, article=True) if listed else ""
             e["linked"] = bool(site)
             if not site and name:
                 site = find(name, dns)
