@@ -153,10 +153,9 @@ def harvest(refresh=False):
     fns = [
         lambda: geodir("Uptown Westerville", "https://uptownwestervilleinc.com", ["food"], "Westerville"),
         lambda: geodir("Main Street Delaware", "https://www.mainstreetdelaware.com", ["dining"], "Delaware"),
-        lambda: details("Downtown Newark Association",
-                        ["https://downtownnewarkoh.com/member-center/cat/restaurants-food-beverages/"],
-                        r"/member-center/name/[a-z0-9-]+/?$", "Newark"),
-        mansfield_partners,
+        # Retired 2026-12-30: Downtown Newark Association (downtownnewarkoh.com) now answers 403. Rows kept.
+        # Retired 2026-12-30: mansfield_partners (destinationmansfield.com): robots.txt disallows ClaudeBot and
+        # anthropic-ai. Rows kept.
         lambda: link_only("Downtown Mansfield", ["https://www.shopdineexploreandmore.com/dine"]),
         lambda: details("Downtown Bellefontaine", ["https://www.downtownbellefontaine.com/food-drinks"],
                         r"/businesses/[a-z0-9-]+/?$", "Bellefontaine"),
@@ -169,7 +168,7 @@ def harvest(refresh=False):
                         r"visitgreaterspringfield\.com/[a-z0-9]+(-[a-z0-9]+)+/?$", "Springfield"),
         lambda: details("Discover Perry County", ["https://discoverperrycounty.com/food-and-beverage/"],
                         r"/directory/[a-z0-9-]+/?$", ""),
-        lambda: link_only("Explore Granville", ["https://exploregranville.squarespace.com/eat"]),
+        # Retired 2026-12-30: Explore Granville (squarespace): robots.txt names ClaudeBot and anthropic-ai. Rows kept.
         lambda: link_only("Denison University Granville guide",
                           ["https://denison.edu/campus/granville-and-beyond/restaurants"]),
         lambda: link_only("Historic Dublin Business Association", ["https://historicdublin.org/members/"]),

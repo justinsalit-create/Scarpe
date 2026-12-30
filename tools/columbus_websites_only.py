@@ -16,13 +16,14 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import columbus_deliver as cd  # noqa: E402
 import columbus_sweep as cs  # noqa: E402
-from londonfood import emails, social, validate  # noqa: E402
+from londonfood import emails, http, social, validate  # noqa: E402
 
 MASTER = os.path.join(cd.OUT, "columbus_claude_master.csv")
 CACHE = os.path.join(cs.CACHE, "websites_only_recrawl.json")
@@ -72,6 +73,25 @@ def main(workers=16, limit=None):
                 print(f"  crawled {n}/{len(todo)}", flush=True)
     # nothing readable over plain HTTP (failed, blocked or JS-only): real-browser render
     retry = [k for k, (r, rec, _) in recs.items() if not (rec["emails"] or rec["instagram"] or rec["forms"])]
+    # 2026-12-30: the browser only rechecks sites that failed or are JS-built. Sites whose robots.txt says no,
+    # or that answer 401/403/429 to the honest agent, are recorded as blocked and left, never rendered around.
+    def refused(k):
+        url = emails.normalize_url(recs[k][0]["website"])
+        try:
+            if not http.allowed(url):
+                return "robots"
+            http.get(url, timeout=12)
+        except urllib.error.HTTPError as e:
+            return "http %d" % e.code if e.code in (401, 403, 429) else ""
+        except Exception:  # noqa: BLE001  timeouts and DNS failures still get the browser recheck
+            return ""
+        return ""
+    with cf.ThreadPoolExecutor(8) as ex:
+        why = dict(zip(retry, ex.map(refused, retry)))
+    for k, w in why.items():
+        if w:
+            recs[k] = (recs[k][0], recs[k][1], "blocked " + w)
+    retry = [k for k in retry if not why[k]]
     print(f"  browser recheck: {len(retry)} sites", flush=True)
     batches = [retry[i:i + 15] for i in range(0, len(retry), 15)]
     with cf.ThreadPoolExecutor(4) as ex:

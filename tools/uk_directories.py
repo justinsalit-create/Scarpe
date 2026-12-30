@@ -460,7 +460,8 @@ SKIP = re.compile(r"uservoice|youtu\.be|ticketsrv|showingscene|eepurl|polymediap
                   r"shopify\.com|squarespace\.com|wix\.com|vimeo|spotify|whatsapp|paypal|stripe|trustpilot|"
                   r"gov\.uk|nhs\.uk|bbc\.|issuu|flickr|tumblr|ticketmaster|sentry|doubleclick|addthis|sharethis|"
                   r"pages\.dev|roasterlist|sussexfoodanddrink|destination-vouchers|recaptcha|maps\.|openstreetmap|mapbox|unpkg|jsdelivr", re.I)
-UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
+# 2026-12-30: honest tool User-Agent (was a browser one, which can slip past bot blocks; never work around a block)
+UA = {"User-Agent": "foodcontacts-research/1.0"}
 DONE = os.path.join(ub.CACHE, "dir_done.json")
 
 

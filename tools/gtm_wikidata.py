@@ -119,6 +119,10 @@ def main():
     ap.add_argument("--round-size", type=int, default=60)
     ap.add_argument("--workers", type=int, default=12)
     a = ap.parse_args()
+    # Retired 2026-12-30 (robots audit): query.wikidata.org robots.txt disallows /sparql for *, so the SPARQL
+    # endpoint is not queried any more. Rows already written (253) are kept.
+    gh.log("wikidata route: retired 2026-12-30 (query.wikidata.org robots.txt disallows /sparql for *)")
+    return
     t0 = time.time()
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = gh.known()

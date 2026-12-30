@@ -234,89 +234,8 @@ def html_text(s):
 SOURCES["visit_zanesville"] = (visit_zanesville, "Visit Zanesville (Muskingum County CVB) dining listings")
 
 
-PICKAWAY_FOOD = {"dining-and-drinks", "bar-and-grill", "pizza", "coffee-shop", "deli", "diner", "fine-dining",
-                 "ice-cream", "bakery", "international", "bar", "wineries-and-distilleries", "farm-market"}
-
-
-def visit_pickaway():
-    """Pickaway County Visitors Bureau (pickaway.com, Circleville). robots.txt allows all but /wp-admin/. Place
-    pages listed under its food categories are read; a page is kept only if its article carries a food or
-    drink places_categories class (dining, bar, pizza, coffee, bakery, winery, farm market...). The page shows
-    the venue's address, phone and website link; a mailto is taken only if it is not the bureau's own. Pages
-    answer slowly (about 25 s each), so only the place pages listed under the food categories are opened."""
-    base = "https://pickaway.com"
-    urls = []
-    for c in ("dining-and-drinks", "wineries-and-distilleries", "coffee-shop", "bakery", "ice-cream", "farm-market"):
-        for n in range(1, 15):
-            try:
-                pg = get(f"{base}/places_categories/{c}/" + (f"page/{n}/" if n > 1 else ""), timeout=90)
-            except Exception:  # noqa: BLE001
-                break
-            got = [u for u in dict.fromkeys(re.findall(r'href="(https://pickaway\.com/places/[^"#?]+)"', pg))
-                   if u not in urls]
-            urls += got
-            if f"/{c}/page/{n + 1}/" not in pg:
-                break
-    print(f"  pickaway: {len(urls)} place pages listed", flush=True)
-    out = []
-    for n, u in enumerate(urls, 1):
-        if n % 25 == 0:
-            print(f"  pickaway {n}/{len(urls)}, {len(out)} food", flush=True)
-        try:
-            pg = get(u, timeout=90)
-        except Exception:  # noqa: BLE001
-            continue
-        art = re.search(r'<article[^>]*class="([^"]*)"', pg)
-        cats = set(re.findall(r"places_categories-([a-z0-9-]+)", art.group(1) if art else ""))
-        if not cats & PICKAWAY_FOOD:
-            continue
-        body = pg[art.start():pg.find("</article>", art.start())]
-        name = re.search(r"<h1[^>]*>([^<]+)</h1>", body)
-        if not name:
-            continue
-        addr = re.search(r'alt="address"[^>]*>\s*<p>\s*(?:<p>)?([^<]+)', body)
-        tel = re.search(r'alt="phone"[^>]*>\s*<p>([^<]+)', body)
-        web = re.search(r'alt="website"[^>]*>\s*<a[^>]*href="(https?://[^"]+)"', body)
-        mails = [m for m in re.findall(r'mailto:([^"?]+)', body) if "pickaway.com" not in m.lower()]
-        website = web.group(1) if web and not SKIP_DOMAINS.search(web.group(1)) else ""
-        out.append(pickaway_clean({"name": name.group(1), "email": (mails[0] if mails else "").strip().lower(),
-                                   "website": website, "phone": tel.group(1) if tel else "",
-                                   "address": addr.group(1) if addr else "", "city": "", "lat": None, "lon": None,
-                                   "source": u}))
-    return [e for e in out if e]
-
-
-PICKAWAY_TOWNS = ("Circleville", "Ashville", "Commercial Point", "South Bloomfield", "Williamsport", "Orient",
-                  "Mount Sterling", "Mt Sterling", "New Holland", "Tarlton", "Darbyville", "Kingston", "Laurelville")
-PICKAWAY_NONFOOD = re.compile(r"christmas tree|flower|\bblooms?\b|landscap|greenhouse|garden center|royal gardens", re.I)
-
-
-def pickaway_clean(e):
-    """Splits "street, Town OH zip" (comma optional), decodes entities, drops plant/flower/tree farms listed under
-    the bureau's farm-market category, and drops ordering-platform links (Toast) as websites."""
-    import html as _html
-    e = dict(e)
-    e["name"] = _html.unescape(e["name"]).replace("\u2019", "'").strip()
-    if PICKAWAY_NONFOOD.search(e["name"]):
-        return None
-    a = _html.unescape(e.get("address", "")).replace("\xa0", " ").strip()
-    a = re.sub(r",?\s*(?:OH|Ohio)\b\.?\s*(\d{5})?\s*$", "", a).strip(" ,")
-    city = e.get("city", "")
-    for t in PICKAWAY_TOWNS:
-        m = re.search(r"[ ,]\s*" + re.escape(t) + r"$", a)
-        if m:
-            a, city = a[:m.start()].strip(" ,"), t
-            break
-    e["address"], e["city"] = a, (city or "Circleville").replace("Mt Sterling", "Mount Sterling")
-    e["phone"] = _html.unescape(e.get("phone", "")).strip()
-    w = e.get("website", "")
-    if re.search(r"toasttab\.com", w):
-        w = ""
-    e["website"] = re.sub(r"\?utm_[^#]*$", "", w)
-    return e
-
-
-SOURCES["visit_pickaway"] = (visit_pickaway, "Pickaway County Visitors Bureau places")
+# Retired 2026-12-30: visit_pickaway (pickaway.com). Its robots.txt now has "User-agent: ClaudeBot /
+# Disallow: /" (and GPTBot). Not fetched again; the 10 master rows it gave are kept, not deleted.
 
 EASTON_NONFOOD = re.compile(r"^amc\b|capital one|^rh\b|funny bone|^life time\b", re.I)
 
@@ -406,6 +325,47 @@ def north_market():
 SOURCES["north_market"] = (north_market, "North Market merchant directory")
 
 
+BUDD_DAIRY = ("1086 N 4th St", "Columbus", 39.9842, -82.9993)
+
+
+def budd_dairy():
+    """Budd Dairy Food Hall (Italian Village, Columbus) chef partners. robots.txt (Yoast) allows all and names no
+    AI agents. partner-sitemap.xml lists the current partner pages; each shows the stall's name (title), and in
+    its "Connect with Us" row the Instagram / Facebook / website links the stall published. The hall's own
+    accounts and ordering platforms (meandu) are left out. Address and coordinates are the hall's."""
+    import html as _html
+    base = "https://budddairyfoodhall.com"
+    sm = get(base + "/partner-sitemap.xml", delay=3)
+    urls = list(dict.fromkeys(re.findall(r"<loc>\s*(https://budddairyfoodhall\.com/partner/[^<\s]+/)\s*</loc>", sm)))
+    print(f"  budd_dairy: {len(urls)} partner pages", flush=True)
+    out = []
+    for u in urls:
+        try:
+            pg = get(u, delay=3, timeout=60)
+        except Exception:  # noqa: BLE001
+            continue
+        t = re.search(r"<title>\s*([^<]+?)\s+-\s+Budd Dairy", pg)
+        if not t:
+            continue
+        row = pg.split('social-label', 1)[1].split("</ul>", 1)[0] if "social-label" in pg else ""
+        links = [_html.unescape(h) for h in re.findall(r'href="(https?://[^"]+)"', row)]
+        ig = next((h for h in links if "instagram.com/" in h and "budddairy" not in h.lower()), "")
+        fb = next((h for h in links if "facebook.com/" in h and "budddairy" not in h.lower()), "")
+        web = next((h for h in links if not SKIP_DOMAINS.search(h) and not re.search(
+            r"budddairy|meandu|toasttab|cameronmitchell", h)), "")
+        mails = [m for m in re.findall(r'mailto:([^"?]+)', pg) if not re.search(r"budddairy|cameronmitchell", m, re.I)]
+        out.append({"name": _html.unescape(t.group(1)).replace("\u2019", "'").strip(),
+                    "email": (mails[0] if mails else "").strip().lower(), "website": re.sub(r"[?#].*$", "", web),
+                    "instagram": re.sub(r"^https?://(www\.)?instagram\.com/([^/?#]+).*$", r"https://www.instagram.com/\2/", ig),
+                    "facebook": re.sub(r"[?#].*$", "", fb),
+                    "phone": "", "address": BUDD_DAIRY[0], "city": BUDD_DAIRY[1], "lat": BUDD_DAIRY[2],
+                    "lon": BUDD_DAIRY[3], "source": u})
+    return out
+
+
+SOURCES["budd_dairy"] = (budd_dairy, "Budd Dairy Food Hall chef partners")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -458,9 +418,13 @@ def merge(only=None):
                     m["source"] = m["source"] + f" + website from {label}"
                     stats["filled_website"] += 1
                 m["phone"] = m["phone"] or e.get("phone", "")
+                for k in ("instagram", "facebook"):  # handles the listing shows the venue published
+                    if e.get(k) and not m.get(k):
+                        m[k] = e[k]
+                        stats["filled_" + k] = stats.get("filled_" + k, 0) + 1
                 continue
             k = norm(e["name"]) + norm(e.get("address", ""))[:10]
-            if k in seen_new or not (em or e.get("website")):
+            if k in seen_new or not (em or e.get("website") or e.get("instagram") or e.get("facebook")):
                 continue
             seen_new.add(k)
             new = {f: "" for f in fields}
@@ -468,6 +432,7 @@ def merge(only=None):
                         "address": e.get("address", ""), "city": e.get("city", "") or "Columbus",
                         "category": "Restaurant", "source": f"{label}: {e['source']}",
                         "verified_date": time.strftime("%Y-%m-%d"),
+                        "instagram": e.get("instagram", ""), "facebook": e.get("facebook", ""),
                         "lat": e.get("lat") or "", "lon": e.get("lon") or ""})
             rows.append(new)
             if e.get("website"):

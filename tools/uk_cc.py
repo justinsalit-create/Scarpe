@@ -162,6 +162,11 @@ def main():
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--lane", choices=["food", "lifestyle"], default="food")
     a = ap.parse_args()
+    # Retired 2026-12-30 (robots audit): data.commoncrawl.org robots.txt has "User-Agent: * / Disallow: /". Its
+    # comment says the disallow is for crawlers and data downloads over https are welcome, but the standing rule
+    # skips any host whose robots.txt disallows *, so no more archive reads. Every slice was already done; rows kept.
+    ub.log("CC route: retired 2026-12-30 (data.commoncrawl.org robots.txt disallows *)")
+    return
     t0 = time.time()
     tag = ""
     if a.lane == "lifestyle":  # lifestyle product makers: own host and page words, own progress files

@@ -124,15 +124,7 @@ def harvest(refresh=False):
             recs += got
         except Exception as e:  # noqa: BLE001 - one source failing must not stop the rest
             print(f"official5 {source} failed: {e}", file=sys.stderr)
-    try:
-        got = link_only("Granville Farmers Market", ["https://www.granvillefarmersmarket.com/vendor-list"],
-                        "Farmers market vendor")
-        for r in got:
-            r["fallback_city"] = "Granville"
-        recs += got
-        print(f"official5 Granville Farmers Market: {len(got)}", file=sys.stderr)
-    except Exception as e:  # noqa: BLE001
-        print(f"official5 Granville failed: {e}", file=sys.stderr)
+    # Retired 2026-12-30: Granville Farmers Market (squarespace): robots.txt names ClaudeBot and anthropic-ai.
     seen, uniq = set(), []
     for r in recs:  # the same vendor appears on several seasons' maps
         k = (r["name"].lower(), r["city"].lower())

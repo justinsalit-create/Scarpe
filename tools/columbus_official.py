@@ -46,19 +46,8 @@ def columbus_ph():
         offset += len(feats)
 
 
-def explore_licking():
-    _, t = http.get("https://explorelc.org/api/directory?limit=1000&depth=1", timeout=60)
-    out = []
-    for x in json.loads(t).get("docs", []):
-        if not any(c.get("title") == "Food and Beverage" for c in x.get("categories") or []):
-            continue
-        addr = x.get("directoryAddress") or ""
-        m = re.search(r",\s*([A-Za-z .]+),\s*OH", addr)
-        out.append({"source": "Explore Licking County directory", "name": (x.get("directoryName") or "").strip(),
-                    "address": addr, "city": m.group(1).strip() if m else (x.get("directoryTown") or "").title(),
-                    "phone": x.get("directoryPhone") or "", "website": x.get("directoryWebsite") or "",
-                    "category": "Food and Beverage"})
-    return out
+# Retired 2026-12-30: explore_licking (explorelc.org). robots.txt disallows ClaudeBot and anthropic-ai
+# (and lists many AI agents). Not fetched again; master rows from it are kept.
 
 
 def visit_knox(food_words):
@@ -95,7 +84,12 @@ def downtown_lancaster():
 
 
 def ohio_breweries():
-    """Ohio Craft Brewers Association brewery pages: name, address (Google Maps link), brewery website."""
+    """Retired 2026-12-30: ohiocraftbeer.org robots.txt disallows ClaudeBot and anthropic-ai. Returns nothing
+    and fetches nothing; the sweep step that calls it becomes a no-op. Master rows from it are kept."""
+    return []
+
+
+def _ohio_breweries_retired():
     path = os.path.join(os.path.dirname(CACHE), "ohio_breweries.json")
     if os.path.exists(path):
         return json.load(open(path))
@@ -123,7 +117,7 @@ def harvest(food_words, refresh=False):
     if os.path.exists(CACHE) and not refresh:
         return json.load(open(CACHE))
     recs = []
-    for fn in (columbus_ph, explore_licking, lambda: visit_knox(food_words)):
+    for fn in (columbus_ph, lambda: visit_knox(food_words)):
         try:
             recs += fn()
         except Exception as e:  # noqa: BLE001 - one source failing must not stop the rest

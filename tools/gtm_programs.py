@@ -43,6 +43,9 @@ SOCIAL = re.compile(r"facebook|instagram|twitter|x\.com|linkedin|tiktok|youtube|
 
 
 def fetch(url, delay=1.0):
+    # 2026-12-30: every listing fetch is checked against robots.txt for *, ClaudeBot, anthropic-ai and our agent.
+    if not http.allowed(url):
+        raise http.RobotsDisallowed(f"robots.txt disallows {url}")
     time.sleep(delay)
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
         return r.read().decode("utf-8", "replace")
@@ -1078,6 +1081,37 @@ def buy_bc():
 
 MORE14 = {"buy_bc": (buy_bc, "CA", "Buy BC featured products (company websites)")}
 SOURCES.update(MORE14)
+
+
+# Wine Tasmania (the state wine industry body) wine-trail producer pages: the vineyards section of the site's
+# public sitemap lists each producer page, whose "visit website / shop / cellar door" button links the producer's own
+# site (robots.txt disallows only /cpresources/, /vendor/, /.env and /cache/; checked 2026-12-30).
+def wine_tas():
+    urls = sitemap("https://winetasmania.com.au/sitemaps-1-section-vineyards-1-sitemap.xml",
+                   r"https://winetasmania\.com\.au/wine-trails/[a-z0-9-]+/[a-z0-9-]+")
+
+    def pick(pg):
+        return [re.match(r"https?://[^/]+", h).group(0) + "/" for h in
+                re.findall(r'class="btn btn-secondary[^"]*"\s+href="(https?://[^"]+)"', pg)
+                if not SOCIAL.search(h) and "winetasmania" not in h][:1]
+    trail = lambda pg: "TAS"  # noqa: E731
+    return profiles(urls, "winetasmania.com.au", trail, delay=3, pick=pick)
+
+
+MORE15 = {"wine_tas": (wine_tas, "AU", "Wine Tasmania wine-trail producers")}
+SOURCES.update(MORE15)
+
+# Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
+# lists are not crawled again; rows already written are kept (counts as of the audit).
+RETIRED = {
+    "minnesota": "minnesotagrown.com robots.txt disallows / for ClaudeBot and anthropic-ai (42 rows)",
+    "vermont": "vermontfresh.net robots.txt disallows / for ClaudeBot and anthropic-ai (0 rows)",
+    "canada_brand": "marque-canada-brand.agriculture.canada.ca robots.txt disallows /*?page= for * (52 rows)",
+    "bird_friendly": "nationalzoo.si.edu robots.txt disallows /migratory-birds/buy-bird-friendly-coffee-online? "
+                     "for * (6 rows)",
+}
+for _k in RETIRED:
+    SOURCES.pop(_k, None)
 
 
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"

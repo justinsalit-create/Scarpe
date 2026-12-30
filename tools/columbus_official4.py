@@ -122,9 +122,10 @@ def harvest(refresh=False):
     if os.path.exists(CACHE) and not refresh:
         return json.load(open(CACHE))
     fns = [
-        licking, knox, short_north,
-        lambda: farm_links("PickYourOwn.org", [f"https://www.pickyourown.org/OHcolumbus-{n}.htm" for n in PYO_PAGES]),
-        lambda: farm_links("LocalFarmMarkets.org", ["https://www.localfarmmarkets.org/OHcolumbusfarmmarkets.php"]),
+        # Retired 2026-12-30: licking (explorelc.org): robots.txt disallows ClaudeBot and anthropic-ai.
+        knox, short_north,
+        # Retired 2026-12-30: PickYourOwn.org and LocalFarmMarkets.org: both robots.txt disallow ClaudeBot and
+        # anthropic-ai. Not fetched again; master rows kept.
     ]
     recs = []
     for fn in fns:

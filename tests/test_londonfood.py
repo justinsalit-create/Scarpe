@@ -405,5 +405,31 @@ class TestEndToEnd(unittest.TestCase):
         self.assertEqual((v["email"], v["other_emails"], v["website"]),
                          ("info@a.com", ["bookings@a.com"], "https://a.com"))
 
+class TestRobots(unittest.TestCase):
+    def _get(self, robots):
+        from londonfood import http
+
+        def fake(url, *a):
+            if url.endswith("/robots.txt"):
+                if isinstance(robots, int):
+                    raise http.urllib.error.HTTPError(url, robots, "x", {}, None)
+                return url, robots
+            return url, "<html>page</html>"
+        http._robots.clear()
+        return mock.patch.object(http, "_get", side_effect=fake)
+
+    def test_robots_rules(self):
+        from londonfood import http
+        with self._get("User-agent: ClaudeBot\nDisallow: /\n"):
+            self.assertRaises(http.RobotsDisallowed, http.get, "https://a.example/")
+        with self._get("User-agent: *\nDisallow: /members/\n"):
+            self.assertRaises(http.RobotsDisallowed, http.get, "https://b.example/members/x")
+            self.assertEqual(http.get("https://b.example/about")[1], "<html>page</html>")
+        with self._get(403):
+            self.assertRaises(http.RobotsDisallowed, http.get, "https://c.example/")
+        with self._get(404):
+            self.assertEqual(http.get("https://d.example/")[1], "<html>page</html>")
+
+
 if __name__ == "__main__":
     unittest.main()

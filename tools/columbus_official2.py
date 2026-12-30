@@ -214,8 +214,8 @@ def harvest(refresh=False):
     if os.path.exists(CACHE) and not refresh:
         return json.load(open(CACHE))
     fns = [delaware, hocking, ohiowines,
-           lambda: link_pages("Ohio Distillers Guild", ["https://www.ohiodistillersguild.org/distilleries"],
-                              "Distillery"),
+           # Retired 2026-12-30: Ohio Distillers Guild (ohiodistillersguild.org): robots.txt names ClaudeBot and
+           # anthropic-ai among AI user agents. Not fetched again; master rows kept.
            lambda: sitemap_profiles("Visit Grove City", "https://visitgrovecity.com/sitemaps-1-section-partnerDirectory-1-sitemap.xml",
                                     r"/directory/[^/]+/?$", "Food and drink", "Grove City"),
            lambda: sitemap_profiles("Visit Gahanna", "https://www.visitgahanna.com/sitemap.xml",

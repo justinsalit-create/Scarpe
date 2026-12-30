@@ -4,8 +4,12 @@ Source lists (public pages, robots.txt respected):
   vegsoc   Vegetarian Society Approved brands (vegsoc.org brands sitemap, about 740 brands).
   fdf      Food and Drink Federation manufacturing members (fdf.org.uk members list, one public page; robots.txt
            disallows only /EPiServer/, /modulesbin/, /Views/Admin/, /dynamic/). Trade associations are left out.
+  bfff     British Frozen Food Federation members (bfff.co.uk/members/, one public page plus each member's public
+           detail page, which links the member's own website; robots.txt disallows only /wp-admin/ and
+           /wp-content/themes/, checked 2026-12-30). Producers, importers/exporters, wholesalers and foodservice
+           only; associates (logistics, packaging, gases, consultants), brokers and supermarkets are left out.
 
-A brand's site is found from its name and kept only when the domain carries the name, the homepage reads as
+A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
 against the UK list and suppression. Research only: nothing is sent or submitted.
 """
@@ -93,7 +97,58 @@ def fdf():
     return list(out.values())
 
 
-SOURCES = {"clf": (clf, "CLF Wholesale brand list"),
+BFFF_SECTORS = re.compile(r"Producer|Import/Exports|Wholesaler|Foodservice")
+
+
+def bfff():
+    """BFFF members: the members page lists every member with its sector; the detail page links its website."""
+    url = "https://bfff.co.uk/members/"
+    _, page = http.get(url, timeout=60, headers=UA, max_bytes=5_000_000)
+    out = {}
+    for name, sector, mb in re.findall(r'data-filter-name="([^"]*)" data-filter-sector="([^"]*)".*?'
+                                       r'href="(https://bfff\.co\.uk/members/\?mb=\d+)"', page, re.S):
+        name = html.unescape(name).strip()
+        if not BFFF_SECTORS.search(sector) or re.search(r"association|federation|institute|council", name, re.I):
+            continue
+        short = re.sub(r"\s+", " ", COMPANY_SUFFIX.sub(" ", re.split(r"\s+t/a\s+|\s+/\s+", name)[-1])).strip(" .,&-")
+        slug = re.sub(r"[^a-z0-9]+", "-", short.lower()).strip("-")
+        if len(slug) >= 3:
+            out[slug] = {"name": short or name, "slug": slug, "src": mb, "detail": True}
+    return list(out.values())
+
+
+def detail_site(entry):
+    """The member's own website from its BFFF detail page: the link beside the laptop icon."""
+    _, page = http.get(entry["src"], timeout=30, headers=UA, max_bytes=5_000_000)
+    m = re.search(r'fa-laptop".*?<a href="(https?://[^"]+)"', page, re.S)
+    if not m or m.start(1) - m.start() > 400:
+        return ""
+    return emails.normalize_url(html.unescape(m.group(1)))
+
+
+def check_site(site):
+    """A listed website, kept when the homepage reads as food or drink and a page shows a UK address or phone."""
+    try:
+        final, page = http.get(site, timeout=12)
+    except Exception:  # noqa: BLE001
+        return ""
+    if emails.is_aggregator(final):
+        return ""
+    summ = gtm_wdc.page_summary(page)
+    if gtm_wdc.NOT_FOOD_PAGE.search(summ) or not uk_ipo.food_site(summ + " " + emails.visible_text(page),
+                                                                  ub.domain(final).split(".")[0]):
+        return ""
+    pages = [page]
+    for link in emails.contact_links(page, final, limit=3):
+        try:
+            pages.append(http.get(link, timeout=12)[1])
+        except Exception:  # noqa: BLE001
+            continue
+    return final if any(UK_SIGNAL.search(emails.visible_text(p)) for p in pages) else ""
+
+
+SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
+           "clf": (clf, "CLF Wholesale brand list"),
            "fdf": (fdf, "Food and Drink Federation members"),
            "vegsoc": (vegsoc, "Vegetarian Society Approved brand list"),
            "taste_london": (taste_london, "Taste of London artisan producers")}
@@ -169,9 +224,16 @@ def main():
     stats = {"checked": 0, "site": 0, "new": 0}
 
     def work(e):
-        name = page_name(e) if a.source not in ("clf", "fdf") else e["name"]
+        name = page_name(e) if a.source not in ("clf", "fdf", "bfff") else e["name"]
         time.sleep(0.5)  # gentle on the register
-        site = find(name, dns)
+        if e.get("detail"):  # the list links the member's own site
+            try:
+                listed = detail_site(e)
+            except Exception:  # noqa: BLE001
+                listed = ""
+            site = check_site(listed) if listed else ""
+        else:
+            site = find(name, dns)
         return e, name, site, (ub.crawl(site) if site else None)
 
     with cf.ThreadPoolExecutor(a.workers) as ex:
@@ -202,7 +264,8 @@ def main():
                           "other_emails": "; ".join(good[1:4]), "category": uk_cc.category(d + " " + name),
                           "city": "", "region": "", "country": "UK", "postcode": "", "phone": "",
                           "source_url": src.get(good[0], rec["final"]),
-                          "found_via": f"{label} ({e['src']}); site found from the name, shows a UK address",
+                          "found_via": f"{label} ({e['src']}); " + ("site linked from the member page" if e.get("detail") else
+                                                                     "site found from the name") + ", shows a UK address",
                           "mx": "ok", "verified_date": datetime.date.today().isoformat()})
             with open(pend, "a") as fh:
                 fh.write(json.dumps(batch[-1]) + "\n")

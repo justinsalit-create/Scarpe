@@ -36,7 +36,8 @@ CACHE = os.path.expanduser("~/.foodcontacts-cache/gtm")
 SEEN = os.path.join(CACHE, "articles_done.json")
 FIELDS = ["name", "email", "website", "city", "country", "category", "contact_name", "role", "hook", "source",
           "instagram", "kind", "hook_url", "found_via", "mx", "verified_date"]
-UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
+# 2026-12-30: our own research User-Agent, not a browser one (a browser string could slip past a UA block).
+UA = {"User-Agent": http.USER_AGENT}
 
 # feed url: (publisher, default country, kind, category)
 WP = lambda base, n: [base] + [f"{base}?paged={p}" for p in range(2, n + 1)]  # noqa: E731
@@ -44,7 +45,7 @@ FEEDS = {}
 for u in ["https://www.fooddive.com/feeds/news/", "https://www.grocerydive.com/feeds/news/"]:
     FEEDS[u] = ("Food Dive" if "food" in u else "Grocery Dive", "US", "brand", "food and beverage brand")
 FEEDS["https://www.restaurantdive.com/feeds/news/"] = ("Restaurant Dive", "US", "restaurant", "restaurant chain")
-FEEDS["https://www.nrn.com/rss.xml"] = ("Nation's Restaurant News", "US", "restaurant", "restaurant chain")
+# Nation's Restaurant News retired 2026-12-30: nrn.com robots.txt disallows / for ClaudeBot (0 rows came from it).
 for u in WP("https://www.qsrmagazine.com/feed/", 15):
     FEEDS[u] = ("QSR Magazine", "US", "restaurant", "restaurant chain")
 FEEDS["https://www.fastcasual.com/rss/"] = ("Fast Casual", "US", "restaurant", "restaurant chain")
@@ -57,8 +58,7 @@ FEEDS["https://www.canadiangrocer.com/rss.xml"] = ("Canadian Grocer", "CA", "bra
 for u in ["https://www.foodnavigator.com/arc/outboundfeeds/rss/", "https://www.bakeryandsnacks.com/arc/outboundfeeds/rss/",
           "https://www.beveragedaily.com/arc/outboundfeeds/rss/"]:
     FEEDS[u] = (urllib.parse.urlparse(u).netloc.removeprefix("www."), "", "brand", "food and beverage brand")
-for u in WP("https://www.talkingretail.com/feed/", 6):
-    FEEDS[u] = ("Talking Retail", "UK", "brand", "food and beverage brand")
+# Talking Retail retired 2026-12-30: talkingretail.com robots.txt disallows / for ClaudeBot and anthropic-ai (0 rows).
 
 HOOK = re.compile(r"\blaunch|\bdebut|\braise[sd]?\b|funding|series [a-d]\b|seed round|invest(s|ment)|backs?\b|"
                   r"expan(d|sion)|rolls? out|\bopens?\b|opening|new (location|store|restaurant|unit)|"

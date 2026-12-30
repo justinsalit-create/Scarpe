@@ -194,7 +194,11 @@ FREEMAIL = re.compile(r"@(gmail|hotmail|yahoo|outlook|live|icloud|eircom|aol|msn
 
 def blas_list():
     """Blas na hEireann (Irish Food Awards) winners and finalists from the published buyers' directories (PDF):
-    producer name, county and the website behind the producer's business email domain."""
+    producer name, county and the website behind the producer's business email domain.
+
+    Retired 2026-12-30 (robots audit): irishfoodawards.com now answers 403 to robots.txt and every page, so the
+    directories are not fetched or used any more. Rows already written (50) are kept."""
+    return []
     if os.path.exists(BLAS):
         return json.load(open(BLAS))
     import subprocess, tempfile

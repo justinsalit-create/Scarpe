@@ -82,6 +82,11 @@ def main():
     ap.add_argument("--round-size", type=int, default=150)
     ap.add_argument("--workers", type=int, default=16)
     a = ap.parse_args()
+    # Retired 2026-12-30 (robots audit): openfoodfacts.org and static.openfoodfacts.org robots.txt disallow / for
+    # ClaudeBot and anthropic-ai (the CSV export path included), so the export is not to be used. All 20,576 brands
+    # were already looked up; rows kept.
+    ub.log("Open Food Facts route: retired 2026-12-30 (robots.txt disallows ClaudeBot and anthropic-ai)")
+    return
     t0 = time.time()
     if not os.path.exists(OFF_TSV):
         ub.log("Open Food Facts route: export not ready yet")

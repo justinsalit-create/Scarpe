@@ -82,6 +82,10 @@ def main():
     ap.add_argument("--round-size", type=int, default=100)
     ap.add_argument("--workers", type=int, default=30)
     a = ap.parse_args()
+    # Retired 2026-12-30 (robots audit): api.openbrewerydb.org robots.txt disallows / for ClaudeBot and
+    # anthropic-ai, so the API is not called any more. Rows already written (392) are kept.
+    gh.log("Open Brewery DB route: retired 2026-12-30 (robots.txt disallows ClaudeBot and anthropic-ai)")
+    return
     t0 = time.time()
     todo_all = [b for b in load() if wanted(b)]
     done_path = os.path.join(DIR, "done.jsonl")

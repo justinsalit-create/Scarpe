@@ -76,6 +76,10 @@ def main():
     ap.add_argument("--round-size", type=int, default=100)
     ap.add_argument("--workers", type=int, default=16)
     a = ap.parse_args()
+    # Retired 2026-12-30 (robots audit): openfoodfacts.org and static.openfoodfacts.org robots.txt disallow / for
+    # ClaudeBot and anthropic-ai (the export path included), so the export is not used. Rows kept (4570).
+    gh.log("OFF brands route: retired 2026-12-30 (robots.txt disallows ClaudeBot and anthropic-ai)")
+    return
     t0 = time.time()
     if not os.path.exists(OFF_TSV):
         gh.log("OFF brands route: export not ready yet")

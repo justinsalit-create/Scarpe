@@ -29,7 +29,8 @@ OLD = "https://www.salsafood.co.uk/pages/directory/detail_NewDir.php?sID={}"
 DONE = os.path.join(ub.CACHE, "salsa_done.json")
 PROFILES = os.path.join(ub.CACHE, "salsa_profiles.jsonl")
 MAX_ID = 12000
-UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"}
+# 2026-12-30: honest tool User-Agent (was a browser one, which can slip past bot blocks; never work around a block)
+UA = {"User-Agent": "foodcontacts-research/1.0"}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
