@@ -1053,6 +1053,33 @@ MORE13 = {"indiana_grown": (indiana_grown, "US", "Indiana Grown member directory
 SOURCES.update(MORE13)
 
 
+# Buy BC (B.C. Ministry of Agriculture and Food): every featured product page lists the member company's name,
+# town and own website. Product pages come from the site's public product sitemap (robots.txt disallows only
+# /wp-admin/); one entry per company website is kept.
+BBC = "https://buybc.gov.bc.ca/fbc-product-sitemap.xml"
+
+
+def buy_bc():
+    out = {}
+    urls = re.findall(r"https://buybc\.gov\.bc\.ca/product/[^\]<\s]+", _try(lambda: fetch(BBC)) or "")
+    for u in dict.fromkeys(urls):
+        page = _try(lambda: fetch(u)) or ""
+        m = re.search(r'Company</h2>\s*<h3[^>]*>([^<]+)</h3>(.*?)</div>', page, re.S)
+        if not m:
+            continue
+        site = re.search(r'class="icon icon-website"><a href="(https?://[^"]+)"', m.group(2))
+        town = re.search(r'class="icon icon-location">([^<]+)</p>', m.group(2))
+        if site and not SOCIAL.search(site.group(1)):
+            city = html.unescape(town.group(1)).replace("British Columbia", "BC").strip() if town else "BC"
+            out.setdefault(site.group(1), {"name": html.unescape(m.group(1)).strip(), "website": site.group(1),
+                                           "city": city, "src": u})
+    return list(out.values())
+
+
+MORE14 = {"buy_bc": (buy_bc, "CA", "Buy BC featured products (company websites)")}
+SOURCES.update(MORE14)
+
+
 NOT_MEMBER = re.compile(r"farmers'? ?market|market\b|flower|florist|nursery|seeds?\b|soil|school|university|"
                         r"college|church|association|council|county|city of|extension|\bcbd\b|hemp|\bpets?\b|\bdogs?\b|"
                         r"compost|apothecary|\bspa\b|woodwork|distribution|alliance|grocery|stores?\b|energy|labs?\b|"

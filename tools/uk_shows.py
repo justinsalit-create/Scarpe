@@ -213,9 +213,7 @@ MORE = {
                                 r'<p><a href="(https?://[^"]+)">([^<]+)</a></p>', "", name_first=False),
                "Central South Food & Drink Trade Expo exhibitors"),
     "burghley": (burghley, "Burghley Horse Trials food and drink exhibitors"),
-    "forth": (lambda: gp.pairs("https://forthvalleyfoodanddrink.org/forth-valley-five/directory/",
-                               r'<h2 class="h3">(.*?)</h2>(?:(?!<h2 ).)*?<a class="morelink" href="([^"]+)"', ""),
-              "Forth Valley Food & Drink directory"),
+    # forth retired 2026-12-30: forthvalleyfoodanddrink.org now answers 403 (StackProtect bot block).
     "welsh_cider": (lambda: gp.pairs("https://www.welshcider.co.uk/welsh-producers", WIX, "", name_first=False),
                     "Welsh Perry & Cider Society producers"),
     "bramham": (lambda: gp.pairs("https://bramham-horse.co.uk/foodhall/",
@@ -638,7 +636,7 @@ def qguild():
     return rows
 
 
-MORE6["qguild"] = (qguild, "Q Guild butcher and corporate members")
+# qguild retired 2026-12-30: qguild.co.uk now answers 403 (StackProtect bot block), robots.txt included.
 
 SOURCES_IFE = {"ife": (ife, "IFE / Speciality & Fine Food Fair exhibitors")}
 

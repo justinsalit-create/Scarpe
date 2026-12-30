@@ -363,6 +363,48 @@ def easton():
 
 SOURCES["easton"] = (easton, "Easton Town Center dining directory")
 
+NORTH_MARKET_SITES = {"Downtown": ("59 Spruce St", "Columbus"), "Bridge Park": ("6750 Longshore St", "Dublin")}
+
+
+def north_market():
+    """North Market (public food market, Downtown Columbus and Bridge Park Dublin) merchants. robots.txt allows
+    all but WooCommerce/admin paths and names no AI agents. merchant-sitemap.xml lists the merchant pages; each
+    shows the stall's name (h1), a "Website" button to its own site, a tel: button, and a "<Location> Merchant
+    List" link naming which market it is in, so the market's street address is used as the stall's address."""
+    import html as _html
+    base = "https://northmarket.org"
+    sm = get(base + "/merchant-sitemap.xml", delay=3)
+    urls = list(dict.fromkeys(re.findall(r"<loc>(https://northmarket\.org/merchant/[^<]+/)</loc>", sm)))
+    print(f"  north_market: {len(urls)} merchant pages", flush=True)
+    out = []
+    for n, u in enumerate(urls, 1):
+        if n % 20 == 0:
+            print(f"  north_market {n}/{len(urls)}, {len(out)} kept", flush=True)
+        try:
+            pg = get(u, delay=3, timeout=60)
+        except Exception:  # noqa: BLE001
+            continue
+        name = re.search(r"<h1[^>]*>\s*([^<]+?)\s*</h1>", pg)
+        if not name or re.search(r"blooms|florist", name.group(1), re.I):
+            continue
+        web = re.search(r'<a href="(https?://[^"]+)" class="[^"]*merchant-details-bar__btn[^"]*"[^>]*>\s*Website', pg)
+        website = _html.unescape(web.group(1)) if web else ""
+        if SKIP_DOMAINS.search(website) or re.search(r"northmarket\.org|toasttab\.com|order\.online", website):
+            website = ""  # ordering platforms are not the venue's own site and are not fetched
+        website = re.sub(r"[?#].*$", "", website)
+        tel = re.search(r'href="tel:([^"]+)"[^>]*merchant-details-bar__btn', pg)
+        loc = re.search(r">\s*(Downtown|Bridge Park) Merchant List\s*<", pg)
+        addr, city = NORTH_MARKET_SITES[loc.group(1) if loc else "Downtown"]
+        mails = [m for m in re.findall(r'mailto:([^"?]+)', pg) if "northmarket" not in m.lower()]
+        out.append({"name": _html.unescape(name.group(1)).replace("\u2019", "'").strip(),
+                    "email": (mails[0] if mails else "").strip().lower(), "website": website,
+                    "phone": tel.group(1).strip() if tel else "", "address": addr, "city": city,
+                    "lat": None, "lon": None, "source": u})
+    return out
+
+
+SOURCES["north_market"] = (north_market, "North Market merchant directory")
+
 
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))

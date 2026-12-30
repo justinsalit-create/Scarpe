@@ -2,6 +2,8 @@
 
 Source lists (public pages, robots.txt respected):
   vegsoc   Vegetarian Society Approved brands (vegsoc.org brands sitemap, about 740 brands).
+  fdf      Food and Drink Federation manufacturing members (fdf.org.uk members list, one public page; robots.txt
+           disallows only /EPiServer/, /modulesbin/, /Views/Admin/, /dynamic/). Trade associations are left out.
 
 A brand's site is found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
@@ -69,7 +71,30 @@ def clf():
     return list(out.values())
 
 
+COMPANY_SUFFIX = re.compile(r"\s*\((?:formerly|t/a)[^)]*\)|\b(?:ltd|limited|plc|llp|sas|gmbh|b\.?v\.?|inc|"
+                            r"co\.?|& co|uk|europe|group|holdings)\b\.?", re.I)
+
+
+def fdf():
+    """FDF manufacturing members: each <p> under the A-Z headings is one member name (no links on the page)."""
+    url = "https://www.fdf.org.uk/fdf/about-fdf/members-list/"
+    page = fetch(url)
+    body = page.split('<h3><a id="a"></a>', 1)[-1]
+    out = {}
+    for p in re.findall(r"<p>(.*?)</p>", body, re.S):
+        name = html.unescape(re.sub(r"<[^>]+>", "", p)).strip()
+        if not name or len(name) > 80 or re.search(r"your company|register|becoming|enquire|association|federation|"
+                                                   r"council|institute|society|\(\w+\)$", name, re.I):
+            continue
+        short = re.sub(r"\s+", " ", COMPANY_SUFFIX.sub(" ", name)).strip(" .,&-")
+        slug = re.sub(r"[^a-z0-9]+", "-", short.lower()).strip("-")
+        if len(slug) >= 3:
+            out[slug] = {"name": short, "slug": slug, "src": url}
+    return list(out.values())
+
+
 SOURCES = {"clf": (clf, "CLF Wholesale brand list"),
+           "fdf": (fdf, "Food and Drink Federation members"),
            "vegsoc": (vegsoc, "Vegetarian Society Approved brand list"),
            "taste_london": (taste_london, "Taste of London artisan producers")}
 
@@ -144,7 +169,7 @@ def main():
     stats = {"checked": 0, "site": 0, "new": 0}
 
     def work(e):
-        name = page_name(e) if a.source != "clf" else e["name"]
+        name = page_name(e) if a.source not in ("clf", "fdf") else e["name"]
         time.sleep(0.5)  # gentle on the register
         site = find(name, dns)
         return e, name, site, (ub.crawl(site) if site else None)

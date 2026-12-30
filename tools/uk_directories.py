@@ -50,9 +50,7 @@ SOURCES = {
                                r"/member/[^/]+/?$", "Speciality food"),
     "Speciality Food Magazine directory": ([f"https://www.specialityfoodmagazine.com/directory/{c}"
                                             for c in list(LETTERS[:23]) + ["xyz"]], None, "Speciality food"),
-    "Gin Guild Ginopedia": (["https://www.theginguild.com/the-ginopedia/gins-producers/",
-                             "https://www.theginguild.com/the-ginopedia/gin-distilleries/"],
-                            r"/ginopedia/gin-(producers|distillery)/[^/]+/?$", "Spirits"),
+    # Gin Guild Ginopedia retired 2026-12-30: theginguild.com robots.txt disallows / for ClaudeBot.
     "Great British Food Awards": (["https://greatbritishfoodawards.com/best-british-food-and-drink"],
                                   r"/best-british-food-and-drink/[^/]+/?$", "Speciality food"),
     "Food Drink Devon members": ([f"https://food-and-drink-devon.destination-vouchers.co.uk/members?page={n}"
@@ -99,7 +97,7 @@ SOURCES = {
                                     "dairy", "fruit-and-vegetables", "fish", "crafts")],
                                   r"^/(?!producers/)[a-z0-9-]+/?$", "Speciality food"),
     "Pasture for Life farmers": (["https://www.pastureforlife.org/about-us/our-farmers"], None, "Farm & farm shop"),
-    "Made in Britain members": (["https://madeinbritain.org/sitemap.xml"], r"^/members/[a-z0-9-]+/?$", "Home & lifestyle"),
+    # Made in Britain members retired 2026-12-30: madeinbritain.org robots.txt disallows / for ClaudeBot and anthropic-ai.
     "In North Somerset food": (["https://food.innorthsomerset.co.uk/directory/"], r"^/business/[a-z0-9-]+/?$",
                                "Speciality food"),
     "East Lothian food and drink": (["https://scotlandsfooddrinkcounty.com/directory/"], r"^/producers/[a-z0-9-]+/?$",
@@ -119,9 +117,7 @@ SOURCES = {
                                       None, "Speciality food"),
     "Wild About Argyll producers": (["https://www.wildaboutargyll.co.uk/eat-and-drink/local-producers"], None,
                                     "Speciality food"),
-    "Wikidata UK breweries, wineries, distilleries": ([WIKIDATA.format(urllib.parse.quote(
-        "SELECT DISTINCT ?w WHERE { VALUES ?cls {wd:Q131734 wd:Q156362 wd:Q182370} ?item wdt:P31 ?cls; "
-        "wdt:P17 wd:Q145; wdt:P856 ?w. }"))], None, "Drinks"),
+    # Wikidata UK breweries, wineries, distilleries retired 2026-12-30: query.wikidata.org robots.txt disallows /sparql for *.
     # wave 2 (research agent, 2026-12-17)
     "Make It British best-of-british": (["https://makeitbritish.co.uk/post-sitemap.xml"], "list:/best-of-british/",
                                         "Home & lifestyle"),
@@ -132,8 +128,7 @@ SOURCES = {
                                             [f"https://freefromskincareawards.co.uk/finalists/shortlist-{y}/"
                                              for y in (2017, 2018)], None, "Beauty & personal care"),
     "UKFT members": (["https://ukft.org/who-we-are/about-us/members"], None, "Fashion"),
-    "Artisan Founder brand directory": (["https://artisanfounder.com/brand_category-sitemap.xml"],
-                                        "list:/brands/category/", "Home & lifestyle"),
+    # Artisan Founder brand directory retired 2026-12-30: artisanfounder.com robots.txt disallows / for ClaudeBot.
     "Dumfries & Galloway Food & Drink": (["https://www.dgfoodanddrink.com/post_outlets-sitemap.xml"],
                                          r"^/outlet/[a-z0-9-]+/?$", "Speciality food"),
     "Undiscovered Scotland links": ([f"https://www.undiscoveredscotland.co.uk/uslinks/{p}.html" for p in
@@ -165,15 +160,13 @@ SOURCES = {
     # wave 3 (2026-12-18)
     "Open Food Network UK producers": (["https://openfoodnetwork.org.uk/producers"], "fn:ofn", "Speciality food"),
     # Real Bread Campaign map retired 2026-12-29: sustainweb.org robots.txt disallows /processors/.
-    "SIBA brewery finder": (["https://indiebeer.uk/brewery_map_only.php"], "fn:domains", "Beer & cider"),
+    # SIBA brewery finder retired 2026-12-30: indiebeer.uk robots.txt disallows / for ClaudeBot and anthropic-ai.
     "Hampshire Fare members": (["https://hampshirefare.co.uk/directory-search/"] +
                                [f"https://hampshirefare.co.uk/directory-search/page/{n}/" for n in range(2, 48)],
                                r"/member/[^/]+/?$", "Speciality food"),
     "Speciality Food Magazine directory": ([f"https://www.specialityfoodmagazine.com/directory/{c}"
                                             for c in list(LETTERS[:23]) + ["xyz"]], None, "Speciality food"),
-    "Gin Guild Ginopedia": (["https://www.theginguild.com/the-ginopedia/gins-producers/",
-                             "https://www.theginguild.com/the-ginopedia/gin-distilleries/"],
-                            r"/ginopedia/gin-(producers|distillery)/[^/]+/?$", "Spirits"),
+    # Gin Guild Ginopedia retired 2026-12-30: theginguild.com robots.txt disallows / for ClaudeBot.
     "Great British Food Awards": (["https://greatbritishfoodawards.com/best-british-food-and-drink"],
                                   r"/best-british-food-and-drink/[^/]+/?$", "Speciality food"),
     "Food Drink Devon members": ([f"https://food-and-drink-devon.destination-vouchers.co.uk/members?page={n}"
@@ -220,7 +213,7 @@ SOURCES = {
                                     "dairy", "fruit-and-vegetables", "fish", "crafts")],
                                   r"^/(?!producers/)[a-z0-9-]+/?$", "Speciality food"),
     "Pasture for Life farmers": (["https://www.pastureforlife.org/about-us/our-farmers"], None, "Farm & farm shop"),
-    "Made in Britain members": (["https://madeinbritain.org/sitemap.xml"], r"^/members/[a-z0-9-]+/?$", "Home & lifestyle"),
+    # Made in Britain members retired 2026-12-30: madeinbritain.org robots.txt disallows / for ClaudeBot and anthropic-ai.
     "In North Somerset food": (["https://food.innorthsomerset.co.uk/directory/"], r"^/business/[a-z0-9-]+/?$",
                                "Speciality food"),
     "East Lothian food and drink": (["https://scotlandsfooddrinkcounty.com/directory/"], r"^/producers/[a-z0-9-]+/?$",
@@ -240,9 +233,7 @@ SOURCES = {
                                       None, "Speciality food"),
     "Wild About Argyll producers": (["https://www.wildaboutargyll.co.uk/eat-and-drink/local-producers"], None,
                                     "Speciality food"),
-    "Wikidata UK breweries, wineries, distilleries": ([WIKIDATA.format(urllib.parse.quote(
-        "SELECT DISTINCT ?w WHERE { VALUES ?cls {wd:Q131734 wd:Q156362 wd:Q182370} ?item wdt:P31 ?cls; "
-        "wdt:P17 wd:Q145; wdt:P856 ?w. }"))], None, "Drinks"),
+    # Wikidata UK breweries, wineries, distilleries retired 2026-12-30: query.wikidata.org robots.txt disallows /sparql for *.
     # wave 2 (research agent, 2026-12-17)
     "Make It British best-of-british": (["https://makeitbritish.co.uk/post-sitemap.xml"], "list:/best-of-british/",
                                         "Home & lifestyle"),
@@ -253,8 +244,7 @@ SOURCES = {
                                             [f"https://freefromskincareawards.co.uk/finalists/shortlist-{y}/"
                                              for y in (2017, 2018)], None, "Beauty & personal care"),
     "UKFT members": (["https://ukft.org/who-we-are/about-us/members"], None, "Fashion"),
-    "Artisan Founder brand directory": (["https://artisanfounder.com/brand_category-sitemap.xml"],
-                                        "list:/brands/category/", "Home & lifestyle"),
+    # Artisan Founder brand directory retired 2026-12-30: artisanfounder.com robots.txt disallows / for ClaudeBot.
     "Dumfries & Galloway Food & Drink": (["https://www.dgfoodanddrink.com/post_outlets-sitemap.xml"],
                                          r"^/outlet/[a-z0-9-]+/?$", "Speciality food"),
     "Undiscovered Scotland links": ([f"https://www.undiscoveredscotland.co.uk/uslinks/{p}.html" for p in
@@ -286,9 +276,8 @@ SOURCES = {
     # wave 3 (2026-12-18)
     "Open Food Network UK producers": (["https://openfoodnetwork.org.uk/producers"], "fn:ofn", "Speciality food"),
     # Real Bread Campaign map retired 2026-12-29: sustainweb.org robots.txt disallows /processors/.
-    "SIBA brewery finder": (["https://indiebeer.uk/brewery_map_only.php"], "fn:domains", "Beer & cider"),
-    "Coffeeblog UK roasters": ([f"https://coffeeblog.co.uk/coffee-roasters-uk/page/{n}/" for n in range(1, 80)],
-                               None, "Coffee & tea"),
+    # SIBA brewery finder retired 2026-12-30: indiebeer.uk robots.txt disallows / for ClaudeBot and anthropic-ai.
+    # Coffeeblog UK roasters retired 2026-12-30: coffeeblog.co.uk robots.txt disallows / for ClaudeBot and anthropic-ai.
     "Hampshire Fare members": (["https://hampshirefare.co.uk/wp-sitemap-posts-member-1.xml"], r"/member/[^/]+/?$",
                                "Speciality food"),
     "Speciality Food Magazine directory": ([f"https://www.specialityfoodmagazine.com/directory/P{n}"
@@ -331,15 +320,11 @@ SOURCES = {
                                                 r"/business-directory/[a-z0-9-]+/?$", "Speciality food"),
     "Dorset Food & Drink": ([f"https://dorsetfoodanddrink.org/{k}_listings-sitemap.xml" for k in ("food", "drinks", "farm")],
                             r"/(food|drinks|farm)_listings/[a-z0-9-]+/?$", "Speciality food"),
-    "Shropshire Food & Drink": ([f"https://www.shropshirefoodanddrink.co.uk/shropshire-producers/?p={n}" for n in range(1, 12)],
-                                r"/producers/[a-z0-9-]+/?$", "Speciality food"),
-    "Hampshire Farmers' Markets": (["https://www.hampshirefarmersmarkets.co.uk/"], r"/producers/[a-z0-9-]+/?$",
-                                   "Speciality food"),
+    # Shropshire Food & Drink retired 2026-12-30: shropshirefoodanddrink.co.uk robots.txt disallows / for ClaudeBot.
+    # Hampshire Farmers' Markets retired 2026-12-30: hampshirefarmersmarkets.co.uk now answers 403, robots.txt included.
     "Food from Argyll": (["https://foodfromargyll.com/wp-sitemap-posts-member-1.xml"], r"/member/[a-z0-9-]+/?$",
                          "Speciality food"),
-    "Edinburgh Farmers' Market": ([f"https://www.edinburghfarmersmarket.co.uk/producers/{c}/" for c in
-                                   ("meat-fish-dairy", "fruit-veg-plants", "juices-drinks", "bakery-confectionery",
-                                    "deli-preserves", "hot-food", "other")], None, "Speciality food"),
+    # Edinburgh Farmers' Market retired 2026-12-30: edinburghfarmersmarket.co.uk now answers 403 (StackProtect bot block).
     "BBC Good Food Show exhibitors": ([f"https://www.goodfoodshow.com/{e}/exhibitor-list/?pageOn={n}" for e in
                                        ("festive", "summer", "winter") for n in range(1, 5)],
                                       r"/(festive|summer|winter)/exhibitor-list/[a-z0-9-]+/?$", "Speciality food"),
@@ -412,8 +397,7 @@ SOURCES = {
                                       "Home & lifestyle"),
     "Royal Cornwall Show trade stands": ([f"https://royalcornwallshow.org/trade-stands-listings?872d5af7_page={n}"
                                           for n in range(1, 40)], None, "Speciality food"),
-    "Winchester Cathedral Christmas Market": ([f"https://www.winchester-cathedral.org.uk/christmas/christmas-market/christmas-traders/{c}/"
-                                               for c in WINCATS], None, "Home & lifestyle"),
+    # Winchester Cathedral Christmas Market retired 2026-12-30: winchester-cathedral.org.uk robots.txt disallows / for ClaudeBot and anthropic-ai.
     "Aldeburgh Food & Drink producers": (["https://aldeburghfoodanddrink.co.uk/producers/"], None, "Speciality food"),
     "Dartmouth Food Festival exhibitors": (["https://www.dartmouthfoodfestival.com/exhibitors/"], None, "Speciality food"),
     "Ludlow Food Festival exhibitors": (["https://www.ludlowfoodfestival.co.uk/exhibitors-and-vendors"], None,
@@ -438,7 +422,7 @@ SOURCES = {
     # wave 9 (2026-12-18, food and kitchen only): cider and gin producer profiles, cookshop suppliers, food markets
     "CAMRA cider and perry producers": (["https://camra.org.uk/sitemaps/cider_producers_0.xml"],
                                         r"^/producer/[a-z0-9-]+$", "Beer & cider"),
-    "Gin Foundry gin profiles": (["https://www.ginfoundry.com/sitemap.xml"], r"^/gin/[a-z0-9-]+/?$", "Spirits"),
+    # Gin Foundry gin profiles retired 2026-12-30: ginfoundry.com robots.txt disallows / for ClaudeBot and anthropic-ai.
     "Bira cookshop suppliers": (["https://bira.co.uk/sitemap.xml"], r"^/suppliers/[a-z0-9-]+/?$",
                                 "Kitchen & cookware"),
     "Frome Independent food and drink traders": ([f"https://thefromeindependent.org.uk/sector/food-drink?page={n}"
