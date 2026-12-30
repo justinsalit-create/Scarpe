@@ -12,6 +12,9 @@ Sources (public HTML, robots.txt allows; no bot checks):
   dorset      Dorset Food & Drink food, drinks and farm listings (sitemaps -> profile -> website)
   happerley   Happerley provenance network brand and producer members (search pages -> profile -> website)
   qguild      Q Guild butcher and corporate members (member sitemaps -> profile -> website)
+  sfff_sitemap, caffe_culture, lcf_sitemap
+              asp.events exhibitor sitemaps: Speciality & Fine Food Fair (full pool), Caffe Culture Show, London
+              Coffee Festival (sitemap -> detail page -> "Visit website")
 
 The listed website is crawled live; a row ships only when the homepage reads as food or drink, a page shows a UK
 address or +44 phone, and the email is on that domain (MX-checked, deduped against the UK list and suppression).
@@ -41,6 +44,10 @@ from londonfood import emails, http, validate  # noqa: E402
 DIR = os.path.join(ub.CACHE, "shows")
 WEB = re.compile(r'aria-label="Visit website"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*aria-label="Visit website"')
 SOCIAL = re.compile(r"facebook|instagram|twitter|x\.com|linkedin|tiktok|youtube|linktr", re.I)
+# 2026-12-30: trade shows also list suppliers to the trade (packaging, cups, software, instruments); their page title
+# says so. Equipment for kitchens and coffee bars (machines, ovens, roasters) stays: kitchen brands are in scope.
+SUPPLIER_TITLE = re.compile(r"packaging|\b(?:paper|printed|pet|disposable|takeaway) cups?\b|technolog|software|\bepos\b|\btill\b|payment|uniform|signage|"
+                            r"furniture|cleaning|hygiene|logistic|recruit|consult|insurance|finance|printing", re.I)
 
 
 def asp_events(base, pages, per_page_hint=""):
@@ -68,6 +75,28 @@ def asp_events(base, pages, per_page_hint=""):
         name = html.unescape(re.sub(r"<[^>]+>", "", t.group(1))).strip() if t else s.replace("-", " ").title()
         if m:
             out.append({"name": name, "website": m.group(1) or m.group(2), "src": f"{base}/exhibitors/{s}"})
+        time.sleep(1)
+    return out
+
+
+def asp_sitemap(base, skip_slugs=()):
+    """asp.events shows publish every exhibitor in /__media/sitemap_exhibitors.xml (listed in the site's robots.txt
+    Sitemap line); each detail page carries the exhibitor's own 'Visit website' link. Fuller than paging the list,
+    which stops at the pages walked. Slugs already walked by an earlier source are skipped."""
+    xml = fetch(f"{base}/__media/sitemap_exhibitors.xml")
+    slugs = [s for s in dict.fromkeys(re.findall(r"<loc>\s*" + re.escape(base) + r"/exhibitors/([a-z0-9-]+)\s*</loc>", xml))
+             if not s.endswith("-logo") and not re.search(r"reserved|meeting-space|stand-\d", s) and s not in skip_slugs]
+    out = []
+    for s in slugs:
+        try:
+            page = fetch(f"{base}/exhibitors/{s}")
+        except Exception:  # noqa: BLE001
+            continue
+        m = WEB.search(page)
+        t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+        name = html.unescape(re.sub(r"<[^>]+>", "", t.group(1))).strip() if t else s.replace("-", " ").title()
+        if m:
+            out.append({"name": name, "website": html.unescape(m.group(1) or m.group(2)), "src": f"{base}/exhibitors/{s}"})
         time.sleep(1)
     return out
 
@@ -658,6 +687,13 @@ SOURCES.update(MORE4)
 SOURCES.update(SOURCES_IFE)
 SOURCES.update(MORE5)
 SOURCES.update(MORE6)
+# 2026-12-30: asp.events exhibitor sitemaps (robots.txt on each show disallows only /themes/ and /sites/). The
+# Speciality & Fine Food Fair and Pub Show share one 772-exhibitor pool; "sfff" paged only its first 14 list pages.
+SOURCES["sfff_sitemap"] = (lambda: asp_sitemap("https://www.specialityandfinefoodfairs.co.uk"),
+                           "Speciality & Fine Food Fair exhibitors (full exhibitor sitemap)")
+SOURCES["caffe_culture"] = (lambda: asp_sitemap("https://www.caffecultureshow.com"), "Caffe Culture Show exhibitors")
+SOURCES["lcf_sitemap"] = (lambda: asp_sitemap("https://www.londoncoffeefestival.com"),
+                          "London Coffee Festival exhibitors (full exhibitor sitemap)")
 
 
 def check(entry):
@@ -669,6 +705,9 @@ def check(entry):
     except Exception:  # noqa: BLE001
         return entry, None
     summ = gtm_wdc.page_summary(page)
+    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+    if title and SUPPLIER_TITLE.search(html.unescape(title.group(1))):
+        return entry, None
     if emails.is_aggregator(final) or uk_ipo.NOT_BRAND.search(summ) or gtm_wdc.NOT_FOOD_PAGE.search(summ) or \
             gtm_wdc.VENUE.search(summ):
         return entry, None

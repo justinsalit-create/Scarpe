@@ -366,6 +366,51 @@ def budd_dairy():
 SOURCES["budd_dairy"] = (budd_dairy, "Budd Dairy Food Hall chef partners")
 
 
+def destination_grandview():
+    """Destination Grandview (Grandview Heights visitor bureau) Shop & Dine page, Dining and Breweries/Bars
+    sections. robots.txt (Yoast) allows all and names no AI agents; it asks for a 10 s crawl delay, and the
+    whole directory is one page. Each entry shows name, address, phone and the venue's own website link, and
+    sometimes its Instagram / Facebook. The bureau's own accounts are left out. Addresses that name Columbus are
+    kept as Columbus; the rest are Grandview Heights (the bureau covers Grandview Heights and Marble Cliff)."""
+    import html as _html
+    pg = get("https://www.destinationgrandview.org/shop-dine/", delay=10, timeout=60)
+    secs = re.split(r'<h3 id="([^"]+)">', pg)
+    out, seen = [], set()
+    for sid, body in zip(secs[1::2], secs[2::2]):
+        if sid not in ("dining", "breweries-bars-taprooms"):
+            continue
+        for e in re.split(r'<div class="content-shop-entry', body)[1:]:
+            h4 = re.search(r"<h4>\s*(.*?)\s*<small>(.*?)</small>", e, re.S)
+            if not h4:
+                continue
+            name = _html.unescape(re.sub(r"<[^>]+>", "", h4.group(1))).replace("\u2019", "'").strip()
+            if not name or name.lower() in seen or re.search(r"\btours?\b|x-golf", name, re.I):
+                continue  # food / brewery tour operators and golf simulators are not venues
+            seen.add(name.lower())
+            small = h4.group(2)
+            parts = [_html.unescape(re.sub(r"<[^>]+>", "", p)).strip() for p in small.split("&bull;")]
+            addr = parts[0].rstrip(",") if parts and not re.search(r"https?://|\d{3}\)?[-. ]\d{3}[-. ]\d{4}", parts[0]) else ""
+            phone = next((p for p in parts if re.fullmatch(r"\(?\d{3}\)?[-. ]?\d{3}[-. ]\d{4}", p)), "")
+            links = [_html.unescape(h) for h in re.findall(r"href=['\"](https?://[^'\"]+)['\"]", e)]
+            ig = next((h for h in links if "instagram.com/" in h and "ingrandview" not in h.lower()), "")
+            fb = next((h for h in links if "facebook.com/" in h and "destinationgrandview" not in h.lower()), "")
+            web = next((h for h in links if not SKIP_DOMAINS.search(h) and not re.search(
+                r"destinationgrandview|toasttab|order\.online|doordash|grubhub|ubereats|loc8nearme", h)), "")
+            mails = [m for m in re.findall(r'mailto:([^"\'?]+)', e) if "destinationgrandview" not in m.lower()]
+            city = "Columbus" if re.search(r"\bColumbus\b", addr) else "Grandview Heights"
+            out.append({"name": name, "email": (mails[0] if mails else "").strip().lower(),
+                        "website": re.sub(r"[?#].*$", "", web),
+                        "instagram": re.sub(r"^https?://(www\.)?instagram\.com/([^/?#]+).*$",
+                                            r"https://www.instagram.com/\2/", ig) if ig else "",
+                        "facebook": re.sub(r"[?#].*$", "", fb), "phone": phone, "address": addr, "city": city,
+                        "lat": None, "lon": None,
+                        "source": "https://www.destinationgrandview.org/shop-dine/#" + sid})
+    return out
+
+
+SOURCES["destination_grandview"] = (destination_grandview, "Destination Grandview shop & dine directory")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -374,16 +419,31 @@ def dom(u):
     return urllib.parse.urlparse(u if "://" in u else "http://" + u).netloc.lower().removeprefix("www.")
 
 
+def phone10(p):
+    d = re.sub(r"\D", "", p or "")
+    d = d[1:] if len(d) == 11 and d.startswith("1") else d
+    return d if len(d) == 10 else ""
+
+
+def street_key(a):
+    """House number + first street word ("945 King Ave, Columbus" -> "945king"), to match one venue whose two
+    listings name different towns (Grandview Heights addresses are often written as Columbus)."""
+    m = re.match(r"\s*(\d+)\s+(?:(?:[NSEW]|North|South|East|West)\.?\s+)?([A-Za-z0-9]+)", a or "")
+    return (m.group(1) + m.group(2).lower()) if m else ""
+
+
 def merge(only=None):
     mp = os.path.join(OUT, "columbus_claude_master.csv")
     rows = list(csv.DictReader(open(mp, newline="")))
     fields = list(rows[0].keys())
     mx = validate.MXChecker(os.path.join(CACHE, "mx.jsonl"))
-    by_dom, by_name = {}, {}
+    by_dom, by_name, by_phone = {}, {}, {}
     for r in rows:
         if r["website"]:
             by_dom.setdefault(dom(r["website"]), r)
         by_name.setdefault(norm(r["name"])[:14], []).append(r)
+        if phone10(r["phone"]):
+            by_phone.setdefault(phone10(r["phone"]), r)
     stats = {"matched": 0, "filled_email": 0, "filled_website": 0, "added": 0, "added_with_email": 0}
     seen_new = set()
     for src in sorted(os.listdir(LISTS)):
@@ -402,9 +462,11 @@ def merge(only=None):
                             and abs(float(r["lon"]) - float(e["lon"])) < 0.01
                     except ValueError:
                         near = False
-                    if near or (e.get("city", "").lower() in r["city"].lower() and e.get("city")):
+                    same_street = street_key(e.get("address")) and street_key(e.get("address")) == street_key(r["address"])
+                    if near or same_street or (e.get("city", "").lower() in r["city"].lower() and e.get("city")):
                         m = r
                         break
+            m = m or by_phone.get(phone10(e.get("phone")))  # same phone number: the same venue (or chain line)
             if m:
                 stats["matched"] += 1
                 if em and not m["email"]:
@@ -514,6 +576,10 @@ def main():
         merge(a.only)
     if a.enrich:
         enrich()
+    if a.merge or a.enrich:  # rewrite the exclusive-lane deliverables from the updated master
+        mp = os.path.join(OUT, "columbus_claude_master.csv")
+        rows = list(csv.DictReader(open(mp, newline="")))
+        print(json.dumps({"lanes": columbus_deliver.write(rows), "overlap": columbus_deliver.overlap()}))
 
 
 if __name__ == "__main__":

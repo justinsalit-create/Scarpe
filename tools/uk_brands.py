@@ -606,7 +606,7 @@ def status():
               "   name and its own pages show the company name with Ltd / Limited / plc and a UK address or phone.",
               "Every round passes a final check: not already in an earlier round, not a service business (salon,",
               "clinic, therapist), not a college, council or media site, website not a closed shop page.",
-              "Checked and dropped: Great Taste (bot check), asp.events trade-show sites (no websites on profiles),",
+              "Checked and dropped: Great Taste (bot check), asp.events list pages (the detail pages and exhibitor sitemaps are used instead),",
               "wholesaler brand pages (no links), sites behind 403 or Cloudflare."]
     open(os.path.join(OUT, "STATUS.md"), "w").write("\n".join(lines) + "\n")
 

@@ -9,6 +9,11 @@ import re
 import urllib.parse
 
 IG_RESERVED = {"p", "reel", "reels", "explore", "stories", "tv", "accounts", "direct", "about", "developer"}
+# Accounts that parked, for-sale or hijacked domains and site-builder platforms link to: never a venue's own.
+# Found 2026-12-30 on Columbus venue domains that had lapsed (domain sale pages, gambling spam, ordering
+# platforms that build pages for restaurants).
+IG_NOT_VENUE = {"expireddomainscom", "domainmarketcom", "teepublic", "slot", "lazada_id", "foodeist_com",
+                "squarespace", "wix", "godaddy", "hugedomains", "sedo", "afternic", "dan.com"}
 FB_RESERVED = {"sharer", "sharer.php", "share", "dialog", "login", "events", "groups", "photo", "photo.php",
                "watch", "marketplace", "hashtag", "search", "help", "policies", "l.php", "plugins"}
 
@@ -23,7 +28,7 @@ def canonical_instagram(value):
         path = urllib.parse.urlparse(v if "://" in v else "https://" + v).path
         user = (path.strip("/").split("/") or [""])[0]
     user = user.strip().lower()
-    if not re.fullmatch(r"[a-z0-9._]{1,30}", user) or user in IG_RESERVED:
+    if not re.fullmatch(r"[a-z0-9._]{1,30}", user) or user in IG_RESERVED or user in IG_NOT_VENUE:
         return ""
     return f"https://www.instagram.com/{user}/"
 

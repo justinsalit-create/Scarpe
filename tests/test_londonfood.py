@@ -209,6 +209,7 @@ class TestSocial(unittest.TestCase):
         self.assertEqual(social.canonical_instagram("https://instagram.com/burgerdads/?hl=en"),
                          "https://www.instagram.com/burgerdads/")
         self.assertEqual(social.canonical_instagram("https://www.instagram.com/p/Cxyz/"), "")
+        self.assertEqual(social.canonical_instagram("https://www.instagram.com/expireddomainscom/"), "")  # parked domain
         self.assertEqual(social.canonical_facebook("https://m.facebook.com/burgerdadsbkk/"),
                          "https://www.facebook.com/burgerdadsbkk")
         self.assertEqual(social.canonical_facebook("https://facebook.com/profile.php?id=123&ref=x"),

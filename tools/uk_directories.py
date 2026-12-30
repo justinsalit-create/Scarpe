@@ -671,7 +671,7 @@ def main():
     dom_done = set(done["domains"])
     pending = os.path.join(ub.CACHE, "dir_pending.jsonl")
     batch = [json.loads(l) for l in open(pending)] if os.path.exists(pending) else []
-    ub.log(f"directories route: {len(SOURCES) - len(done['sources'])} sources to go")
+    ub.log(f"directories route: {len(set(SOURCES) - set(done['sources']))} sources to go")
     for name, (seeds, prof, cat) in SOURCES.items():
         if name in done["sources"]:
             continue

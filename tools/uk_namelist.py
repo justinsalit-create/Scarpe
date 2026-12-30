@@ -39,6 +39,10 @@ UK_SIGNAL = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|\+44|United Kingd
 
 
 def fetch(url):
+    # 2026-12-30: listing fetches are checked against robots.txt (*, ClaudeBot, anthropic-ai, our agent) like
+    # gtm_programs.fetch; uk_shows imports this fetcher, so its show pages are covered too.
+    if not http.allowed(url):
+        raise http.RobotsDisallowed(f"robots.txt disallows {url}")
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
         return r.read().decode("utf-8", "replace")
 

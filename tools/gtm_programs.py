@@ -1101,6 +1101,34 @@ def wine_tas():
 MORE15 = {"wine_tas": (wine_tas, "AU", "Wine Tasmania wine-trail producers")}
 SOURCES.update(MORE15)
 
+
+# Adelaide Hills Wine Region (the regional winegrowers' association, South Australia): the public sitemap lists
+# every member profile page, whose "weblink" anchor is the member's own website and whose <title> reads
+# "Adelaide Hills Wine | <member> | South Australia." (no robots.txt on the host, checked 2026-12-30). Supplier
+# members (finance, logistics, viticulture services) fail the food-site check in check().
+AHW = "https://www.adelaidehillswine.com.au"
+AHW_SUPPLIER = re.compile(r"finance|logistics|grower-services|viticulture-pty", re.I)
+
+
+def ahw_wine():
+    out = {}
+    for u in dict.fromkeys(sitemap(AHW + "/sitemap.xml", re.escape(AHW) + r"/profiles/\d+/[^<\s]+")):
+        if AHW_SUPPLIER.search(u):
+            continue
+        page = _try(lambda: fetch(u, 2)) or ""
+        site = re.search(r'<a class="weblink" href="(https?://[^"]+)"', page)
+        t = re.search(r"<title>(.*?)</title>", page, re.S)
+        if site and t and not SOCIAL.search(site.group(1)):
+            parts = [x.strip() for x in text(t.group(1)).split("|")]
+            name = parts[1] if len(parts) >= 3 else parts[0]
+            out.setdefault(ub.domain(site.group(1)), {"name": name, "website": site.group(1),
+                                                      "city": "Adelaide Hills, SA", "src": u})
+    return list(out.values())
+
+
+MORE16 = {"ahw_wine": (ahw_wine, "AU", "Adelaide Hills Wine Region member producers")}
+SOURCES.update(MORE16)
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

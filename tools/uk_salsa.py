@@ -22,7 +22,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from londonfood import emails, validate  # noqa: E402
+from londonfood import emails, http, validate  # noqa: E402
 import uk_brands as ub  # noqa: E402
 
 OLD = "https://www.salsafood.co.uk/pages/directory/detail_NewDir.php?sID={}"
@@ -40,6 +40,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def profile(i):
     """None (no supplier), or {"id", "url", "name", "emails", "sites"}."""
+    # 2026-12-30: robots.txt checked for the lookup URL and the profile it redirects to
+    if not http.allowed(OLD.format(i)):
+        return None
     op = urllib.request.build_opener(NoRedirect)
     try:
         op.open(urllib.request.Request(OLD.format(i), headers=UA), timeout=30)
@@ -48,7 +51,7 @@ def profile(i):
         if e.code not in (301, 302):
             return None
         loc = e.headers.get("Location", "")
-    if "/directory/" not in loc:
+    if "/directory/" not in loc or not http.allowed(loc):
         return None
     with urllib.request.urlopen(urllib.request.Request(loc, headers=UA), timeout=30) as r:
         page = r.read().decode("utf-8", "replace")
