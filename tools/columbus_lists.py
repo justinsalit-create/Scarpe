@@ -991,6 +991,112 @@ def hocking_hills():
 SOURCES["hocking_hills"] = (hocking_hills, "Explore Hocking Hills (Hocking Hills Tourism Association) listing")
 
 
+MADISON_BASE = "https://www.madisoncountyohio.org"
+MADISON_FOOD_CATS = ("restaurants-food-beverage", "restaurants", "restaurants-specialty-dining", "food-trucks",
+                     "bakery", "bar-pub", "coffee-shop", "food-beverage-catering")
+MADISON_TOWNS = {"sedalia", "midway", "south solon", "lafayette", "choctaw lake", "range", "big plain",
+                 "summerford", "georgesville", "west jeff"}
+MADISON_NOT_VENUE = re.compile(r"\benterprises\b", re.I)  # a franchisee's office (Holowicki Enterprises, McDonalds)
+MADISON_CHAIN = re.compile(r"starbucks\.com|dairyqueen\.com|mcdonalds\.com|scooterscoffee\.com", re.I)
+
+
+def madison_place(page, url):
+    """One madisoncountyohio.org directory listing -> list entry, or None. The page carries a schema.org
+    Organization record (name, telephone, the email the member gave the chamber, one-line address) and, in the
+    listing block above "Want your business listed here?", the member's own Website button and any Facebook /
+    Instagram links. The chamber's own footer links are outside that block and never taken. The town is read
+    from the address: a sweep town keeps its name (a Springfield food truck stays Springfield), any other
+    Madison County place goes to "Rest of Madison County", anything else is dropped as not placed in the ring."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_sweep as cs
+    from londonfood import social
+    biz = next((b for b in ld_blocks(page) if b.get("@type") in {"Organization", "LocalBusiness"} | FOOD_TYPES), None)
+    if not biz:
+        return None
+    name = html_text(biz.get("name", "")).strip().replace("\u2019", "'")
+    name = re.sub(r"\s*\(DBA\).*$", "", name, flags=re.I)  # "The Historic Red Brick Tavern (DBA) Stagecoach ..."
+    name = re.sub(r",?\s+(LLC|Inc\.?)$", "", name).strip()
+    if not name or MADISON_NOT_VENUE.search(name):
+        return None
+    a = biz.get("address") or {}
+    one = (a.get("streetAddress") if isinstance(a, dict) else str(a)) or ""
+    parts = [p.strip() for p in one.split(",")]
+    parts = [p for p in parts if p and p.upper() not in ("US", "USA", "UNITED STATES")]
+    town = street = ""
+    if len(parts) >= 3:
+        street, town = ", ".join(parts[:-2]), parts[-2]
+    elif len(parts) == 2 and re.match(r"(OH|Ohio)\b", parts[1]):
+        street, town = "", parts[0]
+    towns = {t.lower(): t for t in cs.TOWNS if cs.TOWNS[t]}
+    tl = re.sub(r"^mt\.? ", "mount ", town.lower())
+    if tl in towns:
+        city = towns[tl]
+    elif tl in MADISON_TOWNS:
+        city = "Rest of Madison County"
+    else:
+        return None
+    i = page.find("<h1")
+    j = page.find("Want your business listed here", i)
+    block = page[i:j] if i >= 0 and j > i else ""
+    own = "madisoncountyohio"
+    web = ig = fb = ""
+    for h in re.findall(r'href="([^"]+)"', block):
+        h = html_text(h).strip()
+        if "instagram.com" in h and not ig:
+            ig = social.canonical_instagram(h) or ""
+        elif "facebook.com" in h and "sharer" not in h and not fb:
+            fb = social.canonical_facebook(h) or ""
+        elif h.startswith("http") and not web and own not in h and not SKIP_DOMAINS.search(h) \
+                and "google." not in h and "chamberhive" not in h:
+            web = re.sub(r"[?#].*$", "", h)
+    if own in ig.lower() or own in fb.lower() or "MadisonCountyChamber" in fb:
+        ig = fb = ""
+    if web and (MADISON_CHAIN.search(web) or HH_CHAIN.search(web)):
+        web = ""
+    found = emails.extract_emails(biz.get("email") or "")
+    em = found[0].lower() if found else ""
+    if own in em:
+        em = ""
+    cat_txt = html_text(re.sub(r"<[^>]+>", " ", block[:3000])).lower()
+    s = name.lower()
+    category = "Food truck" if "food truck" in cat_txt or "concession" in s else \
+        "Cafe" if "coffee" in s or "tea" in s.split() or "steep" in s else "Bakery" if "bak" in s else \
+        "Ice cream" if "scoops" in s or "treats" in s else "Bar" if "bar & grill" in s or "tavern" in s else \
+        "Pizza" if "pizza" in s else "Restaurant"
+    return {"name": name, "email": em, "website": web, "instagram": ig, "facebook": fb,
+            "phone": (biz.get("telephone") or "").strip(), "address": street, "city": city, "category": category,
+            "lat": None, "lon": None, "source": url}
+
+
+def madison_chamber():
+    """Madison County Chamber of Commerce public member directory (madisoncountyohio.org, ChamberHive on the
+    chamber's own domain, not GrowthZone / ChamberMaster and not a members.* site). robots.txt allows all
+    agents except calendar views and directory search queries (?q=), which are not used, and names no AI
+    agents. The food category pages (?category=<slug>) are read for listing ids; each listing is fetched once,
+    2.5 s apart, read by madison_place(), then the hh_clean() second pass (another business's site, handle or
+    email on a venue is cleared, not guessed)."""
+    ids = []
+    for c in MADISON_FOOD_CATS:
+        try:
+            pg = get(f"{MADISON_BASE}/directory?category={c}", delay=2.5)
+        except Exception:  # noqa: BLE001
+            continue
+        ids += re.findall(r'href="/directory/listings/(\d+)"', pg)
+    out = []
+    for lid in dict.fromkeys(ids):
+        u = f"{MADISON_BASE}/directory/listings/{lid}"
+        try:
+            e = madison_place(get(u, delay=2.5), u)
+        except Exception:  # noqa: BLE001
+            continue
+        if e:
+            out.append(e)
+    return hh_clean(out)
+
+
+SOURCES["madison_chamber"] = (madison_chamber, "Madison County Chamber of Commerce directory")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -1052,6 +1158,14 @@ def prefix_only_conflict(e, r):
     return bool(se and sr and se != sr)
 
 
+def name_starts(a, b):
+    """True when one business name, letters only, is the start of the other and at least 6 letters long
+    ("Los Mariachis" / "Los Mariachis Mexican Restaurant"); for rows already known to share a street address."""
+    x, y = sorted((norm(re.sub(r"^the\s+", "", a or "", flags=re.I)), norm(re.sub(r"^the\s+", "", b or "", flags=re.I))),
+                  key=len)
+    return len(x) >= 6 and y.startswith(x)
+
+
 NAME_STOP = {"the", "and", "llc", "inc", "co"}
 
 
@@ -1067,13 +1181,15 @@ def merge(only=None):
     rows = list(csv.DictReader(open(mp, newline="")))
     fields = list(rows[0].keys())
     mx = validate.MXChecker(os.path.join(CACHE, "mx.jsonl"))
-    by_dom, by_name, by_phone = {}, {}, {}
+    by_dom, by_name, by_phone, by_street = {}, {}, {}, {}
     for r in rows:
         if r["website"]:
             by_dom.setdefault(dom(r["website"]), r)
         by_name.setdefault(norm(r["name"])[:14], []).append(r)
         if phone10(r["phone"]):
             by_phone.setdefault(phone10(r["phone"]), r)
+        if street_key(r["address"]):
+            by_street.setdefault((street_key(r["address"]), r["city"].lower()), []).append(r)
     stats = {"matched": 0, "filled_email": 0, "filled_website": 0, "added": 0, "added_with_email": 0}
     seen_new = set()
     for src in sorted(os.listdir(LISTS)):
@@ -1101,6 +1217,9 @@ def merge(only=None):
                                                and not far_in_bucket(e, r)):
                         m = r
                         break
+            if not m:  # same street address in the same town, one name the start of the other
+                m = next((r for r in by_street.get((street_key(e.get("address")), (e.get("city") or "").lower()), [])
+                          if name_starts(e["name"], r["name"])), None)  # "Casa Jalisco" / "Casa Jalisco Plain City"
             by_ph = False
             if not m:
                 m = by_phone.get(phone10(e.get("phone")))  # same phone number: the same venue (or chain line)

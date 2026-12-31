@@ -19,6 +19,7 @@ Research only: nothing is sent or submitted.
 import argparse
 import concurrent.futures as cf
 import datetime
+import gzip
 import html
 import json
 import os
@@ -48,7 +49,10 @@ def fetch(url, delay=1.0):
         raise http.RobotsDisallowed(f"robots.txt disallows {url}")
     time.sleep(delay)
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
-        return r.read().decode("utf-8", "replace")
+        body = r.read()
+        if r.headers.get("Content-Encoding", "").lower() == "gzip":  # some servers gzip even when not asked
+            body = gzip.decompress(body)
+        return body.decode("utf-8", "replace")
 
 
 def text(s):
@@ -1390,7 +1394,8 @@ SOURCES.update(MORE22)
 BOO_SM = "https://bestoliveoils.org/sitemap.xml"
 BOO_CC = {"uruguay": "UY", "turkey": "TR", "türkiye": "TR", "turkiye": "TR", "morocco": "MA", "albania": "AL",
           "lebanon": "LB", "jordan": "JO", "palestine": "PS", "egypt": "EG", "saudi arabia": "SA", "montenegro": "ME",
-          "north macedonia": "MK", "syria": "SY", "algeria": "DZ", "libya": "LY", "iran": "IR", "georgia": "GE"}
+          "north macedonia": "MK", "syria": "SY", "algeria": "DZ", "libya": "LY", "iran": "IR", "georgia": "GE",
+          "grenada": "GD"}
 BOO_JSONLD = re.compile(r'<script[^>]*data-page-jsonld[^>]*>(.*?)</script>', re.S)
 
 
@@ -1431,6 +1436,59 @@ def best_olive_oils():
 
 MORE23 = {"best_olive_oils": (best_olive_oils, "US", "World's Best Olive Oils guide (NYIOOC winners) producers")}
 SOURCES.update(MORE23)
+
+
+# London International Honey Awards and its sister competition, results on globalhoneystars.com (one subdomain
+# per edition, e.g. liha2025, liha2026, piha2026). Each edition's product sitemap lists the awarded honeys; each
+# product page names the producer ("by ..."), the producer's own site ("Visit Website" button), the country and
+# the competition (QUALITY, DESIGN, INFUSED, ...; COSMETIC entries are not food and are skipped). robots.txt
+# on every edition allows / for * (only WooCommerce internals and /wp-admin/ disallowed; checked 2026-12-31).
+# Academy of Chocolate Awards (academyofchocolate.org.uk) was checked first and skipped: its winner tables give
+# names only, with no maker links.
+GHS = "https://globalhoneystars.com/"
+GHS_ED = re.compile(r"https://([a-z]+20\d\d)\.globalhoneystars\.com")
+GHS_NAME = re.compile(r'<h2 class="elementor-heading-title[^"]*">\s*by\s+([^<]+?)\s*</h2>')
+GHS_SITE = re.compile(r'<a class="elementor-button[^"]*" href="(https?://[^"]+)"[^>]*>\s*'
+                      r'<span class="elementor-button-content-wrapper">\s*<span class="elementor-button-text">'
+                      r'Visit Website</span>')
+GHS_ATTR = re.compile(r'<li>(Country|Competition): <strong><a [^>]*>([^<]+)</a>')
+
+
+def ghs_entry(page, src):
+    m = GHS_SITE.search(page)
+    if not m or SOCIAL.search(m.group(1)) or "globalhoneystars" in m.group(1) or not ub.domain(m.group(1)):
+        return None
+    attrs = {k: text(v) for k, v in GHS_ATTR.findall(page)}
+    if "cosmetic" in attrs.get("Competition", "").lower():
+        return None
+    n = GHS_NAME.search(page)
+    name = text(n.group(1)) if n else text((re.search(r"<h1[^>]*>([^<]+)</h1>", page) or [None, ""])[1])
+    country = re.sub(r"\s*\([^)]*\)", "", attrs.get("Country", "")).strip()  # "United Kingdom (UK)"
+    root = re.match(r"https?://[^/?#]+", m.group(1)).group(0) + "/"
+    return {"name": name, "website": root, "city": "",
+            "country": BOO_CC.get(country.lower()) or ICA_CC.get(country.lower()) or country, "src": src}
+
+
+def honey_awards():
+    eds = sorted(set(GHS_ED.findall(fetch(GHS))) | {"liha2025", "liha2026"})
+    out = {}
+    for ed in eds:
+        try:
+            sm = fetch(f"https://{ed}.globalhoneystars.com/product-sitemap1.xml", delay=2)
+        except Exception:  # noqa: BLE001
+            continue
+        for u in re.findall(rf"<loc>(https://{ed}\.globalhoneystars\.com/product/[^<]+)</loc>", sm):
+            try:
+                e = ghs_entry(fetch(u, delay=1.5), u)
+            except Exception:  # noqa: BLE001
+                continue
+            if e:
+                out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE24 = {"honey_awards": (honey_awards, "US", "London International Honey Awards winners (globalhoneystars.com)")}
+SOURCES.update(MORE24)
 
 
 

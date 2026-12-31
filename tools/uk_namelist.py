@@ -10,6 +10,9 @@ Source lists (public pages, robots.txt respected):
            only; associates (logistics, packaging, gases, consultants), brokers and supermarkets are left out.
   wba      World Bread Awards winners and runners-up 2015-2022 (worldbreadawards.com winners pages, producer names
            only; robots.txt allows all, checked 2026-12-31).
+  planet_organic  Retail range reviews: Planet Organic "new in" food and drink, vegan and keto collections and its
+           London brands collection (brand names from the product cards; robots.txt allows /collections/,
+           checked 2026-12-31). planet_organic_all: page 1 of every other public collection (non-food ones skipped).
 
 A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
@@ -221,6 +224,58 @@ def world_bread_awards(years=range(2015, 2023)):
     return list(out.values())
 
 
+PO = "https://www.planetorganic.com"
+PO_COLLECTIONS = ("new-in-food-drink", "new-in-vegan", "new-in-keto", "london-brands")
+PO_SKIP = re.compile(r"^planet organic$|gozney|love ?cocoa|booja", re.I)
+
+
+def planet_organic(collections=PO_COLLECTIONS, max_pages=20):
+    """Retail range reviews: Planet Organic's public "new in" food and drink collections and its London brands
+    collection (Shopify storefront; robots.txt allows /collections/, checked 2026-12-31). Each product card in the
+    page's product JSON names its brand ("vendor"); the brand's own site is found from the name. The retailer's
+    own label and excluded brands are left out."""
+    out = {}
+    for c in collections:
+        seen = set()
+        for n in range(1, max_pages + 1):
+            url = f"{PO}/collections/{c}" + (f"?page={n}" if n > 1 else "")
+            try:
+                page = fetch(url)
+            except Exception:  # noqa: BLE001
+                break
+            names = {html.unescape(json.loads(f'"{v}"')).strip() for v in re.findall(r'"vendor":"((?:[^"\\]|\\.)+)"', page)}
+            names = {v for v in names if v and not PO_SKIP.search(v)}
+            if not names - seen:
+                break
+            seen |= names
+            for name in names:
+                short = re.sub(r"\s+", " ", COMPANY_SUFFIX.sub(" ", name)).strip(" .,&-")
+                slug = re.sub(r"[^a-z0-9]+", "-", short.lower()).strip("-")
+                if len(slug) >= 3:
+                    out.setdefault(slug, {"name": short, "slug": slug, "src": f"{PO}/collections/{c}"})
+            time.sleep(1)
+    return list(out.values())
+
+
+PO_NONFOOD_COLL = re.compile(r"skin|beauty|hair|body|bath|make-?up|deodor|fragrance|oral|dental|household|cleaning|"
+                             r"laundry|baby-care|sanitary|period|supplement|vitamin|mineral|probiotic|protein-powder|"
+                             r"fitness|sports-nutrition|pet|candle|gift-card", re.I)
+
+
+def planet_organic_all():
+    """The rest of Planet Organic's range: page 1 of every public collection in its collections sitemap (brand,
+    category and seasonal collections), skipping clearly non-food ones (skincare, household, supplements). Brands
+    already looked up from the "new in" collections are not looked up again."""
+    xml = fetch(f"{PO}/sitemap.xml")
+    sm = re.search(r"<loc>([^<]*sitemap_collections_1\.xml[^<]*)</loc>", xml)
+    colls = re.findall(r"<loc>https://www\.planetorganic\.com/collections/([a-z0-9-]+)</loc>",
+                       fetch(html.unescape(sm.group(1)))) if sm else []
+    colls = [c for c in dict.fromkeys(colls) if c not in PO_COLLECTIONS and not PO_NONFOOD_COLL.search(c)]
+    done_path = os.path.join(DIR, "planet_organic_done.jsonl")
+    done = {json.loads(line)["slug"] for line in open(done_path)} if os.path.exists(done_path) else set()
+    return [e for e in planet_organic(colls, max_pages=1) if e["slug"] not in done]
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -279,7 +334,9 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "fdf": (fdf, "Food and Drink Federation members"),
            "vegsoc": (vegsoc, "Vegetarian Society Approved brand list"),
            "taste_london": (taste_london, "Taste of London artisan producers"),
-           "wba": (world_bread_awards, "World Bread Awards winners and runners-up")}
+           "wba": (world_bread_awards, "World Bread Awards winners and runners-up"),
+           "planet_organic": (planet_organic, "Retail range reviews: Planet Organic new-in food and drink and London brands"),
+           "planet_organic_all": (planet_organic_all, "Retail range reviews: Planet Organic food and drink range")}
 
 
 def page_name(entry):
@@ -294,6 +351,11 @@ def domain_ok(site, name):
     label = re.sub(r"[^a-z0-9]", "", ub.domain(site).split(".")[0].lower())
     flat = discover.slug(name)
     return len(flat) >= 3 and (flat in label or (len(label) >= 5 and label in flat))
+
+
+# 2026-12-31: a name lookup can land on a pet food or hair-care maker with the same name (Planet Organic "Jasper's"
+# crisps matched a dog food site; a hair-loss supplement read as food); their homepage title says so.
+NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth)|shampoo", re.I)
 
 
 def find(name, dns):
@@ -311,7 +373,8 @@ def find(name, dns):
         if emails.is_aggregator(final) or not domain_ok(final, name):
             continue
         summ = gtm_wdc.page_summary(page)
-        if uk_ipo.NOT_BRAND.search(summ) or gtm_wdc.NOT_FOOD_PAGE.search(summ) or not uk_ipo.food_site(
+        if uk_ipo.NOT_BRAND.search(summ) or gtm_wdc.NOT_FOOD_PAGE.search(summ) or NAME_NOT_FOOD.search(summ) or \
+                not uk_ipo.food_site(
                 summ + " " + emails.visible_text(page), ub.domain(final).split(".")[0]):
             continue
         pages = [page]
@@ -352,7 +415,8 @@ def main():
     stats = {"checked": 0, "site": 0, "new": 0}
 
     def work(e):
-        name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba") else page_name(e)
+        name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
+                                       "planet_organic", "planet_organic_all") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:

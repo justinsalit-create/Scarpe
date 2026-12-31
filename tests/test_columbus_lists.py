@@ -186,5 +186,99 @@ class PrefixGuard(unittest.TestCase):
         self.assertTrue(cl.same_line(e, {"address": "", "phone": "740-216-4455"}))
 
 
+def _madison_page(name="Casa Jalisco", address="155 West Main Steet, Plain City, OH 43064, US", extra=""):
+    import json
+    rec = {"@context": "https://schema.org", "@type": "Organization", "name": name, "telephone": "(614) 504-5190",
+           "email": "salazar2890@gmail.com", "address": {"@type": "PostalAddress", "streetAddress": address}}
+    return ('<html><script type="application/ld+json">' + json.dumps(rec) + '</script><h1>' + name + '</h1>'
+            '<a href="/directory">Back</a>' + extra + '<a href="https://www.google.com/maps/search/?api=1">Map</a>'
+            '<p>Want your business listed here?</p><a href="https://www.facebook.com/MadisonCountyChamberofCommerce">'
+            'f</a><a href="https://www.instagram.com/madisoncountyohio/">i</a><a href="mailto:info@madisoncountyohio.org">'
+            '</a></html>')
+
+
+class MadisonChamber(unittest.TestCase):
+    def test_listing_is_read_and_chamber_footer_not_taken(self):
+        e = cl.madison_place(_madison_page(extra='<a href="http://www.thecooplondon.com">Website</a>'
+                                                 '<a href="https://www.facebook.com/thecooplondon">fb</a>'), "u")
+        self.assertEqual((e["name"], e["city"], e["address"], e["email"]),
+                         ("Casa Jalisco", "Plain City", "155 West Main Steet", "salazar2890@gmail.com"))
+        self.assertEqual(e["website"], "http://www.thecooplondon.com")
+        self.assertIn("thecooplondon", e["facebook"])
+        self.assertEqual(e["instagram"], "")
+        e = cl.madison_place(_madison_page(), "u")
+        self.assertEqual((e["website"], e["facebook"], e["instagram"]), ("", "", ""))
+
+    def test_town_outside_ring_dropped_village_bucketed(self):
+        self.assertIsNone(cl.madison_place(_madison_page(address="5020 State Route 247, Hillsboro, OH 45133, USA"), "u"))
+        self.assertIsNone(cl.madison_place(_madison_page(address="2032 Ranchwood Dr., Lexington, OH 44904, US"), "u"))
+        self.assertEqual(cl.madison_place(_madison_page(address="4379 Moorefield Rd, Springfield, OH 45502"),
+                                          "u")["city"], "Springfield")
+        self.assertEqual(cl.madison_place(_madison_page(address="1 Main St, Sedalia, OH 43151"), "u")["city"],
+                         "Rest of Madison County")
+
+    def test_names_cleaned_franchise_office_and_chain_site_dropped(self):
+        e = cl.madison_place(_madison_page(name="The Historic Red Brick Tavern (DBA) Stagecoach Hospitality, LLC"), "u")
+        self.assertEqual(e["name"], "The Historic Red Brick Tavern")
+        self.assertEqual(cl.madison_place(_madison_page(name="Steep Society LLC"), "u")["name"], "Steep Society")
+        self.assertIsNone(cl.madison_place(_madison_page(name="Holowicki Enterprises, McDonalds"), "u"))
+        e = cl.madison_place(_madison_page(name="Starbucks Coffee",
+                                           extra='<a href="https://www.starbucks.com/store-locator">w</a>'), "u")
+        self.assertEqual(e["website"], "")
+
+
+class SameStreetNameStart(unittest.TestCase):
+    def test_name_starts(self):
+        self.assertTrue(cl.name_starts("Los Mariachis", "Los Mariachis Mexican Restaurant"))
+        self.assertTrue(cl.name_starts("Casa Jalisco Plain City", "Casa Jalisco"))
+        self.assertFalse(cl.name_starts("Little Caesars Pizza", "Los Mariachis Mexican Restaurant"))
+        self.assertFalse(cl.name_starts("Bar", "Bar Five Eleven"))  # too short to tell
+
+    def test_merge_matches_same_street_and_name_start(self):
+        import csv
+        import json
+        import tempfile
+        from londonfood import validate
+        import shutil
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(os.path.join(d, "lists"))
+        fields = ["name", "email", "instagram", "website", "contact_form_url", "phone", "address", "city",
+                  "category", "source", "verified_date", "facebook", "other_emails", "form_status", "lat", "lon"]
+        rows = [{"name": "Casa Jalisco Plain City", "address": "155 W Main St", "city": "Plain City",
+                 "email": "casajalisco5445@gmail.com", "phone": "(419) 341-9720"},
+                {"name": "Little Caesars Pizza", "address": "289 Lafayette St", "city": "London", "phone": ""},
+                {"name": "Los Mariachis Mexican Restaurant", "address": "289 Lafayette St, London", "city": "London"}]
+        with open(os.path.join(d, "columbus_claude_master.csv"), "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=fields)
+            w.writeheader()
+            w.writerows([{k: r.get(k, "") for k in fields} for r in rows])
+        entries = [{"name": "Casa Jalisco", "email": "salazar2890@gmail.com", "website": "", "phone": "(614) 504-5190",
+                    "address": "155 West Main Steet", "city": "Plain City", "source": "u1"},
+                   {"name": "Los Mariachis", "email": "antonio.escamilla46@gmail.com", "website": "",
+                    "phone": "(937) 471-0326", "address": "289 Lafayette St., Suite E & F", "city": "London",
+                    "source": "u2"}]
+        json.dump(entries, open(os.path.join(d, "lists", "madison_chamber.json"), "w"))
+
+        class MX:
+            def __init__(self, *a):
+                pass
+
+            def check(self, em):
+                return "valid"
+        saved = (cl.OUT, cl.LISTS, cl.CACHE, validate.MXChecker)
+        cl.OUT, cl.LISTS, cl.CACHE, validate.MXChecker = d, os.path.join(d, "lists"), d, MX
+        try:
+            cl.merge(["madison_chamber"])
+        finally:
+            cl.OUT, cl.LISTS, cl.CACHE, validate.MXChecker = saved
+        got = list(csv.DictReader(open(os.path.join(d, "columbus_claude_master.csv"))))
+        self.assertEqual(len(got), 3)  # nothing added
+        self.assertEqual(got[0]["email"], "casajalisco5445@gmail.com")
+        self.assertIn("salazar2890@gmail.com", got[0]["other_emails"])
+        self.assertEqual(got[1]["email"], "")  # Little Caesars at the same strip-mall address is untouched
+        self.assertEqual(got[2]["email"], "antonio.escamilla46@gmail.com")
+
+
 if __name__ == "__main__":
     unittest.main()
