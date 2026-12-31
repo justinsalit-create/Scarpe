@@ -8,6 +8,8 @@ Source lists (public pages, robots.txt respected):
            detail page, which links the member's own website; robots.txt disallows only /wp-admin/ and
            /wp-content/themes/, checked 2026-12-30). Producers, importers/exporters, wholesalers and foodservice
            only; associates (logistics, packaging, gases, consultants), brokers and supermarkets are left out.
+  wba      World Bread Awards winners and runners-up 2015-2022 (worldbreadawards.com winners pages, producer names
+           only; robots.txt allows all, checked 2026-12-31).
 
 A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
@@ -190,6 +192,35 @@ def grocery_gazette(min_year=2025, max_year=9999):
     return list(out.values())
 
 
+WBA = "https://www.worldbreadawards.com/competition/winners/?y={}"
+WBA_FOOD = re.compile(r"bak|bread|brot|kitchen|pantry|cafe|caf\u00e9|food|farm|mill|loaf|pain|oven|dough|patisser|boulang|"
+                      r"deli|cake|coffee|bun|crust|grain|flour", re.I)
+PERSON = re.compile(r"^[A-Z][a-z]+(?:-[A-Z][a-z]+)? [A-Z][a-z'\u2019]+(?:-[A-Z][a-z]+)?$")
+
+
+def world_bread_awards(years=range(2015, 2023)):
+    """World Bread Awards (UK bread competition; robots.txt allows all, checked 2026-12-31): yearly winners pages
+    name each category winner and runner-up and the bakery that produced it (2020-2021 had no awards; later
+    years repeat 2022). Bakers entered as a person's name ("Jane Smith") are left out: no brand to look up."""
+    out = {}
+    for y in years:
+        try:
+            page = fetch(WBA.format(y))
+        except Exception:  # noqa: BLE001
+            continue
+        names = re.findall(r'<tr class="[a-z-]+-row"><td[^>]*>[^<]*</td><td>[^<]*</td><td>([^<]+)</td>', page) + \
+            re.findall(r'the-producer.*?winner-row">([^<]+)<', page, re.S)
+        for raw in names:
+            name = re.sub(r"\s*\([^)]*\)", "", html.unescape(raw)).strip(" .,")
+            if not name or (PERSON.match(name) and not WBA_FOOD.search(name)):
+                continue
+            short = re.sub(r"\s+", " ", COMPANY_SUFFIX.sub(" ", name)).strip(" .,&-")
+            slug = re.sub(r"[^a-z0-9]+", "-", short.lower()).strip("-")
+            if len(slug) >= 3:
+                out.setdefault(slug, {"name": short, "slug": slug, "src": WBA.format(y)})
+    return list(out.values())
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -247,7 +278,8 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "clf": (clf, "CLF Wholesale brand list"),
            "fdf": (fdf, "Food and Drink Federation members"),
            "vegsoc": (vegsoc, "Vegetarian Society Approved brand list"),
-           "taste_london": (taste_london, "Taste of London artisan producers")}
+           "taste_london": (taste_london, "Taste of London artisan producers"),
+           "wba": (world_bread_awards, "World Bread Awards winners and runners-up")}
 
 
 def page_name(entry):
@@ -320,7 +352,7 @@ def main():
     stats = {"checked": 0, "site": 0, "new": 0}
 
     def work(e):
-        name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023") else page_name(e)
+        name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:

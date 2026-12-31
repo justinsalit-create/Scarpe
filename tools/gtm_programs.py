@@ -1382,6 +1382,57 @@ MORE22 = {"chocolate_awards": (chocolate_awards, "US", "International Chocolate 
 SOURCES.update(MORE22)
 
 
+# Official Guide to the World's Best Olive Oils (bestoliveoils.org, NYIOOC World Olive Oil Competition winners;
+# bestoliveoils.com redirects here). The producer sitemaps list about 1,700 English producer pages; each page's
+# server-rendered JSON-LD gives the producer Organization with its own site in "sameAs" and the brands'
+# countryOfOrigin. robots.txt allows / for * (only /admin, /dashboard, /sso, /login, /select-producer
+# disallowed; checked 2026-12-31). The page's data API is not used.
+BOO_SM = "https://bestoliveoils.org/sitemap.xml"
+BOO_CC = {"uruguay": "UY", "turkey": "TR", "türkiye": "TR", "turkiye": "TR", "morocco": "MA", "albania": "AL",
+          "lebanon": "LB", "jordan": "JO", "palestine": "PS", "egypt": "EG", "saudi arabia": "SA", "montenegro": "ME",
+          "north macedonia": "MK", "syria": "SY", "algeria": "DZ", "libya": "LY", "iran": "IR", "georgia": "GE"}
+BOO_JSONLD = re.compile(r'<script[^>]*data-page-jsonld[^>]*>(.*?)</script>', re.S)
+
+
+def boo_entry(page, src):
+    m = BOO_JSONLD.search(page)
+    if not m:
+        return None
+    try:
+        graph = json.loads(m.group(1)).get("@graph", [])
+    except ValueError:
+        return None
+    org = next((x for x in graph if x.get("@type") == "Organization" and "/producer/" in x.get("@id", "")), None)
+    if not org:
+        return None
+    site = next((u for u in org.get("sameAs", []) if u.startswith("http") and not SOCIAL.search(u)
+                 and "bestoliveoils" not in u and "nyiooc" not in u), "")
+    if not site or not ub.domain(site):
+        return None
+    cm = re.search(r'"countryOfOrigin":\{"@type":"Country","name":"([^"]+)"', m.group(1))
+    country = cm.group(1).strip() if cm else ""
+    root = re.match(r"https?://[^/?#]+", site).group(0) + "/"
+    return {"name": text(org.get("name", "")), "website": root, "city": "",
+            "country": BOO_CC.get(country.lower()) or ICA_CC.get(country.lower()) or country, "src": src}
+
+
+def best_olive_oils():
+    out = {}
+    for sm in re.findall(r"<loc>(https://bestoliveoils\.org/sitemap-producers-\d+\.xml)</loc>", fetch(BOO_SM)):
+        for u in re.findall(r"<loc>(https://bestoliveoils\.org/producer/[^<]+)</loc>", fetch(sm, delay=2)):
+            try:
+                e = boo_entry(fetch(u, delay=1.5), u)
+            except Exception:  # noqa: BLE001
+                continue
+            if e:
+                out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE23 = {"best_olive_oils": (best_olive_oils, "US", "World's Best Olive Oils guide (NYIOOC winners) producers")}
+SOURCES.update(MORE23)
+
+
 
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).

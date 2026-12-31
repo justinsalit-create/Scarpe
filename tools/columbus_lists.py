@@ -836,6 +836,161 @@ def visit_knox():
 SOURCES["visit_knox"] = (visit_knox, "Visit Knox County Ohio (Knox County CVB) place listing")
 
 
+# Hocking Hills Tourism Association (explorehockinghills.com). Only places whose listed town is inside the ring:
+# Logan, Laurelville and Lancaster are sweep towns; other Hocking, Fairfield and Perry County villages go to the
+# county bucket. Nelsonville, Athens, Shade (Athens County), McArthur and Creola (Vinton County) are outside the
+# ring and are left out.
+HH_TOWNS = {"logan": "Logan", "laurelville": "Laurelville", "lancaster": "Lancaster", "kingston": "Kingston",
+            "rockbridge": "Rest of Hocking County", "south bloomingville": "Rest of Hocking County",
+            "murray city": "Rest of Hocking County", "haydenville": "Rest of Hocking County",
+            "union furnace": "Rest of Hocking County", "carbon hill": "Rest of Hocking County",
+            "gibisonville": "Rest of Hocking County", "ilesboro": "Rest of Hocking County",
+            "bremen": "Rest of Fairfield County", "sugar grove": "Rest of Fairfield County",
+            "shawnee": "Rest of Perry County", "new straitsville": "Rest of Perry County",
+            "new lexington": "New Lexington", "somerset": "Somerset", "adelphi": "Rest of Ross County"}
+HH_CHAIN = re.compile(r"dairyqueen\.com|sunoco\.com|explorehockinghills", re.I)
+HH_NOT_VENUE = re.compile(r"amvets|fraternal order|eagles \d|american legion|vfw\b|personal & private chef", re.I)
+HH_FREEMAIL = ("myfrontiermail.com", "insight.rr.com", "frontier.com")
+
+
+def hh_place(page, url):
+    """One explorehockinghills.com food & drink page -> list entry, or None. The page carries the place's
+    schema.org record (Restaurant / FoodEstablishment / BarOrPub): name, address, map point, phone, the email
+    the venue gave the bureau, its own website ("url", the listing page itself when it has none) and its
+    Facebook / Instagram links ("sameAs")."""
+    from londonfood import social
+    biz = next((b for b in ld_blocks(page) if b.get("@type") in FOOD_TYPES), None)
+    if not biz:
+        return None
+    a = biz.get("address") or {}
+    town = (a.get("addressLocality") or "").strip().lower()
+    if town not in HH_TOWNS:
+        return None
+    name = html_text(biz.get("name", "")).strip().replace("\u2019", "'")
+    name = re.sub(r"\s*\((?:Dining)\)\s*$", "", name)
+    if not name or HH_NOT_VENUE.search(name):
+        return None
+    found = emails.extract_emails(biz.get("email") or "")
+    em = found[0].lower() if found else ""  # "a@x.com OR b@y.com": the first one only
+    web = (biz.get("url") or "").strip()
+    if web and (HH_CHAIN.search(web) or SKIP_DOMAINS.search(web)):
+        web = ""
+    web = re.sub(r"[?#].*$", "", web)
+    same = biz.get("sameAs") or []
+    same = [same] if isinstance(same, str) else same
+    ig = fb = ""
+    for h in same:
+        if "instagram.com" in h and not ig:
+            ig = social.canonical_instagram(h) or ""
+        elif "facebook.com" in h and not fb:
+            fb = social.canonical_facebook(h) or ""
+    if "explorehockinghills" in ig.lower() or "myhockinghills" in fb.lower():
+        ig = fb = ""
+    s, sect = name.lower(), url.split("/food-drink/", 1)[-1].split("/", 1)[0]
+    category = "Brewery" if "brew" in s else "Winery" if "winer" in s or "wine" in s or "cellars" in s else \
+        "Distillery" if "distill" in s or "moonshine" in s else "Cafe" if "coffee" in s else \
+        "Bakery" if "bak" in s or "donut" in s else "Ice cream" if "ice cream" in s or "slush" in s else \
+        "Pizza" if "pizza" in s else {"catering": "Caterers", "pizzarias": "Pizza", "taverns-pubs": "Bar",
+                                      "wineries-breweries-distilleries": "Winery",
+                                      "bakeries-delis-specialty-foods": "Specialty food"}.get(sect, "Restaurant")
+    geo = biz.get("geo") or {}
+    return {"name": name, "email": em, "website": web, "instagram": ig, "facebook": fb,
+            "phone": re.split(r"\s*/\s*", biz.get("telephone") or "")[0].strip(), "address": a.get("streetAddress", ""),
+            "city": HH_TOWNS[town], "category": category, "lat": geo.get("latitude"), "lon": geo.get("longitude"),
+            "source": url}
+
+
+def _name_tokens(name):
+    return [t for t in (norm(x) for x in re.split(r"[\s\-/&+()]+", name)) if len(t) >= 3 and t not in KNOX_GENERIC]
+
+
+def _names_it(text, toks):
+    flat = norm(text)
+    return any(t[:6] in flat for t in toks)
+
+
+def hh_clean(entries):
+    """Second pass over hocking_hills entries, nothing guessed in place of what is cleared:
+    - a website, or a named Facebook / Instagram handle, that no word of the venue's name appears in (The Cave
+      listed with another pizza place's site and page; Amy's Simple Sandwiches with Brewery33's);
+    - a business-domain email that names neither the venue nor its website (a lodge group's, a campground's or
+      the county's address on a venue);
+    - map points that are plainly off (outside 0.3 degrees of the town's area, or one point given to two
+      different street addresses);
+    - a website on a domain that two differently named venues share, unless the domain itself names the venue
+      (the Inn at Cedar Falls site also carries its golf club's Urban Grille page);
+    - a second listing of one venue (its catering page: same phone, same start of name)."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_sweep as cs
+    out, seen = [], set()
+    entries = sorted(entries, key=lambda e: bool(re.search(r"\bcatering\b", e["name"], re.I)))  # own listing first
+    for e in entries:
+        k = (phone10(e.get("phone")), norm(e["name"])[:8])
+        if k[0] and k in seen:
+            continue
+        seen.add(k)
+        out.append(dict(e))
+    pts = {}
+    for e in out:
+        if e.get("lat") is not None:
+            pts.setdefault((e["lat"], e["lon"]), set()).add(street_key(e.get("address")))
+    names_on = {}
+    for e in out:
+        if e["website"]:
+            names_on.setdefault(dom(e["website"]), set()).add(norm(e["name"])[:6])
+    for e in out:
+        toks = _name_tokens(e["name"])
+        if e["website"] and toks and not _names_it(e["website"], toks):
+            e["website"] = ""
+        if e["website"] and len(names_on[dom(e["website"])]) > 1 and not (toks and _names_it(dom(e["website"]), toks)):
+            e["website"] = ""
+        for key in ("facebook", "instagram"):
+            h = e.get(key) or ""
+            tail = h.rstrip("/").rsplit("/", 1)[-1]
+            named = re.search(r"[a-z]{4}", re.sub(r"profile\.php.*|\d+", "", tail.lower()))
+            if h and named and toks and not _names_it(tail, toks):
+                e[key] = ""
+        em = e.get("email") or ""
+        if em:
+            d = em.split("@")[1]
+            free = d in emails.FREEMAIL or d in cs.US_FREEMAIL or d in HH_FREEMAIL
+            if not free and not (toks and _names_it(d, toks)) and not (e["website"] and dom(e["website"]) == d):
+                e["email"] = ""
+        anchor = cs.TOWNS.get(e["city"]) or {"Rest of Hocking County": (39.48, -82.52),
+                                             "Rest of Fairfield County": (39.72, -82.55),
+                                             "Rest of Perry County": (39.70, -82.25),
+                                             "Rest of Ross County": (39.40, -82.85)}.get(e["city"])
+        try:
+            lat, lon = float(e["lat"]), float(e["lon"])
+            off = abs(lat - anchor[0]) > 0.3 or abs(lon - anchor[1]) > 0.3
+        except (TypeError, ValueError):
+            off = True
+        if off or len(pts.get((e.get("lat"), e.get("lon")), ())) > 1:
+            e["lat"] = e["lon"] = None
+    return out
+
+
+def hocking_hills():
+    """Hocking Hills Tourism Association (explorehockinghills.com, Umbraco CMS). robots.txt allows all agents
+    (an empty Disallow) and names no AI agents. The food & drink pages come from the public /sitemap; each is
+    fetched once, 2.5 s apart, and read by hh_place(), then hh_clean()."""
+    sm = get("https://www.explorehockinghills.com/sitemap", delay=2.5)
+    urls = [u for u in dict.fromkeys(re.findall(r"<loc>(https://www\.explorehockinghills\.com/food-drink/[^<]+)</loc>",
+                                                sm)) if u.rstrip("/").count("/") >= 5]
+    out = []
+    for u in urls:
+        try:
+            e = hh_place(get(u, delay=2.5), u)
+        except Exception:  # noqa: BLE001  a page that fails is skipped, not retried around
+            continue
+        if e:
+            out.append(e)
+    return hh_clean(out)
+
+
+SOURCES["hocking_hills"] = (hocking_hills, "Explore Hocking Hills (Hocking Hills Tourism Association) listing")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -882,6 +1037,21 @@ def far_in_bucket(e, r):
         return False
 
 
+def same_line(e, r):
+    """True when a list entry and a master row give the same phone number or the same street address."""
+    pe, se = phone10(e.get("phone")), street_key(e.get("address"))
+    return bool((pe and pe == phone10(r.get("phone"))) or (se and se == street_key(r.get("address"))))
+
+
+def prefix_only_conflict(e, r):
+    """True when two names only share their first 14 letters (Hocking Hills Bakery / Hocking Hills Bagel
+    Company) and the two street addresses are both given and differ: two businesses, not one."""
+    if norm(e.get("name")) == norm(r.get("name")) or same_line(e, r):
+        return False
+    se, sr = street_key(e.get("address")), street_key(r.get("address"))
+    return bool(se and sr and se != sr)
+
+
 NAME_STOP = {"the", "and", "llc", "inc", "co"}
 
 
@@ -918,7 +1088,9 @@ def merge(only=None):
             if m and not same_place(e, m):
                 m = None  # a chain's shared domain on another town's branch: match by name or phone instead
             if not m:
-                for r in by_name.get(norm(e["name"])[:14], []):
+                for r in sorted(by_name.get(norm(e["name"])[:14], []), key=lambda r: not same_line(e, r)):
+                    if prefix_only_conflict(e, r):
+                        continue
                     try:
                         near = e.get("lat") and r["lat"] and abs(float(r["lat"]) - float(e["lat"])) < 0.01 \
                             and abs(float(r["lon"]) - float(e["lon"])) < 0.01
