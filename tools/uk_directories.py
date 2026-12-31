@@ -444,8 +444,34 @@ SOURCES = {
                                       for y in range(2017, 2027)], None, "Beer & cider"),
     "Scottish Whisky Awards winners": ([f"https://www.scottishwhiskyawards.org.uk/swa/winners/winners-{y}"
                                         for y in range(2019, 2027)], None, "Spirits"),
+    # 2026-12-31: Countryside Alliance Awards ("Rural Oscars") finalists and champions pages, 2024-2026 (public,
+    # robots.txt allows; each finalist links its own site). Categories mix butchers, farm shops, local food and
+    # drink, pubs and village shops with non-food rural enterprises, so the food check (MIXED) applies.
+    "Countryside Alliance Awards finalists and champions": (
+        [f"https://www.countryside-alliance.org/{p}" for p in (
+            "awards", "campaigns/countryside-alliance-awards/finalists",
+            "campaigns/countryside-alliance-awards/announcing-the-2024-countryside-alliance-awards-finalists",
+            "campaigns/countryside-alliance-awards/final-set-of-countryside-alliance-awards-winners-announced",
+            "campaigns/countryside-alliance-awards/introducing-our-countryside-alliance-awards-2024-champions",
+            "campaigns/countryside-alliance-awards/northern-irish-rural-businesses-honoured-at-countryside-alliance-awards",
+            "campaigns/countryside-alliance-awards/rural-businesses-honoured-at-scottish-countryside-alliance-awards-reception",
+            "campaigns/countryside-alliance-awards/voting-now-open-choose-the-winners-of-the-countryside-alliance-awards-in-scotland-wales-and-northern-ireland",
+            "campaigns/countryside-alliance-awards/welsh-businesses-crowned-at-countryside-alliance-awards-welsh-reception",
+            "news-content-type/announcing-south-west-englands-2026-countryside-alliance-awards-finalists",
+            "news-content-type/announcing-the-2026-countryside-alliance-awards-finalists-for-the-midlands",
+            "news-content-type/announcing-the-east-of-englands-2026-countryside-alliance-awards-finalists",
+            "news-content-type/announcing-the-north-of-englands-2026-countryside-alliance-awards-finalists",
+            "news-content-type/countryside-alliance-awards-2026-english-regional-winners",
+            "news-content-type/countryside-alliance-awards-2026-scotland-champions-announced",
+            "news-content-type/countryside-alliance-awards-2026-welsh-champions-announced",
+            "news-content-type/englands-best-rural-businesses-crowned-in-2026-countryside-alliance-awards",
+            "news-content-type/national-rural-champions-for-2026-crowned-in-house-of-lords",
+            "resources/news/champions-crowned-in-countryside-alliance-awards",
+            "resources/news/meet-the-champions-of-the-ca-awards")], None, "Speciality food"),
 }
 AWARD_SRC = {"Scottish Gin Awards winners", "Scottish Beer Awards winners", "Scottish Whisky Awards winners"}
+# award pages whose winners are not all food: sponsor filter as AWARD_SRC, plus the food check (MIXED)
+AWARD_MIXED = {"Countryside Alliance Awards finalists and champions"}
 # award pages also link their sponsors (banks, lawyers, printers, packaging, glass, casks, logistics, software),
 # the organiser's other awards, trade bodies, media and venues: none of these is a drinks brand
 AWARD_SPONSOR = re.compile(
@@ -459,12 +485,13 @@ AWARD_SPONSOR = re.compile(
     r"scottishnews|shawbrook|^sw\.co\.uk|winter-company|scotchwhiskyexperience|scotlandfoodanddrink|distillers\.scot|"
     r"ginsociety|^scottishgin\.com|in-whisky|whiskysouls|localheros|rankincork|bensoc|visionevents|geraldos|"
     r"cromlix|nts\.org|summerhall|google\.|independentstave|ownlabel|bairds-malt|core-beverage|brewersselect|"
-    r"thecitrologist|\.london$", re.I)
+    r"thecitrologist|\.london$|donorbox|ruralreset|research\.net|littlechefsbigchefs", re.I)
 KITCHEN_SRC = {"Bira cookshop suppliers"}
 MIXED = {"Bira cookshop suppliers", "Appetite for Angus members", "British Frozen Food Federation members", "NI Food & Drink Association members", "Caffe Culture Show exhibitors",
          "Chilled Food Association members", "Visit Lancashire business directory", "Visit Worcestershire business directory", "Made in Cumbria",
          "Speciality Food Magazine directory", "Happerley members", "Surrey Hills Enterprises", "Made in Britain members", "Dumfries & Galloway Food & Drink", "Scottish Food Guide",
-         "Chatsworth Country Fair stands", "Royal Cornwall Show trade stands"}
+         "Chatsworth Country Fair stands", "Royal Cornwall Show trade stands",
+         "Countryside Alliance Awards finalists and champions"}
 # listing sources whose links are product brands of any kind (lifestyle): no food-word check; services are
 # still dropped at write time (uk_brands.is_service)
 LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator brands", "Free From Skincare Awards finalists",
@@ -494,7 +521,8 @@ FOOD_NAME = re.compile(r"butcher|coffee|kitchen\b|champagne|wine|farm|crepe|brew
 
 
 def is_food(dom, title):
-    if re.search(r"kitchens\b|design|nutritionist|nutrition\b|account|solicitor|law\b|estate", dom + " " + title, re.I):
+    if re.search(r"kitchens\b|design|nutritionist|nutrition\b|account|solicitor|law\b|estate|riding|garden ?centre|"
+                 r"tanner|self[ -]?catering|accommodation|skincare", dom + " " + title, re.I):
         return False
     return bool(re.search(uk_cc.HOST_WORDS, dom) or uk_cc.FOOD_PAGE.search(title) or FOOD_NAME.search(dom + " " + title))
 
@@ -703,7 +731,7 @@ def main():
             break
         cands = candidates(name, seeds, prof)
         cands = [c for c in cands if ub.domain(c[0]) not in dom_known and ub.domain(c[0]) not in dom_done]
-        if name in AWARD_SRC:
+        if name in AWARD_SRC or name in AWARD_MIXED:
             cands = [c for c in cands if not AWARD_SPONSOR.search(ub.domain(c[0]))]
         uniq = {}
         for c in cands:

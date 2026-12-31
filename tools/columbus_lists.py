@@ -630,6 +630,75 @@ def grove_city_fm():
 SOURCES["grove_city_fm"] = (grove_city_fm, "Grove City Farmers' Market vendor list (Grove City Area Chamber)")
 
 
+GREENE_TOWNS = {"beavercreek", "bellbrook", "bowersville", "cedarville", "clifton", "fairborn", "jamestown",
+                "spring valley", "sugarcreek township", "wilberforce", "xenia", "yellow springs"}
+GREENE_FOOD_CATS = re.compile(r"restaurant|dining|food|brew|winer|distill|coffee|bakery|ice cream|"
+                              r"wine|spirits|farm market", re.I)
+GREENE_NOT_FOOD_SUB = re.compile(r"golf|catering hall|banquet|venue|hotel|lodging|shopping|retail", re.I)
+
+
+def greene_cvb():
+    """Greene County Ohio Convention & Visitors Bureau (greenecountyohio.org, Simpleview CMS; robots.txt allows
+    all but /plugins/crm/count/, Crawl-delay 2, kept as 2.5 s). The listing pages named in its sitemap.xml are
+    server-rendered with schema.org LocalBusiness (name, address, geo, phone and the email the venue gave the
+    bureau) and the venue's own Facebook / Instagram links. The category ("Restaurants", subcategory "Indian")
+    is in the page's analytics variables. The "Visit Website" button goes through /plugins/crm/count/, which
+    robots.txt disallows, so websites are not taken from here. Whole of Greene County is inside the ring; places
+    are kept only when the listed town is a Greene County town (the bureau also lists a few Dayton-side
+    places), and filed under their own town when the sweep has it, else under "Rest of Greene County"."""
+    from londonfood import social
+    base = "https://www.greenecountyohio.org"
+    sm = get(base + "/sitemap.xml", delay=2.5)
+    urls = list(dict.fromkeys(re.findall(r"<loc>(https://www\.greenecountyohio\.org/listing/[^<]+)</loc>", sm)))
+    ring_towns = {"xenia": "Xenia", "yellow springs": "Yellow Springs", "cedarville": "Cedarville"}
+    out = []
+    for n, u in enumerate(urls, 1):
+        if n % 100 == 0:
+            print(f"  greene_cvb {n}/{len(urls)}: {len(out)} food listings", flush=True)
+        try:
+            page = get(u, delay=2.5)
+        except Exception:  # noqa: BLE001
+            continue
+        cat = re.search(r'var catname = _escapeMeta\("([^"]*)"\)', page)
+        sub = re.search(r'var subcatname = _escapeMeta\("([^"]*)"\)', page)
+        cat, sub = (cat.group(1) if cat else ""), (sub.group(1) if sub else "")
+        if not GREENE_FOOD_CATS.search(cat + " " + sub) or GREENE_NOT_FOOD_SUB.search(sub):
+            continue
+        biz = next((b for b in ld_blocks(page) if b.get("@type") == "LocalBusiness"), None)
+        if not biz:
+            continue
+        a = biz.get("address") or {}
+        town = (a.get("addressLocality") or "").strip()
+        if town.lower() not in GREENE_TOWNS:
+            continue
+        geo = biz.get("geo") or {}
+        em = (biz.get("email") or "").strip().lower()
+        if em and ("greenecountyohio" in em or not emails.extract_emails(em)):
+            em = ""
+        ig = fb = ""
+        i = page.find("info-list-social")
+        for h in re.findall(r'href="([^"]+)"', page[i:page.find("</ul>", i)] if i >= 0 else ""):
+            if "instagram.com" in h and not ig:
+                ig = social.canonical_instagram(h) or ""
+            elif "facebook.com" in h and "sharer" not in h and not fb:
+                fb = social.canonical_facebook(h) or ""
+        s = (cat + " " + sub + " " + biz.get("name", "")).lower()
+        if "golf" in s:
+            continue  # a golf club's grill room
+        category = "Brewery" if "brew" in s else "Winery" if "winer" in s or "wine" in s else \
+            "Cafe" if "coffee" in s else "Bakery" if "bak" in s else "Ice cream" if "ice cream" in s else \
+            (sub or "Restaurant")
+        out.append({"name": html_text(biz.get("name", "")).strip().replace("\u2019", "'"), "email": em,
+                    "website": "", "instagram": ig, "facebook": fb, "phone": biz.get("telephone", ""),
+                    "address": a.get("streetAddress", ""),
+                    "city": ring_towns.get(town.lower(), "Rest of Greene County"), "category": category,
+                    "lat": geo.get("latitude"), "lon": geo.get("longitude"), "source": u})
+    return out
+
+
+SOURCES["greene_cvb"] = (greene_cvb, "Greene County Ohio CVB listing")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 

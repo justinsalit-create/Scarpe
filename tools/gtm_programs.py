@@ -1249,6 +1249,81 @@ MORE20 = {"nm_wine": (nm_wine, "US", "New Mexico Wine Growers Association winery
 SOURCES.update(MORE20)
 
 
+# Scovie Awards (fiery foods and barbecue awards, scovieawards.com): the public winners archive links one winners
+# catalog PDF per year, each entry giving product, company, contact, address, email and website. We keep the
+# company website and town only; emails still come from the brand's own site. robots.txt disallows only
+# /wp-admin/ for * (checked 2026-12-31). The 2026 directory and the 2017 catalog are skipped: the 2026 PDF's text
+# layer drops "tt"/"fi" ligatures (h[ps://www.fatcahoods.com), so its domains cannot be trusted, and the 2017
+# catalog carries almost no websites. (Tried the same day and skipped: coffeereview.com and americangrassfed.org
+# robots.txt disallow ClaudeBot/anthropic-ai; bcorporation.net, changeclimate.org and onepercentfortheplanet
+# directories disallow us; cheesesociety.org, buynz.org.nz and australianmade.com.au member search is script-built;
+# regenorganic.org brands are already covered by regen_organic.)
+SCOVIE = "https://www.scovieawards.com/winners-archive"
+SCOVIE_SKIP = re.compile(r"2026ScovieWinnerDirectory|2017WinnerCatalog|FAQ|PressRelease", re.I)
+SCOVIE_URL = re.compile(r"^\s*((?:https?://)?(?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,6})(?:/\S*)?\s*$", re.I)
+SCOVIE_TOWN = re.compile(r"^\s*([A-Za-z .'-]+),?\s+([A-Za-z .]+?)\.?\s+([0-9]{5}|[A-Z][0-9][A-Z] ?[0-9][A-Z][0-9])\b")
+SCOVIE_STREET = re.compile(r"^\s*(\d|p\.?\s*o\.?\s*box|suite|ste\b|unit|#)", re.I)
+CA_PROV = set("AB BC MB NB NL NS NT NU ON PE QC SK YT".split())
+
+
+def scovie_entries(txt, src):
+    lines = [x.strip() for x in txt.splitlines()]
+    out = {}
+    for i, ln in enumerate(lines):
+        m = SCOVIE_URL.match(ln)
+        if not m or "@" in ln or "[" in ln or "scovie" in ln.lower():
+            continue
+        d = re.sub(r"^(https?://)?(www\.)?", "", m.group(1).lower())
+        if FREEMAIL.search(d) or SOCIAL.search(d) or d.count(".") > 2:
+            continue
+        name, town, cc = "", "", "US"
+        for j in range(i - 1, max(i - 8, -1), -1):
+            t = SCOVIE_TOWN.match(lines[j])
+            if not t:
+                continue
+            st = t.group(2).strip()
+            cc = "CA" if st.upper() in CA_PROV else "US"
+            town = f"{t.group(1).strip().title()}, {st.upper() if len(st) == 2 else st.title()}"
+            k = j - 1
+            while k >= 0 and lines[k] and SCOVIE_STREET.match(lines[k]):
+                k -= 1
+            if k - 1 >= 0 and lines[k - 1] and not re.search(r"\b(1st|2nd|3rd|place)\b|->", lines[k - 1], re.I):
+                name = lines[k - 1]
+            break
+        tld = d.rsplit(".", 1)[-1]
+        if len(tld) == 2 and tld not in ("co", "us", "io", "me", "tv"):
+            cc, town = ("UK" if tld == "uk" else tld.upper()), (town if tld == "ca" else "")
+        out.setdefault(d, {"name": name or d.split(".")[0].replace("-", " ").title(), "website": f"https://{d}/",
+                           "city": town, "country": cc, "src": src})
+    return out
+
+
+def scovie():
+    import subprocess
+    out = {}
+    pdfs = sorted(set(re.findall(r'href="(https://www\.scovieawards\.com/wp-content/uploads/[^"]+\.pdf)"', fetch(SCOVIE))))
+    for url in pdfs:
+        if SCOVIE_SKIP.search(url):
+            continue
+        pdf = os.path.join(DIR, "scovie_" + os.path.basename(url))
+        try:
+            if not http.allowed(url):
+                continue
+            time.sleep(2)
+            with open(pdf, "wb") as fh:
+                fh.write(urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120).read())
+            txt = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, text=True).stdout
+        except Exception:  # noqa: BLE001
+            continue
+        for d, e in scovie_entries(txt, url).items():
+            out.setdefault(d, e)
+    return list(out.values())
+
+
+MORE21 = {"scovie": (scovie, "US", "Scovie Awards winners (fiery foods and barbecue)")}
+SOURCES.update(MORE21)
+
+
 
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).

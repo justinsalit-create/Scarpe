@@ -17,7 +17,7 @@ IG_NOT_VENUE = {"expireddomainscom", "domainmarketcom", "teepublic", "slot", "la
                 # 2026-12-30: site-builder, unrelated-brand, gambling-spam and city accounts found on Columbus venues
                 "shopify", "adidas", "menangjudi88", "express", "cityofwesterville"}
 FB_RESERVED = {"sharer", "sharer.php", "share", "dialog", "login", "events", "groups", "photo", "photo.php",
-               "watch", "marketplace", "hashtag", "search", "help", "policies", "l.php", "plugins"}
+               "watch", "marketplace", "hashtag", "search", "help", "policies", "l.php", "plugins", "category"}
 
 
 def canonical_instagram(value):
@@ -48,6 +48,9 @@ def canonical_facebook(value):
         return f"https://www.facebook.com/profile.php?id={pid}" if pid.isdigit() else ""
     if parts and parts[0].lower() == "pages" and len(parts) >= 2:
         parts = parts[1:]
+        if parts[0].lower() == "category":  # /pages/category/<type>/<Name-123456>/: only the trailing id names it
+            m = re.search(r"(?:^|-)(\d{6,})$", parts[-1]) if len(parts) >= 3 else None
+            return f"https://www.facebook.com/{m.group(1)}" if m else ""
         # /pages/Name/123456 -> the numeric id is the stable handle
         if len(parts) >= 2 and parts[1].isdigit():
             return f"https://www.facebook.com/{parts[1]}"
