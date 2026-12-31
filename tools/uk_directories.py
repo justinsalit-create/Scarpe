@@ -468,6 +468,14 @@ SOURCES = {
             "news-content-type/national-rural-champions-for-2026-crowned-in-house-of-lords",
             "resources/news/champions-crowned-in-countryside-alliance-awards",
             "resources/news/meet-the-champions-of-the-ca-awards")], None, "Speciality food"),
+    # 2026-12-31: Great Cornish Food Store (Truro) supplier pages, by supplier type (public, robots.txt allows;
+    # each supplier links its own site). Homewares and horticulture types left out; the food check applies.
+    "Great Cornish Food Store suppliers": (
+        ["https://greatcornishfood.co.uk/great-cornish-food-store/suppliers/"] +
+        [f"https://greatcornishfood.co.uk/supplier-type/{t}/{p}" for t in (
+            "artisan-bread-confectionary", "beers-wines-spirits-soft-drinks", "deli", "eggs-diary-products-deserts",
+            "food-drink-horticulture", "meat-charcuterie-fish", "store-cupboard-freezer-pantry-items",
+            "vegetables-fruits-salads") for p in ("", "page/2/")], None, "Speciality food"),
 }
 AWARD_SRC = {"Scottish Gin Awards winners", "Scottish Beer Awards winners", "Scottish Whisky Awards winners"}
 # award pages whose winners are not all food: sponsor filter as AWARD_SRC, plus the food check (MIXED)
@@ -522,7 +530,7 @@ FOOD_NAME = re.compile(r"butcher|coffee|kitchen\b|champagne|wine|farm|crepe|brew
 
 def is_food(dom, title):
     if re.search(r"kitchens\b|design|nutritionist|nutrition\b|account|solicitor|law\b|estate|riding|garden ?centre|"
-                 r"tanner|self[ -]?catering|accommodation|skincare", dom + " " + title, re.I):
+                 r"tanner|self[ -]?catering|accommodation|skincare|flowers?by|florist|community orchard", dom + " " + title, re.I):
         return False
     return bool(re.search(uk_cc.HOST_WORDS, dom) or uk_cc.FOOD_PAGE.search(title) or FOOD_NAME.search(dom + " " + title))
 

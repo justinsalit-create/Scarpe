@@ -1268,9 +1268,9 @@ def merge(only=None):
     print(json.dumps(stats))
 
 
-def enrich(workers=24):
+def enrich(workers=24, select=None):
     """Website crawl + contact-form check (the sweep's own code) for master rows from these lists that have a
-    website but no email or form yet."""
+    website but no email or form yet. `select(row)` picks other rows instead (columbus_geo's new venues)."""
     sys.path.insert(0, os.path.dirname(__file__))
     import columbus_sweep as cs
     mp = os.path.join(OUT, "columbus_claude_master.csv")
@@ -1278,7 +1278,7 @@ def enrich(workers=24):
     fields = list(rows[0].keys())
     labels = tuple(v[1] for v in SOURCES.values())
     todo = [r for r in rows if r["website"] and not r["email"] and not r.get("form_status")
-            and (r["source"].startswith(labels) or " + website from " in r["source"])]
+            and (select(r) if select else (r["source"].startswith(labels) or " + website from " in r["source"]))]
     print(f"enrich: {len(todo)} rows to crawl", flush=True)
     if not todo:
         return

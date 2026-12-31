@@ -43,6 +43,14 @@ Three lanes, worked in parallel (one subagent each), results and `STATUS.md` com
    about pages, for published emails, Instagram links and working contact forms. Sites that fail, block or
    are JS-built get a real-browser render (`tools/browser_pages.js`), never dropped; a bot challenge is
    recorded and left, never worked around. Found contacts move the venue up a lane and out of websites-only.
+   **Geo sources (Justin, 2026-12-31; Muse brief `tasks/2026-12-31-geo-sources-columbus.md`)** in
+   `tools/columbus_geo.py`: Overture Places (latest STAC release, food categories, confidence filter, a closed
+   place needs a second source before anything changes; unconfirmed closures go to `geo_closed_review.csv`,
+   never deleted), Foursquare OS Places (gated on Hugging Face: needs Justin's token, never worked around),
+   All The Places CC0 store locators, OSM Overpass by county area (public-server policy, one query at a time,
+   cached). H3 ledger `results/columbus/h3_cells.csv` (res 7, res 8 in dense cells): advance unsearched cells
+   and counties every run and put cells searched/total in STATUS. Dedupe on name/email/site/phone with curly
+   quotes folded and the substring guard.
    **Report counts per lane, and the cross-file overlap (must be 0, from `columbus_deliver.overlap()`), every
    run.** Work is enrichment and new routes: maps, directories, licensing (liquor permits,
    health inspections), chambers, venue websites. Record Instagram/Facebook handles published on venue

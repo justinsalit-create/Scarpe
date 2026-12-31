@@ -1491,6 +1491,48 @@ MORE24 = {"honey_awards": (honey_awards, "US", "London International Honey Award
 SOURCES.update(MORE24)
 
 
+# California Olive Oil Council member directory (cooc.com, the COOC Seal certification body). The member sitemap
+# lists about 175 member pages; each page gives the member type (Producer, Grower, Private Label Entity,
+# Retailer, Service Provider) as a "member-category-..." class and the member's own site as its "Website" link.
+# Producers, growers and private-label brands are kept; retailers, service providers and members with no type
+# (mostly individuals) are skipped. robots.txt allows / for * (only WooCommerce internals and /wp-admin/
+# disallowed; no ClaudeBot or anthropic-ai lines; checked 2026-12-31). Emails come from the member's own site,
+# never from the directory page. Whole Grains Council (members page has no member links) and Non-GMO Project
+# (verified-product search is built by a site JS data API) were checked first and skipped.
+COOC_SM = "https://cooc.com/cooc-member-sitemap.xml"
+COOC_KEEP = re.compile(r"member-category-(producer|grower|private-label-entity)\b")
+COOC_SITE = re.compile(r'<span class="meta meta--cf-link"><a href="(https?://[^"]+)"[^>]*>\s*Website\s*</a>', re.I)
+
+
+def cooc_entry(page, src):
+    art = re.search(r'<article [^>]*class="([^"]*)"', page)
+    m = COOC_SITE.search(page)
+    if not art or not COOC_KEEP.search(art.group(1)) or not m or SOCIAL.search(m.group(1)) or \
+            "cooc.com" in m.group(1) or not ub.domain(m.group(1)):
+        return None
+    n = re.search(r'<h1 class="doc-title[^"]*">(.*?)</h1>', page, re.S)
+    if not n:
+        return None
+    root = re.match(r"https?://[^/?#]+", m.group(1)).group(0) + "/"
+    return {"name": text(n.group(1)), "website": root, "city": "", "country": "US", "src": src}
+
+
+def cooc_members():
+    out = {}
+    for u in sitemap(COOC_SM, r"https://cooc\.com/members/[a-z0-9-]+/"):
+        try:
+            e = cooc_entry(fetch(u, delay=3), u)
+        except Exception:  # noqa: BLE001
+            continue
+        if e:
+            out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE25 = {"cooc_members": (cooc_members, "US", "California Olive Oil Council member producers (COOC Seal)")}
+SOURCES.update(MORE25)
+
+
 
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
