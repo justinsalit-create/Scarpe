@@ -1221,6 +1221,35 @@ def co_wine():
 MORE19 = {"co_wine": (co_wine, "US", "Colorado Wine Industry Development Board winery directory")}
 SOURCES.update(MORE19)
 
+
+# New Mexico Wine (nmwine.com, the New Mexico Wine Growers Association): the WordPress core winery sitemap lists
+# every winery page, whose header block (phone, then <strong><a href=URL target=_blank>URL</a></strong>) gives the
+# winery's own website, and whose map marker gives the street address and town. robots.txt disallows only
+# /wp-admin/ for * (checked 2026-12-31). (Tried the same day and skipped: ohiowines.org robots.txt disallows
+# ClaudeBot and anthropic-ai, pennsylvaniawine.com answers 403 to our robots.txt request, and virginiawine.org's winery
+# sitemap sits on an S3 host whose robots.txt answers 403 while its /wineries list is built by script.)
+NM_WINE = "https://nmwine.com"
+
+
+def nm_wine():
+    out = {}
+    for u in dict.fromkeys(sitemap(NM_WINE + "/wp-sitemap-posts-winery-1.xml",
+                                   re.escape(NM_WINE) + r"/winery/[a-z0-9-]+/")):
+        page = _try(lambda: fetch(u, 2)) or ""
+        site = re.search(r'<strong><a href="(https?://[^"]+)" target="_blank">', page)
+        t = re.search(r'<h1 class="page-title"[^>]*>(.*?)</h1>', page, re.S)
+        town = re.search(r"<strong>Address:</strong>[^<]*?,\s*([^,<]+), NM", page)
+        if site and t and not SOCIAL.search(site.group(1)) and "nmwine" not in site.group(1):
+            out.setdefault(ub.domain(site.group(1)), {"name": text(t.group(1)), "website": site.group(1),
+                                                      "city": f"{text(town.group(1))}, NM" if town else "NM", "src": u})
+    return list(out.values())
+
+
+MORE20 = {"nm_wine": (nm_wine, "US", "New Mexico Wine Growers Association winery directory")}
+SOURCES.update(MORE20)
+
+
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

@@ -418,7 +418,7 @@ def is_service(brand, url):
     if re.search(r"aesthetic|clinic|salon|barber|botox|filler", text, re.I):
         return True
     return not PRODUCT.search(text)
-GENERIC_TITLE = re.compile(r"^(home|homepage|home page|main home|main page|welcome|index|shop|about|about us|contact|contact us|"
+GENERIC_TITLE = re.compile(r"^(age gate|age verification|home|homepage|home page|main home|main page|welcome|index|shop|about|about us|contact|contact us|"
                            r"official site|official website)\b", re.I)
 
 

@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from londonfood import emails, http, validate  # noqa: E402
 import uk_brands as ub  # noqa: E402
 import uk_cc  # noqa: E402
+import uk_namelist  # noqa: E402  (publisher / trade-body link filter)
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 # name: (seed urls, profile url regex or None (brand links are on the listing), default category)
@@ -435,7 +436,30 @@ SOURCES = {
                                              r"^/member/[a-z0-9-]+/?$", "Beer & cider"),
     "Food from Fife members": ([f"https://foodfromfife.co.uk/wp-json/wp/v2/meet-the-member?per_page=100"], "wp:",
                                "Speciality food"),
+    # 2026-12-30: KD Media drinks awards winners pages (public, robots.txt allows all; each winner links its own
+    # site). Sponsor, supplier and media links on the same pages are dropped by AWARD_SPONSOR below.
+    "Scottish Gin Awards winners": ([f"https://www.scottishginawards.co.uk/sga/winners/winners-{y}"
+                                     for y in range(2017, 2027)], None, "Spirits"),
+    "Scottish Beer Awards winners": ([f"https://www.scottishbeerawards.co.uk/sba/winners/winners-{y}"
+                                      for y in range(2017, 2027)], None, "Beer & cider"),
+    "Scottish Whisky Awards winners": ([f"https://www.scottishwhiskyawards.org.uk/swa/winners/winners-{y}"
+                                        for y in range(2019, 2027)], None, "Spirits"),
 }
+AWARD_SRC = {"Scottish Gin Awards winners", "Scottish Beer Awards winners", "Scottish Whisky Awards winners"}
+# award pages also link their sponsors (banks, lawyers, printers, packaging, glass, casks, logistics, software),
+# the organiser's other awards, trade bodies, media and venues: none of these is a drinks brand
+AWARD_SPONSOR = re.compile(
+    r"kdmedia|awards\.|beer-matters|in-drinks|indrinkscatalyst|mtcmedia|barrprinters|blackadders|blueparrot|"
+    r"brucestevenson|campbelldallas|cara-online|eastern-info|cornexchange|flavourly|foodies|forthports|heyit\.|"
+    r"inspirited|kimia|macfarlanelabels|macroberts|mclarenpackaging|mediaspark|onesquare|orbgroup|orbvm|solenis|"
+    r"solid-liquids|craftsmancompany|tltsolicitors|vetroelite|wolffedesign|avanisolutions|certuss|^close|"
+    r"ekeg|kegstar|konvoykegs|ssvlimited|thompsonhunter|tbas\.scot|anchorpoint|caskandstillmagazine|catalyst-erp|"
+    r"coopersoftware|dailybusiness|dentons|distillerysupplies|dramscotland|erben|glencairn|greatdrams|ha-usedbarrel|"
+    r"^ha\.group|hillebrand|hotelscotland|kuehne-nagel|master-distiller|michaellaird|saverglass|scottgroupltd|"
+    r"scottishnews|shawbrook|^sw\.co\.uk|winter-company|scotchwhiskyexperience|scotlandfoodanddrink|distillers\.scot|"
+    r"ginsociety|^scottishgin\.com|in-whisky|whiskysouls|localheros|rankincork|bensoc|visionevents|geraldos|"
+    r"cromlix|nts\.org|summerhall|google\.|independentstave|ownlabel|bairds-malt|core-beverage|brewersselect|"
+    r"thecitrologist|\.london$", re.I)
 KITCHEN_SRC = {"Bira cookshop suppliers"}
 MIXED = {"Bira cookshop suppliers", "Appetite for Angus members", "British Frozen Food Federation members", "NI Food & Drink Association members", "Caffe Culture Show exhibitors",
          "Chilled Food Association members", "Visit Lancashire business directory", "Visit Worcestershire business directory", "Made in Cumbria",
@@ -679,6 +703,8 @@ def main():
             break
         cands = candidates(name, seeds, prof)
         cands = [c for c in cands if ub.domain(c[0]) not in dom_known and ub.domain(c[0]) not in dom_done]
+        if name in AWARD_SRC:
+            cands = [c for c in cands if not AWARD_SPONSOR.search(ub.domain(c[0]))]
         uniq = {}
         for c in cands:
             uniq.setdefault(ub.domain(c[0]), c)
@@ -694,10 +720,15 @@ def main():
                 dom_done.add(d)
                 if rec["status"] != "ok" or not (rec["uk"] or d.endswith(".uk")):
                     continue
+                # 2026-12-30: publisher / trade-body filter (uk_namelist, Grocery Gazette route): publishers, retailers,
+                # research firms, trade bodies, charities, awards sites and .org/.gov domains are not brand sites
+                if uk_namelist.GG_SKIP_LINK.search(d) or uk_namelist.GG_SKIP_LINK.search(ub.domain(rec["final"])) or \
+                        uk_namelist.GG_NOT_BRAND_PAGE.search(rec.get("title") or ""):
+                    continue
                 kitchen = name in KITCHEN_SRC and ub.COOKWARE.search(d + " " + (label or rec.get("title") or ""))
                 if name in KITCHEN_SRC and not kitchen:
                     continue  # cookshop suppliers also list DIY, garden and pet brands: cookware only
-                if (not prof or name in MIXED) and name not in LIFESTYLE and not kitchen \
+                if (not prof or name in MIXED) and name not in LIFESTYLE and name not in AWARD_SRC and not kitchen \
                         and not is_food(d, label or rec.get("title") or ""):
                     continue  # listing pages also link designers, councils and sponsors; mixed-sector directories
                 srcmap = {}

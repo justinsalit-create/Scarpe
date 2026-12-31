@@ -558,6 +558,77 @@ def destination_hilliard():
 
 SOURCES["destination_hilliard"] = (destination_hilliard, "Destination Hilliard visitor bureau directory")
 
+GCFM_NOT_FOOD = re.compile(r"candle|clothing|apparel|jewel|watercolor|note cards|skin care|soap|woodwork|cutting board|"
+                           r"dog treat|non food|potted plant|succulent|flower pot|\bart\b|resin|^\(?flowers\)?$|"
+                           r"cut flower|\(plants\)", re.I)
+GCFM_NOT_VENUE = re.compile(r"chamber foundation|kona ice", re.I)  # the market's host; a national franchise brand
+GCFM_PLATFORM = re.compile(r"hotplate\.com|etsy\.com|kona-ice\.com|growthzone", re.I)
+
+
+def grove_city_fm():
+    """Grove City Farmers' Market (run by the Grove City Area Chamber of Commerce) "Vendors by Booth" list on
+    gcchamber.org/farmers-market/ (WordPress page; robots.txt allows all). Each line is "<booth> - <name>
+    (<what they sell>)", the name linked to the vendor's own site, Facebook or Instagram where the chamber
+    published one. Non-food vendors (candles, clothing, art, plants ...) are left out. The vendors' home towns are
+    not listed: the merge matches them by website, phone or a unique name; new ones are filed under Grove City,
+    where the market is held."""
+    from londonfood import social
+    pg = get("https://www.gcchamber.org/farmers-market/")
+    i = pg.find("Vendors by Booth")
+    j = pg.find("</article>", i)
+    if i < 0:
+        return []
+    out = []
+    for p in re.findall(r"<p[^>]*>(.*?)</p>", pg[i:j], re.S):
+        m = re.match(r"\s*(?:<[^>]+>\s*)*\d+(?:\s*-\s*\d+)?\s*-\s*(.*)$", p, re.S)
+        if not m:
+            continue
+        body = m.group(1)
+        href = re.search(r'<a href="([^"]+)"', body)
+        text = html_text(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", body)))
+        nm = re.match(r"(.*?)\s*(\(.*\))?\s*$", text)
+        name, desc = nm.group(1).strip(" -|"), (nm.group(2) or "")
+        if not name or GCFM_NOT_FOOD.search(desc) or GCFM_NOT_VENUE.search(name):
+            continue
+        web = ig = fb = em = ""
+        if href:
+            h = href.group(1).strip()
+            if h.lower().startswith("mailto:"):
+                found = emails.extract_emails(h[7:])
+                em = found[0] if found else ""
+            elif "instagram.com" in h:
+                ig = social.canonical_instagram(h) or ""
+            elif "facebook.com" in h:
+                fb = social.canonical_facebook(h) or ""  # share and search links give no page: left blank
+            elif not (SKIP_DOMAINS.search(h) or GCFM_PLATFORM.search(h)):
+                web = re.sub(r"[?#].*$", "", h)
+                web = re.sub(r"^(https?://)([^/]+)", lambda x: (x.group(1) + x.group(2)).lower(), web)
+        d = desc.lower()
+        cat = "Cafe" if re.search(r"coffee|drink|lemonade|boba", d + name.lower()) else \
+            "Bakery" if re.search(r"bak|bread|dessert|cookie|pie|donut|cheesecake|pop tart", d + name.lower()) else \
+            "Food truck" if "truck" in (d + name.lower()) else "Farmers market vendor"
+        out.append({"name": name, "email": em, "website": web, "instagram": ig, "facebook": fb, "phone": "",
+                    "address": "", "city": "Grove City", "category": cat,
+                    "source": "https://www.gcchamber.org/farmers-market/ (Grove City Farmers' Market vendor)"})
+    for e in out:
+        e["name"] = e["name"].replace("\u2019", "'")
+        if dom(e["website"]) == "greatharvestua.com":  # the store's own domain; it opens the franchise's
+            e.update(address="4723 Reed Rd", city="Upper Arlington")  # Upper Arlington store page (4723 Reed Rd)
+    # No home town is listed: when exactly one master venue has the same full name, take its town so the merge can
+    # match the two (a name shared by two or more venues is left alone).
+    rows = list(csv.DictReader(open(os.path.join(OUT, "columbus_claude_master.csv"), newline="")))
+    towns = {}
+    for r in rows:
+        towns.setdefault(norm(r["name"]), set()).add(r["city"])
+    for e in out:
+        t = towns.get(norm(e["name"]), set())
+        if len(norm(e["name"])) >= 6 and len(t) == 1:
+            e["city"] = next(iter(t))
+    return out
+
+
+SOURCES["grove_city_fm"] = (grove_city_fm, "Grove City Farmers' Market vendor list (Grove City Area Chamber)")
+
 
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
