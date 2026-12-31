@@ -220,6 +220,9 @@ class TestSocial(unittest.TestCase):
             "https://www.facebook.com/123456789012")
         self.assertEqual(social.canonical_facebook("https://www.facebook.com/pages/category/Pizza-Place/"), "")
         self.assertEqual(social.canonical_facebook("https://www.facebook.com/category/pizza"), "")
+        self.assertEqual(social.canonical_facebook("https://www.facebook.com/people/Fresh-Mex-142/100089123456789/"),
+                         "https://www.facebook.com/100089123456789")
+        self.assertEqual(social.canonical_facebook("https://www.facebook.com/people/Fresh-Mex-142/"), "")
 
     def test_collect_prefers_instagram_and_uses_social_website(self):
         from londonfood import social

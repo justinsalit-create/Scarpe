@@ -54,6 +54,9 @@ def canonical_facebook(value):
         # /pages/Name/123456 -> the numeric id is the stable handle
         if len(parts) >= 2 and parts[1].isdigit():
             return f"https://www.facebook.com/{parts[1]}"
+    if parts and parts[0].lower() == "people":  # /people/<Name>/<id>/: only the numeric id names the page
+        pid = next((x for x in reversed(parts[1:]) if x.isdigit()), "")
+        return f"https://www.facebook.com/{pid}" if pid else ""
     if parts and parts[0].lower() == "p" and len(parts) >= 2:
         parts = parts[1:]
     if not parts or parts[0].lower() in FB_RESERVED:

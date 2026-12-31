@@ -699,6 +699,143 @@ def greene_cvb():
 SOURCES["greene_cvb"] = (greene_cvb, "Greene County Ohio CVB listing")
 
 
+KNOX_RING_TOWNS = {"mount vernon": "Mount Vernon", "fredericktown": "Fredericktown", "gambier": "Gambier",
+                   "centerburg": "Centerburg", "utica": "Utica"}
+KNOX_TOWNS = {"danville", "howard", "martinsburg", "brinkhaven", "bladensburg", "millwood", "gann", "apple valley",
+              "glenmont", "mt. vernon", "mt vernon", "mount liberty", "democracy", "amity", "palmyra"}
+KNOX_PLATFORM = re.compile(r"visitknoxohio|toasttab|order\.online|doordash|grubhub|ubereats|square\.site|"
+                           r"clover\.com|hotplate|linktr\.ee|business\.site|dinerdashers|food62\.com|heartland\.us|"
+                           r"twistnshakeorder", re.I)
+KNOX_CHAIN = re.compile(r"dominos\.com|papajohns\.com|littlecaesars\.com|donatos\.com|krispykrunchy\.com", re.I)
+KNOX_CHAIN_FB = {"https://www.facebook.com/papajohns"}
+KNOX_NOT_VENUE = re.compile(r"bookstore|nutrition|herbalife", re.I)
+KNOX_GENERIC = {"the", "and", "of", "pizza", "cafe", "coffee", "bar", "grill", "grille", "restaurant", "food", "kitchen",
+                "market", "llc", "ohio", "mount", "vernon", "deli", "pub", "tavern", "house", "shop", "woodfired",
+                "wood", "fired"}
+
+
+def knox_clean(entries):
+    """Second pass over visit_knox entries. Leaves out non-food listings (a college bookstore, nutrition shops);
+    clears ordering platforms and chain head-office pages; clears a website no part of the venue's name appears
+    in (Centerbean Coffee listed with a golf club's site), and one shared by differently named venues (three
+    venues listed with one restaurant group's homepage). Nothing is guessed in their place."""
+    from londonfood import social
+    out = [dict(e) for e in entries if not KNOX_NOT_VENUE.search(e["name"] + " " + e.get("category", ""))]
+    for e in out:
+        e["facebook"] = social.canonical_facebook(e.get("facebook", "")) if e.get("facebook") else ""
+        if e["facebook"] in KNOX_CHAIN_FB:
+            e["facebook"] = ""
+        w = e.get("website", "")
+        if w and (KNOX_PLATFORM.search(w) or KNOX_CHAIN.search(w) or SKIP_DOMAINS.search(w)):
+            e["website"] = ""
+        w = e["website"]
+        if w:
+            flat = norm(w)
+            toks = [t for t in (norm(x) for x in re.split(r"[\s\-/&+()]+", e["name"]))
+                    if len(t) >= 3 and t not in KNOX_GENERIC]
+            if toks and not any(t[:6] in flat for t in toks):
+                e["website"] = ""
+        if re.search(r"ice cream|custard|frozen|scoop|dairy", e["name"], re.I):
+            e["category"] = "Ice cream"
+    by_site = {}
+    for e in out:
+        if e["website"]:
+            by_site.setdefault(dom(e["website"]) + urllib.parse.urlparse(
+                e["website"] if "://" in e["website"] else "http://" + e["website"]).path.rstrip("/"), []).append(e)
+    for group in by_site.values():
+        if len({norm(e["name"])[:5] for e in group}) > 1:
+            for e in group:
+                e["website"] = ""
+    return out
+
+
+def knox_place(page, url):
+    """One visitknoxohio.org place page -> list entry, or None when it is not an Eat & Drink place in Knox County
+    (or the village of Utica, on the Knox line). The page carries the place's record as JSON in its map
+    component's :location attribute: name, address, map point, phone, the venue's own website, Facebook and
+    Instagram as the bureau published them. The bureau's own links and ordering platforms are not taken."""
+    import html as htmlmod
+    from londonfood import social
+    m = re.search(r':location="([^"]*)"', page)
+    if not m:
+        return None
+    try:
+        d = json.loads(htmlmod.unescape(m.group(1)))
+    except ValueError:
+        return None
+    if "eat-drink" not in (d.get("sections") or []) or d.get("status", "published") != "published":
+        return None
+    a = d.get("address_main") or {}
+    town = (a.get("city") or d.get("import_city") or "").strip()
+    tl = town.lower()
+    if tl in ("mt. vernon", "mt vernon"):
+        tl = "mount vernon"
+    if tl in KNOX_RING_TOWNS:
+        city = KNOX_RING_TOWNS[tl]
+    elif tl in KNOX_TOWNS:
+        city = "Rest of Knox County"
+    else:
+        return None
+    web = (d.get("import_url_main") or "").strip()
+    fb = (d.get("import_url_facebook") or "").strip()
+    ig = (d.get("import_url_instagram") or "").strip()
+    em = ""
+    for link in d.get("external_links") or []:
+        u = (link.get("url") or "").strip()
+        if link.get("email") and not em:
+            found = emails.extract_emails(link["email"])
+            em = found[0].lower() if found else ""
+        elif u.lower().startswith("mailto:") and not em:
+            found = emails.extract_emails(u[7:])
+            em = found[0].lower() if found else ""
+        elif "instagram.com" in u and not ig:
+            ig = u
+        elif "facebook.com" in u and not fb:
+            fb = u
+        elif u.startswith("http") and not web and not SKIP_DOMAINS.search(u):
+            web = u
+    if em and "visitknoxohio" in em:
+        em = ""
+    if web and (SKIP_DOMAINS.search(web) or KNOX_PLATFORM.search(web)):
+        web = ""
+    web = re.sub(r"[?#].*$", "", web)
+    ig = social.canonical_instagram(ig) if ig and "visitknoxohio" not in ig.lower() else ""
+    fb = social.canonical_facebook(fb) if fb and "visitknoxohio" not in fb.lower() else ""
+    cats = " ".join(d.get("categories") or []) + " " + (d.get("import_subcategory") or "")
+    category = "Cafe" if "coffee" in cats else "Bakery" if "bakeries" in cats or "bakery" in cats.lower() else \
+        "Bar" if "bars-pubs" in cats else "Pizza" if "pizza" in cats else "Caterers" if "catering" in cats else \
+        "Food truck" if "food-trucks" in cats else "Farmers market" if "farmers-markets" in cats else "Restaurant"
+    name = html_text(d.get("title") or d.get("import_name") or "").strip().replace("\u2019", "'")
+    if not name:
+        return None
+    return {"name": name, "email": em, "website": web, "instagram": ig or "", "facebook": fb or "",
+            "phone": (d.get("phone_number") or d.get("import_phone_main") or "").strip(),
+            "address": (a.get("address_line_1") or "").strip(), "city": city, "category": category,
+            "lat": a.get("latitude"), "lon": a.get("longitude"), "source": url}
+
+
+def visit_knox():
+    """Knox County Convention & Visitors Bureau (visitknoxohio.org, Statamic CMS). robots.txt allows all agents
+    and names no AI agents. The place pages come from the public sitemap.xml (the category lists are drawn by
+    script, so they are not used); each page is fetched once, 2.5 s apart, and read by knox_place()."""
+    sm = get("https://visitknoxohio.org/sitemap.xml", delay=2.5)
+    urls = list(dict.fromkeys(re.findall(r"<loc>(https://visitknoxohio\.org/places/[^<]+)</loc>", sm)))
+    out = []
+    for n, u in enumerate(urls, 1):
+        if n % 100 == 0:
+            print(f"  visit_knox {n}/{len(urls)}: {len(out)} food places", flush=True)
+        try:
+            e = knox_place(get(u, delay=2.5), u)
+        except Exception:  # noqa: BLE001  a page that fails is skipped, not retried around
+            continue
+        if e:
+            out.append(e)
+    return knox_clean(out)
+
+
+SOURCES["visit_knox"] = (visit_knox, "Visit Knox County Ohio (Knox County CVB) place listing")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -734,6 +871,27 @@ def same_place(e, r):
     return not ((se and sr) or (pe and pr))
 
 
+def far_in_bucket(e, r):
+    """True when a list entry and a master row both sit in a "Rest of <county>" bucket but their map points are
+    over ~1 km apart: two branches of one name in different villages (Whit's of Apple Valley and of Danville)."""
+    if not (e.get("city") or "").startswith("Rest of"):
+        return False
+    try:
+        return abs(float(e["lat"]) - float(r["lat"])) > 0.01 or abs(float(e["lon"]) - float(r["lon"])) > 0.01
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+NAME_STOP = {"the", "and", "llc", "inc", "co"}
+
+
+def names_overlap(a, b):
+    """True when two business names share a word of 3+ letters ("The Pub" / "The Bad Apple Pub")."""
+    def words(s):
+        return {w for w in re.findall(r"[a-z0-9]+", (s or "").lower().replace("'", "")) if len(w) >= 3} - NAME_STOP
+    return bool(words(a) & words(b))
+
+
 def merge(only=None):
     mp = os.path.join(OUT, "columbus_claude_master.csv")
     rows = list(csv.DictReader(open(mp, newline="")))
@@ -767,10 +925,17 @@ def merge(only=None):
                     except ValueError:
                         near = False
                     same_street = street_key(e.get("address")) and street_key(e.get("address")) == street_key(r["address"])
-                    if near or same_street or (e.get("city", "").lower() in r["city"].lower() and e.get("city")):
+                    if near or same_street or (e.get("city", "").lower() in r["city"].lower() and e.get("city")
+                                               and not far_in_bucket(e, r)):
                         m = r
                         break
-            m = m or by_phone.get(phone10(e.get("phone")))  # same phone number: the same venue (or chain line)
+            by_ph = False
+            if not m:
+                m = by_phone.get(phone10(e.get("phone")))  # same phone number: the same venue (or chain line)
+                by_ph = bool(m)
+            if m and by_ph and not names_overlap(e["name"], m["name"]):
+                stats["matched"] += 1  # one phone line shared by two named businesses (a food hall's stalls):
+                continue  # the listing is not added again, and nothing of it is put on the other business
             if m:
                 stats["matched"] += 1
                 if em and not m["email"]:

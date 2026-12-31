@@ -1324,6 +1324,64 @@ MORE21 = {"scovie": (scovie, "US", "Scovie Awards winners (fiery foods and barbe
 SOURCES.update(MORE21)
 
 
+# International Chocolate Awards (chocolateawards.com): the post sitemap lists about 170 public results pages
+# (/results/winners/..., national and world competitions 2012-2022). Each prize line links the maker's own site
+# (class="results-link") and gives the maker's country in brackets. robots.txt is "Disallow:" for * (checked
+# 2026-12-31). Results after 2022 sit in the entry system (enter.chocolateawards.com) and are not used.
+ICA_SM = "https://www.chocolateawards.com/post-sitemap.xml"
+ICA_LINK = re.compile(r'<a href="(https?://[^"]+)"[^>]*class="results-link">([^<]+)</a>(?:</span>)?(?:</em>)?'
+                      r'(?:&nbsp;|\s)*\(([^)<]+)\)')
+ICA_CC = {"united kingdom": "UK", "uk": "UK", "england": "UK", "scotland": "UK", "wales": "UK",
+          "northern ireland": "UK", "united states": "US", "usa": "US", "canada": "CA", "australia": "AU",
+          "new zealand": "NZ", "ireland": "IE", "italy": "IT", "spain": "ES", "germany": "DE", "austria": "AT",
+          "peru": "PE", "france": "FR", "belgium": "BE", "japan": "JP", "hungary": "HU", "sweden": "SE",
+          "mexico": "MX", "taiwan": "TW", "denmark": "DK", "ecuador": "EC", "brazil": "BR", "czech republic": "CZ",
+          "switzerland": "CH", "costa rica": "CR", "norway": "NO", "russia": "RU", "nicaragua": "NI",
+          "finland": "FI", "colombia": "CO", "slovakia": "SK", "hong kong": "HK", "guatemala": "GT",
+          "bulgaria": "BG", "south korea": "KR", "india": "IN", "venezuela": "VE", "honduras": "HN",
+          "el salvador": "SV", "israel": "IL", "croatia": "HR", "philippines": "PH", "vietnam": "VN",
+          "thailand": "TH", "malaysia": "MY", "argentina": "AR", "estonia": "EE", "singapore": "SG",
+          "china": "CN", "netherlands": "NL", "madagascar": "MG", "dominican republic": "DO",
+          "trinidad and tobago": "TT", "poland": "PL", "serbia and montenegro": "RS", "serbia": "RS",
+          "panama": "PA", "portugal": "PT", "greece": "GR", "belarus": "BY", "zambia": "ZM", "iceland": "IS",
+          "south africa": "ZA", "united arab emirates": "AE", "uganda": "UG", "slovenia": "SI", "belize": "BZ",
+          "vanuatu": "VU", "tunisia": "TN", "cyprus": "CY", "barbados": "BB", "lithuania": "LT", "malta": "MT",
+          "bolivia": "BO", "kuwait": "KW", "ukraine": "UA", "chile": "CL"}
+
+
+def ica_entries(page, src):
+    out = {}
+    for url, name, country in ICA_LINK.findall(page):
+        if SOCIAL.search(url) or "chocolateawards" in url:
+            continue
+        d = ub.domain(url)
+        if not d:
+            continue
+        c = country.strip().lower()
+        cc = ICA_CC.get(c) or ICA_CC.get(c.split(",")[-1].strip()) or ""
+        root = re.match(r"https?://[^/?#]+", url).group(0) + "/"
+        out.setdefault(d, {"name": text(name), "website": root, "city": "",
+                           "country": cc or country.strip().title(), "src": src})
+    return out
+
+
+def chocolate_awards():
+    sm = fetch(ICA_SM)
+    out = {}
+    for u in re.findall(r"<loc>(https://www\.chocolateawards\.com/results/winners/[^<]+)</loc>", sm):
+        try:
+            page = fetch(u, delay=2)
+        except Exception:  # noqa: BLE001
+            continue
+        for d, e in ica_entries(page, u).items():
+            out.setdefault(d, e)
+    return list(out.values())
+
+
+MORE22 = {"chocolate_awards": (chocolate_awards, "US", "International Chocolate Awards winners and finalists")}
+SOURCES.update(MORE22)
+
+
 
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).

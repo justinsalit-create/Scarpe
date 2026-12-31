@@ -12,6 +12,7 @@ Sources (public HTML, robots.txt allows; no bot checks):
   dorset      Dorset Food & Drink food, drinks and farm listings (sitemaps -> profile -> website)
   happerley   Happerley provenance network brand and producer members (search pages -> profile -> website)
   qguild      Q Guild butcher and corporate members (member sitemaps -> profile -> website)
+  foodmatterslive  Food Matters Live exhibitor brand sitemap (detail page -> "Visit website")
   sfff_sitemap, caffe_culture, lcf_sitemap
               asp.events exhibitor sitemaps: Speciality & Fine Food Fair (full pool), Caffe Culture Show, London
               Coffee Festival (sitemap -> detail page -> "Visit website")
@@ -98,6 +99,33 @@ def asp_sitemap(base, skip_slugs=()):
         if m:
             out.append({"name": name, "website": html.unescape(m.group(1) or m.group(2)), "src": f"{base}/exhibitors/{s}"})
         time.sleep(1)
+    return out
+
+
+def asp_section_sitemaps(base, sections):
+    """Same platform, other entity sitemaps (e.g. Food Matters Live publishes its exhibitors as /brand/<slug> and
+    /partner/<slug>, each listed in /sitemap.xml). Detail pages carry the same 'Visit website' button."""
+    out, seen = [], set()
+    for sec in sections:
+        try:
+            xml = fetch(f"{base}/__media/sitemap_{sec}.xml")
+        except Exception:  # noqa: BLE001
+            continue
+        for path in re.findall(r"<loc>\s*" + re.escape(base) + r"/([a-z0-9-]+/[a-z0-9-]+)\s*</loc>", xml):
+            if path in seen or path.endswith("-logo"):
+                continue
+            seen.add(path)
+            try:
+                page = fetch(f"{base}/{path}")
+            except Exception:  # noqa: BLE001
+                continue
+            m = WEB.search(page)
+            t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+            name = html.unescape(re.sub(r"<[^>]+>", "", t.group(1))).strip() if t else \
+                path.rsplit("/", 1)[1].replace("-", " ").title()
+            if m:
+                out.append({"name": name, "website": html.unescape(m.group(1) or m.group(2)), "src": f"{base}/{path}"})
+            time.sleep(1)
     return out
 
 
@@ -694,6 +722,13 @@ SOURCES["sfff_sitemap"] = (lambda: asp_sitemap("https://www.specialityandfinefoo
 SOURCES["caffe_culture"] = (lambda: asp_sitemap("https://www.caffecultureshow.com"), "Caffe Culture Show exhibitors")
 SOURCES["lcf_sitemap"] = (lambda: asp_sitemap("https://www.londoncoffeefestival.com"),
                           "London Coffee Festival exhibitors (full exhibitor sitemap)")
+# 2026-12-31: Food Matters Live (ExCeL London food and drink trade show; robots.txt disallows only /themes/ and
+# /sites/). Exhibitor brands are in its brand sitemap (about 300 /brand/<slug> pages, each with a "Visit website"
+# button). The partner, NPD-zone and sponsor sitemaps were sampled: their pages carry no website button, so they
+# are not walked. Many brands are ingredient suppliers, consultancies and trade bodies: check() keeps food and
+# drink sites, and every row is hand-checked.
+SOURCES["foodmatterslive"] = (lambda: asp_section_sitemaps("https://foodmatterslive.com", ("brand",)),
+                              "Food Matters Live exhibitor brands")
 
 
 def check(entry):
