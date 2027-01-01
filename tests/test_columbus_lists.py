@@ -280,5 +280,44 @@ class SameStreetNameStart(unittest.TestCase):
         self.assertEqual(got[2]["email"], "antonio.escamilla46@gmail.com")
 
 
+def _gahanna_page(name="Nostalgia Brewing", addr="81 Mill St Suite 150, Gahanna, OH  43230",
+                  map_href="https://g.page/NostalgiaBrewing?share", extra=""):
+    return ('<script type="application/ld+json">{"@type": "LocalBusiness", "name": "Visit Gahanna",'
+            ' "telephone": "(614) 418-9114"}</script>'
+            '<ul class="breadcrumbs-custom-path"><li>Destinations</li></ul>'
+            f'<h3>{name}</h3><div>About us.</div>'
+            '<span class="icon"><i class="fa fa-map-marker"></i></span>'
+            f'<h4><a href="{map_href}" target="_blank">{addr}</a></h4>'
+            '<i class="fa fa-phone"></i><h4><a href="tel:6149347039">614-934-7039</a></h4>'
+            f'{extra}<div>Explore Further</div>'
+            '<footer><a href="mailto:info@visitgahanna.com">x</a><a href="https://www.facebook.com/VisitGahanna">f</a>'
+            '</footer>')
+
+
+class VisitGahanna(unittest.TestCase):
+    def test_listing_box_not_bureau_schema(self):
+        e = cl.gahanna_place(_gahanna_page(extra='<a href="mailto:info@nostalgiabrewing.com">info@nostalgiabrewing.com'
+                                                 '</a><a href="https://www.nostalgiabrewing.com/" target="_blank">'
+                                                 'View Website</a>'), "u", "Brewery")
+        self.assertEqual((e["name"], e["city"], e["address"], e["phone"], e["email"], e["website"], e["category"]),
+                         ("Nostalgia Brewing", "Gahanna", "81 Mill St Suite 150", "6149347039",
+                          "info@nostalgiabrewing.com", "https://www.nostalgiabrewing.com/", "Brewery"))
+        self.assertEqual(e["facebook"], "")
+
+    def test_town_from_address_and_goo_gl_link(self):
+        e = cl.gahanna_place(_gahanna_page(addr="4640 Wyandotte Dr., Columbus, OH  43230",
+                                           map_href="https://goo.gl/maps/abc"), "u")
+        self.assertEqual(e["city"], "Columbus")
+        self.assertIsNone(cl.gahanna_place(_gahanna_page(addr="1 Main St, Nowhereville, OH 43000"), "u"))
+
+    def test_branch_suffix_chain_site_and_non_venue(self):
+        e = cl.gahanna_place(_gahanna_page(name="United Dairy Farmers - Cherry Bottom Rd.",
+                                           extra='<a href="https://www.udfinc.com/" target="_blank">View Website</a>'),
+                             "u")
+        self.assertEqual((e["name"], e["website"]), ("United Dairy Farmers", ""))
+        self.assertIsNone(cl.gahanna_place(_gahanna_page(name="Simple Times Mixers"), "u"))
+        self.assertIsNone(cl.gahanna_place("<html>no listing</html>", "u"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1097,6 +1097,91 @@ def madison_chamber():
 SOURCES["madison_chamber"] = (madison_chamber, "Madison County Chamber of Commerce directory")
 
 
+GAHANNA_BASE = "https://www.visitgahanna.com"
+GAHANNA_CATS = {"Breweries-Distilleries-57": "Brewery", "Coffee-Shops-Bakeries-13": "Cafe", "Desserts-82": "Dessert",
+                "Pizza-67": "Pizza", "Restaurants-14": "Restaurant", "Hometown-Flavor-36": "Restaurant",
+                "Herbal-Cocktail-Trail-52": "Bar"}
+GAHANNA_NOT_VENUE = re.compile(r"mixers\b", re.I)  # Simple Times Mixers: a cocktail-mixer maker, not a venue
+# a chain's head-office site is not the branch's own (cleared, not guessed)
+GAHANNA_CHAIN = re.compile(r"baskinrobbins\.com|dairyqueen\.com|coldstonecreamery\.com|citybbq\.com|modpizza\.com|"
+                           r"mypiada\.com|nothingbundtcakes\.com|udfinc\.com|ritasice\.com|graeters\.com", re.I)
+
+
+def gahanna_place(page, url, category=""):
+    """One visitgahanna.com destination page -> list entry, or None. The page's own schema.org block is the
+    bureau's (name "Visit Gahanna", 110 Mill Street), so it is never read; the listing is the <h3> name after
+    the breadcrumb, then the address (map link text), phone (tel: link) and the "View Website" button. The town
+    is read from the address and must be a sweep town (Gahanna, Columbus, ...); the bureau's own site, social
+    pages and email are never taken; a mailto: link in the listing box is the email the venue gave the bureau.
+    A " - <street>" branch suffix is cut from the name ("United Dairy Farmers -
+    Cherry Bottom Rd.")."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_sweep as cs
+    i = page.find("breadcrumbs-custom-path")
+    j = page.find("Explore Further", i)
+    if i < 0 or j < 0:
+        return None
+    block = page[i:j]
+    m = re.search(r"<h3[^>]*>(.*?)</h3>", block, re.S)
+    if not m:
+        return None
+    name = html_text(re.sub(r"<[^>]+>", "", m.group(1))).strip().replace("\u2019", "'")
+    name = re.sub(r"\s+-\s+[^-]*\b(Rd|St|Ave|Road|Street|Avenue|Blvd|Pike)\.?$", "", name, flags=re.I).strip()
+    if not name or name.lower() == "visit gahanna" or GAHANNA_NOT_VENUE.search(name):
+        return None
+    k = block.find("fa-map-marker")  # the address is the link text in the map-marker box (goo.gl or g.page)
+    am = re.search(r'<a href="[^"]*"[^>]*>(.*?)</a>', block[k:], re.S) if k >= 0 else None
+    addr = html_text(re.sub(r"<[^>]+>", "", am.group(1))).strip() if am else ""
+    parts = [p.strip() for p in addr.split(",") if p.strip()]
+    if len(parts) < 3:
+        return None
+    street, town = ", ".join(parts[:-2]), parts[-2]
+    towns = {t.lower(): t for t in cs.TOWNS if cs.TOWNS[t]}
+    city = towns.get(town.lower())
+    if not city:
+        return None
+    pm = re.search(r'href="tel:([^"]+)"', block)
+    wm = re.search(r'<a href="(https?://[^"]+)"[^>]*>\s*View Website\s*</a>', block, re.I)
+    web = wm.group(1).strip() if wm else ""
+    if web and ("visitgahanna" in web or SKIP_DOMAINS.search(web) or GAHANNA_CHAIN.search(web)):
+        web = ""
+    found = emails.extract_emails(" ".join(re.findall(r'href="mailto:([^"?]+)', block)))
+    em = next((x.lower() for x in found if "visitgahanna" not in x.lower()), "")
+    return {"name": name, "email": em, "website": web, "instagram": "", "facebook": "",
+            "phone": pm.group(1).strip() if pm else "", "address": street, "city": city,
+            "category": category or "Restaurant", "lat": None, "lon": None, "source": url}
+
+
+def visit_gahanna():
+    """Visit Gahanna (the Gahanna Convention & Visitors Bureau, visitgahanna.com). There is no robots.txt (the
+    path returns the home page), the pages carry robots "index, follow", and no AI or training restriction is
+    published. The Dine & Drink page and its category pages list the destination pages; each is fetched once,
+    2.5 s apart, read by gahanna_place(), then the hh_clean() second pass."""
+    links = {}
+    for slug, cat in [("", "")] + list(GAHANNA_CATS.items()):
+        u = f"{GAHANNA_BASE}/Explore/Locations/{slug}/" if slug else f"{GAHANNA_BASE}/Explore/Dining/"
+        try:
+            pg = get(u, delay=2.5)
+        except Exception:  # noqa: BLE001
+            continue
+        for h in re.findall(r'href="(/Explore/Destinations/[^"]+/)"', pg):
+            if not links.get(h):  # the first category a page is listed under
+                links[h] = cat
+    out = []
+    for h, cat in links.items():
+        u = GAHANNA_BASE + h
+        try:
+            e = gahanna_place(get(u, delay=2.5), u, cat)
+        except Exception:  # noqa: BLE001
+            continue
+        if e:
+            out.append(e)
+    return hh_clean(out)
+
+
+SOURCES["visit_gahanna"] = (visit_gahanna, "Visit Gahanna (Gahanna CVB) Dine & Drink listing")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -1113,7 +1198,12 @@ def phone10(p):
 
 def street_key(a):
     """House number + first street word ("945 King Ave, Columbus" -> "945king"), to match one venue whose two
-    listings name different towns (Grandview Heights addresses are often written as Columbus)."""
+    listings name different towns (Grandview Heights addresses are often written as Columbus). A numbered state
+    or US route is one key however it is written ("7340 OH-161" and "7340 State Route 161 W" -> "7340route161")."""
+    r = re.match(r"\s*(\d+)\s+(?:(?:[NSEW]|North|South|East|West)\.?\s+)?(?:State\s+(?:Route|Rte|Road|Rd|Highway|Hwy)|"
+                 r"S\.?R\.?|OH|Ohio|US|U\.S\.|Route|Rte)[\s-]*(\d+)\b", a or "", re.I)
+    if r:
+        return f"{r.group(1)}route{r.group(2)}"
     m = re.match(r"\s*(\d+)\s+(?:(?:[NSEW]|North|South|East|West)\.?\s+)?([A-Za-z0-9]+)", a or "")
     return (m.group(1) + m.group(2).lower()) if m else ""
 

@@ -13,6 +13,10 @@ Source lists (public pages, robots.txt respected):
   planet_organic  Retail range reviews: Planet Organic "new in" food and drink, vegan and keto collections and its
            London brands collection (brand names from the product cards; robots.txt allows /collections/,
            checked 2026-12-31). planet_organic_all: page 1 of every other public collection (non-food ones skipped).
+  cotswold_fayre  Retail range reviews: Cotswold Fayre (UK speciality food wholesaler to farm shops and delis) brand
+           range, its public Brands and New Brands pages (brand names from the A-Z links and the new-brand cards;
+           Shopify storefront, robots.txt allows /pages/ and /collections/, checked 2027-01-01). Non-food brands
+           (tissue, plastic-free household, dog treats) and the wholesaler itself are left out.
 
 A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
@@ -276,6 +280,43 @@ def planet_organic_all():
     return [e for e in planet_organic(colls, max_pages=1) if e["slug"] not in done]
 
 
+CF = "https://www.cotswold-fayre.co.uk"
+# non-food brands in the range (tissue and household, dog treats) and the wholesaler's own name
+CF_SKIP = re.compile(r"cotswold fayre|adios plastic|who gives a crap|cheeky panda|for dogs|\bdog\b|gozney|love ?cocoa|"
+                     r"booja", re.I)
+
+
+def cotswold_fayre_names(pages):
+    """[(page url, html)] -> brand entries: the A-Z list links (<a href="/collections/x">Name</a>) and the new-brand
+    collection cards (card link, then the logo's alt text naming the brand)."""
+    out = {}
+    for url, page in pages:
+        pairs = re.findall(r'<a href="/collections/([a-z0-9-]+)">([^<]{2,60})</a>', page)
+        pairs += re.findall(r'href="/collections/([a-z0-9-]+)"\s*class="collection-card__wrapper[^>]*>.*?alt="([^"]{2,60})"',
+                            page, re.S)
+        for handle, name in pairs:
+            name = re.sub(r"\s+", " ", html.unescape(name)).strip()
+            if not name or CF_SKIP.search(name) or CF_SKIP.search(handle.replace("-", " ")):
+                continue
+            slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            if len(slug) >= 3:
+                out.setdefault(slug, {"name": name, "slug": "cf-" + slug, "src": url})
+    return list(out.values())
+
+
+def cotswold_fayre():
+    """Retail range reviews: the brands Cotswold Fayre stocks (Brands A-Z) and has newly taken on (New Brands)."""
+    pages = []
+    for p in ("new-brands", "brands"):
+        url = f"{CF}/pages/{p}"
+        try:
+            pages.append((url, fetch(url)))
+        except Exception:  # noqa: BLE001
+            continue
+        time.sleep(1)
+    return cotswold_fayre_names(pages)
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -336,7 +377,8 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "taste_london": (taste_london, "Taste of London artisan producers"),
            "wba": (world_bread_awards, "World Bread Awards winners and runners-up"),
            "planet_organic": (planet_organic, "Retail range reviews: Planet Organic new-in food and drink and London brands"),
-           "planet_organic_all": (planet_organic_all, "Retail range reviews: Planet Organic food and drink range")}
+           "planet_organic_all": (planet_organic_all, "Retail range reviews: Planet Organic food and drink range"),
+           "cotswold_fayre": (cotswold_fayre, "Retail range reviews: Cotswold Fayre wholesale brand range and new brands")}
 
 
 def page_name(entry):
@@ -358,7 +400,14 @@ def domain_ok(site, name):
 NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth)|shampoo", re.I)
 
 
-def find(name, dns):
+# 2027-01-01: retail and wholesale ranges list product brands, so a name lookup that lands on a cafe, pub kitchen or
+# restaurant of the same name is the wrong business (Cotswold Fayre "Miller's" crackers matched The Miller's Kitchen
+# cafe; "Proper" crisps matched Proper Kitchen at a brewery).
+RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre"}
+RANGE_VENUE = re.compile(gtm_wdc.VENUE.pattern + r"|\b(?:menus?|private hire|opening hours|wood-fired)\b", re.I)
+
+
+def find(name, dns, brands_only=False):
     for d in discover.candidates(name, "")[:16]:
         if not dns.exists(d):
             continue
@@ -373,6 +422,8 @@ def find(name, dns):
         if emails.is_aggregator(final) or not domain_ok(final, name):
             continue
         summ = gtm_wdc.page_summary(page)
+        if brands_only and RANGE_VENUE.search(summ):
+            continue
         if uk_ipo.NOT_BRAND.search(summ) or gtm_wdc.NOT_FOOD_PAGE.search(summ) or NAME_NOT_FOOD.search(summ) or \
                 not uk_ipo.food_site(
                 summ + " " + emails.visible_text(page), ub.domain(final).split(".")[0]):
@@ -416,7 +467,7 @@ def main():
 
     def work(e):
         name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
-                                       "planet_organic", "planet_organic_all") else page_name(e)
+                                       "planet_organic", "planet_organic_all", "cotswold_fayre") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:
@@ -426,7 +477,7 @@ def main():
             site = check_site(listed, article=True) if listed else ""
             e["linked"] = bool(site)
             if not site and name:
-                site = find(name, dns)
+                site = find(name, dns, a.source in RANGE_SOURCES)
             if site and not name:
                 name = ub.domain(site).split(".")[0].replace("-", " ").title()
         elif e.get("detail"):  # the list links the member's own site
@@ -436,7 +487,7 @@ def main():
                 listed = ""
             site = check_site(listed) if listed else ""
         else:
-            site = find(name, dns)
+            site = find(name, dns, a.source in RANGE_SOURCES)
         return e, name, site, (ub.crawl(site) if site else None)
 
     with cf.ThreadPoolExecutor(a.workers) as ex:

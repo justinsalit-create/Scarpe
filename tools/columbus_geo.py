@@ -518,6 +518,7 @@ class Master:
         import columbus_lists as cl
         self.cl, self.rows = cl, rows
         self.by_email, self.by_page, self.by_dom, self.by_phone, self.by_key, self.by_cell = {}, {}, {}, {}, {}, {}
+        self.by_street = {}
         for r in rows:
             self.index(r)
 
@@ -533,6 +534,8 @@ class Master:
         if cl.phone10(r["phone"]):
             self.by_phone.setdefault(cl.phone10(r["phone"]), []).append(r)
         self.by_key.setdefault(fold(r["name"]), []).append(r)
+        if cl.street_key(r.get("address")):  # same street address in the same town (a row with no map point)
+            self.by_street.setdefault((cl.street_key(r["address"]), r["city"]), []).append(r)
         la, lo = _f(r.get("lat")), _f(r.get("lon"))
         if la is not None and lo is not None:
             self.by_cell.setdefault(h3.latlng_to_cell(la, lo, RES_FINE), []).append(r)
@@ -559,8 +562,9 @@ class Master:
         import h3
         cl = self.cl
 
-        def ok_name(r):
-            return cl.names_overlap(e["name"], r["name"]) or bool(name_relation(e["name"], r["name"]))
+        def ok_name(r):  # a similar name, and not plainly another branch (two different house numbers)
+            return (cl.names_overlap(e["name"], r["name"]) or bool(name_relation(e["name"], r["name"]))) \
+                and not house_conflict(e, r)
 
         for em in e["emails"]:
             rs = self.by_email.get(em, [])
@@ -585,6 +589,8 @@ class Master:
         if rs and not any(ok_name(r) for r in rs):
             return "ambiguous", rs[0]  # a shared line (food-hall stalls): nothing put on the other business
         cands = list(self.by_key.get(fold(e["name"]), []))
+        cands += [r for r in self.by_street.get((cl.street_key(e.get("address")), e["city"]), [])
+                  if not any(r is x for x in cands)]  # "City Barbeque" / "City Barbeque (Gahanna)", 108 S Stygler
         c8 = h3.latlng_to_cell(e["lat"], e["lon"], RES_FINE)
         cands += [r for c in h3.grid_disk(c8, 2) for r in self.by_cell.get(c, []) if not any(r is x for x in cands)]
         ambiguous = None
@@ -631,6 +637,24 @@ def _social(c, kind):
     return s
 
 
+def _house(a):
+    m = re.match(r"\s*(\d+)\b", a or "")
+    return m.group(1) if m else ""
+
+
+def house_conflict(e, r):
+    """True when both addresses start with a house number and the numbers differ: two branches that share a
+    website, mailbox or phone line (Qamaria Coffee at 6181 Sawmill Rd and at 8911 S Old State Rd)."""
+    a, b = _house(e.get("address")), _house(r.get("address"))
+    return bool(a and b and a != b)
+
+
+def same_street(e, r):
+    import columbus_lists as cl
+    k = cl.street_key(e.get("address"))
+    return bool(k and k == cl.street_key(r.get("address")))
+
+
 def fill(r, c, mx, st):
     """Blank fields of a matched master row from the cluster; never overwrites what the row has."""
     import columbus_sweep as cs
@@ -658,8 +682,8 @@ def fill(r, c, mx, st):
             if v:
                 r[k] = v
                 add.append(k)
-    if not r.get("lat") and c.get("lat"):
-        r["lat"], r["lon"] = c["lat"], c["lon"]
+    if not r.get("lat") and c.get("lat") and (c.get("city") == r["city"] or same_street(c, r)):
+        r["lat"], r["lon"] = c["lat"], c["lon"]  # never a map point in another town (a vendor's market stall)
     for k in add:
         st[k] += 1
     if add:

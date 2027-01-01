@@ -1533,6 +1533,47 @@ MORE25 = {"cooc_members": (cooc_members, "US", "California Olive Oil Council mem
 SOURCES.update(MORE25)
 
 
+# The Detox Project "Glyphosate Residue Free" certified products list (a certification directory). One public
+# table: each row gives the brand, its own website (linked from the brand name), the certified products and a
+# category. Supplements, extracts, CBD / hemp tinctures and cosmetic oils are not food brands and are skipped.
+# robots.txt allows / for * (only /feed/, /wp-admin/, /wp-includes/ disallowed; no ClaudeBot or anthropic-ai
+# lines; checked 2027-01-01). Brands listed under a New Zealand "Manuka" honey name keep a .com site, so the
+# country is also NZ when the name says NZ / New Zealand. The country is read from the brand's own domain (.co.uk -> UK, .ca -> CA ...),
+# else US. Bee Better Certified (403) was checked first and skipped.
+DETOX_URL = "https://detoxproject.org/certification/glyphosate-residue-free/certified-products/"
+DETOX_SKIP = re.compile(r"supplement|extract|\bcbd\b|tincture|ashwagandha|probiotic|seed oil|creatine|whey|"
+                        r"serum|skin|^\s*creams?\s*$", re.I)  # "Cream" alone is skincare (Tzo Natural, round 429)
+TLD_CC = {"uk": "UK", "ca": "CA", "au": "AU", "nz": "NZ", "ie": "IE", "de": "DE", "it": "IT", "fr": "FR",
+          "es": "ES", "nl": "NL", "gr": "GR", "ch": "CH", "at": "AT", "be": "BE", "dk": "DK", "se": "SE",
+          "pt": "PT", "il": "IL", "in": "IN", "za": "ZA", "mx": "MX", "br": "BR", "jp": "JP"}
+
+
+def detox_rows(page, src=DETOX_URL):
+    out = {}
+    for r in re.findall(r'<tr class="row-\d+">(.*?)</tr>', page, re.S):
+        m = re.search(r'<h2>.*?<a href="(https?://[^"]+)"[^>]*>(.*?)</a>', r, re.S)
+        cat = re.search(r'<td class="column-3">(.*?)</td>', r, re.S)
+        cat = text(cat.group(1)) if cat else ""
+        if not m or DETOX_SKIP.search(cat) or SOCIAL.search(m.group(1)) or "detoxproject" in m.group(1):
+            continue
+        root = re.match(r"https?://[^/?#]+", m.group(1)).group(0).lower() + "/"
+        d = ub.domain(root)
+        if not d:
+            continue
+        out.setdefault(d, {"name": text(m.group(2)), "website": root, "city": "",
+                           "country": TLD_CC.get(d.rsplit(".", 1)[-1]) or
+                           ("NZ" if re.search(r"\bnz\b|new zealand", text(r), re.I) else "US"), "src": src})
+    return list(out.values())
+
+
+def detox_project():
+    return detox_rows(fetch(DETOX_URL, delay=2))
+
+
+MORE26 = {"detox_project": (detox_project, "US", "The Detox Project Glyphosate Residue Free certified brands")}
+SOURCES.update(MORE26)
+
+
 
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).

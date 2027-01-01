@@ -48,6 +48,53 @@ class SubstringGuard(unittest.TestCase):
              "address": "", "website": "", "emails": []}
         self.assertEqual(g.Master(rows).match(e)[0], None)
 
+    def test_same_phone_and_route_written_two_ways_matches_across_buckets(self):
+        # Agape (Plain City row, no map point) and OSM's "Agap\u00e9 Mediterranean" in Rest of Union County: one venue
+        rows = [{"name": "Agape", "email": "", "other_emails": "", "website": "", "phone": "(614) 602-1871",
+                 "address": "7340 State Route 161 W, Plain City, OH 43064", "city": "Plain City", "lat": "",
+                 "lon": ""}]
+        e = {"name": "Agap\u00e9 Mediterranean", "city": "Rest of Union County", "lat": 40.08, "lon": -83.21,
+             "phone": "(614) 602-1871", "address": "7340 OH-161", "website": "", "emails": []}
+        self.assertEqual(g.Master(rows).match(e)[0], "match")
+        self.assertNotEqual(g.Master(rows).match(dict(e, address="7340 OH-33"))[0], "match")
+
+    def test_shared_site_and_phone_with_other_house_number_is_not_merged(self):
+        # a health-inspection row for the Lewis Center cafe carried the Dublin store's order page and phone
+        rows = [{"name": "Qamaria Yemeni Coffee", "email": "", "other_emails": "",
+                 "website": "https://order.qamariacoffee.com/order/dublin-oh", "phone": "(380) 218-4524",
+                 "address": "8911 S OLD STATE RD, Lewis Center, OH 43035", "city": "Lewis Center", "lat": "",
+                 "lon": ""}]
+        e = {"name": "Qamaria Yemeni Coffee Co", "city": "Columbus", "lat": 40.0934, "lon": -83.0923,
+             "phone": "+1-380-218-4524", "address": "6181 Sawmill Road, Columbus",
+             "website": "https://order.qamariacoffee.com/order/dublin-oh", "emails": []}
+        self.assertNotEqual(g.Master(rows).match(e)[0], "match")
+        self.assertEqual(g.Master(rows).match(dict(e, address="8911 South Old State Road"))[0], "match")
+
+    def test_same_street_same_town_row_without_map_point_matches(self):
+        rows = [{"name": "City Barbeque (Gahanna)", "email": "", "other_emails": "", "website": "",
+                 "phone": "(614) 583-0999", "address": "108 S Stygler Rd, Gahanna, OH 43230", "city": "Gahanna",
+                 "lat": "", "lon": ""}]
+        e = {"name": "City Barbeque", "city": "Gahanna", "lat": 40.0178, "lon": -82.8902, "phone": "(614) 416-8890",
+             "address": "108 S Stygler Rd, Gahanna", "website": "https://www.citybbq.com/location/Gahanna",
+             "emails": []}
+        self.assertEqual(g.Master(rows).match(e)[0], "match")
+        self.assertIsNone(g.Master(rows).match(dict(e, city="Columbus"))[0])
+
+    def test_fill_keeps_map_point_in_the_rows_town(self):
+        class MX:
+            def ok(self, *_):
+                return True
+        st = {k: 0 for k in ("email", "website", "phone", "instagram", "facebook")}
+        r = {"name": "Olivia's Kitchens", "email": "x@oliviaskitchens.com", "website": "https://www.oliviaskitchens.com/",
+             "phone": "1", "instagram": "i", "facebook": "f", "city": "Galena", "address": "galena, OH", "lat": "",
+             "lon": "", "source": "s", "form_status": "", "contact_form_url": ""}
+        c = {"name": "Olivia's Kitchens", "city": "Columbus", "address": "800 North High Street", "lat": 39.97,
+             "lon": -83.0, "website": "", "emails": [], "phone": "", "srcs": ["osm"], "recs": []}
+        g.fill(r, c, MX(), st)
+        self.assertEqual(r["lat"], "")
+        g.fill(r, dict(c, city="Galena"), MX(), st)
+        self.assertEqual(r["lat"], 39.97)
+
 
 class Ledger(unittest.TestCase):
     def test_unsearched_first_then_oldest(self):
