@@ -261,7 +261,9 @@ def known():
         try:
             for r in csv.DictReader(open(f, encoding="utf-8", errors="replace")):
                 for k, v in r.items():
-                    v = urllib.parse.unquote(v or "").strip().lower()
+                    if not isinstance(v, str):  # a row with extra fields (file mid-write) puts a list under None
+                        continue
+                    v = urllib.parse.unquote(v).strip().lower()
                     if k and "email" in k.lower():
                         em.update(x.strip() for x in v.split(";") if "@" in x)
                     elif k and k.lower() in ("website", "domain", "site"):

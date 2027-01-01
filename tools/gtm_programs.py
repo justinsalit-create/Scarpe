@@ -1630,6 +1630,52 @@ MORE27 = {"clean_label": (clean_label, "US", "Clean Label Project certified bran
 SOURCES.update(MORE27)
 
 
+# Choose Iowa (chooseiowa.com, the Iowa Department of Agriculture's state "grown / made in Iowa" brand program).
+# The public sitemap lists every member profile at the site root (chooseiowa.com/<slug>); each profile names the
+# member in the page <h1>, gives a "Business Classification" list, the town in the mailing address and the
+# member's own site as the "Visit Website" button (field-link). Members are kept only when a classification says
+# they make or grow food or drink (farms/growers, orchards, dairies, meat lockers, CSAs, bakeries, breweries,
+# cideries, distilleries, wineries); farmers markets, food hubs, restaurants, retail, flowers, nurseries, fibers
+# and holiday greens alone are skipped. News and grant pages in the sitemap carry no field-link and drop out.
+# robots.txt (Drupal default) allows member pages for * (only /profiles/ core files, /admin/, /search/, /user/
+# and similar disallowed; no ClaudeBot or anthropic-ai lines, no Content-Signal; checked 2027-01-01). Emails come
+# from the member's own site, never from the profile's contact block. Checked first the same day and skipped:
+# ketocertified.com (the same Paleo Foundation registry as paleo_certified), hfsaa.org (robots names ClaudeBot
+# and anthropic-ai), ohioproud.org (no robots.txt, 404 page), certifiedny.com (robots.txt 404).
+CHOOSE_IOWA = "https://www.chooseiowa.com"
+CI_KEEP = {"farms/growers", "orchard", "dairies", "meat lockers", "community supported agriculture (csas)",
+           "bakeries", "breweries", "cideries", "distilleries", "wineries"}
+
+
+def choose_iowa_entry(page, src):
+    n = re.search(r'<h1><span class="field field--name-title[^"]*">(.*?)</span>', page, re.S)
+    m = re.search(r'field--name-field-link\b[^>]*>\s*<a href="(https?://[^"]+)"', page)
+    if not n or not m or SOCIAL.search(m.group(1)) or "chooseiowa" in m.group(1) or not ub.domain(m.group(1)):
+        return None
+    i = page.find("field--name-field-profile-categories")
+    block = page[i:i + 3000].split("field--name-field-", 2)[1] if i >= 0 else ""  # up to the next field
+    cats = {text(x).lower() for x in re.findall(r'<div class="field__item">(.*?)</div>', block, re.S)}
+    if not cats & CI_KEEP:
+        return None
+    town = re.search(r'<span class="locality">(.*?)</span>', page)
+    root = re.match(r"https?://[^/?#]+", m.group(1)).group(0).lower() + "/"
+    return {"name": text(n.group(1)), "website": root, "city": text(town.group(1)) if town else "",
+            "country": "US", "src": src}
+
+
+def choose_iowa():
+    out = {}
+    for u in dict.fromkeys(sitemap(CHOOSE_IOWA + "/sitemap.xml", re.escape(CHOOSE_IOWA) + r"/[A-Za-z0-9-]+")):
+        e = choose_iowa_entry(_try(lambda: fetch(u, delay=2)) or "", u)
+        if e:
+            out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE28 = {"choose_iowa": (choose_iowa, "US", "Choose Iowa state program members (Iowa Department of Agriculture)")}
+SOURCES.update(MORE28)
+
+
 
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).

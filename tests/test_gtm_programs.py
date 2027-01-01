@@ -86,5 +86,49 @@ class CleanLabelTest(unittest.TestCase):
         self.assertIn("clean_label", g.SOURCES)
 
 
+def ci_page(name, site, cats, town="Donnellson"):
+    items = "".join(f'<div class="field__item">{c}</div>' for c in cats)
+    link = (f'<div class="field field--name-field-link field--type-link field--label-hidden field__item">'
+            f'<a href="{site}" class="btn btn-success">Visit Website</a></div>') if site else ""
+    return (f'<h1><span class="field field--name-title field--type-string field--label-hidden">{name}</span></h1>'
+            f'<p class="address"><span class="locality">{town}</span>, IA</p>{link}'
+            f'<div class="field field--name-field-profile-categories field--type-entity-reference '
+            f'field--label-above"><div class="field__label">Business Classification</div>'
+            f'<div class="field__items">{items}</div>\n</div>\n</div>')
+
+
+class ChooseIowaTest(unittest.TestCase):
+    def test_keeps_food_makers(self):
+        e = g.choose_iowa_entry(ci_page("Harvestville Farm", "https://www.HarvestvilleFarm.com/shop",
+                                        ["Agritourism", "Farms/Growers", "Farm Store"]), "u")
+        self.assertEqual(e["website"], "https://www.harvestvillefarm.com/")
+        self.assertEqual((e["name"], e["city"], e["country"]), ("Harvestville Farm", "Donnellson", "US"))
+        self.assertIsNotNone(g.choose_iowa_entry(ci_page("Brew", "https://brew.com", ["Breweries"]), "u"))
+
+    def test_skips_non_makers_and_missing_sites(self):
+        for cats in (["Restaurants"], ["Farmers Markets"], ["Flowers", "Greenhouse/Nursery"], ["Retail"], []):
+            self.assertIsNone(g.choose_iowa_entry(ci_page("X", "https://x.com/", cats), "u"), cats)
+        self.assertIsNone(g.choose_iowa_entry(ci_page("X", "", ["Wineries"]), "u"))
+        self.assertIsNone(g.choose_iowa_entry(ci_page("X", "https://www.facebook.com/x", ["Wineries"]), "u"))
+
+    def test_registered_more28(self):
+        self.assertIn("choose_iowa", g.SOURCES)
+
+
+class KnownExtraFieldsTest(unittest.TestCase):
+    def test_row_with_extra_fields_does_not_crash(self):
+        import tempfile
+        from unittest import mock
+        gh = g.gh
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "results", "x"))
+            with open(os.path.join(d, "results", "x", "a.csv"), "w") as f:
+                f.write("name,email,website\nA,a@a.com,https://a.com/,extra,more\n")
+            with mock.patch.object(gh, "HANDOFF", d), mock.patch.object(gh.ub, "known", lambda: (set(), set())):
+                em, dom = gh.known()
+        self.assertIn("a@a.com", em)
+        self.assertIn("a.com", dom)
+
+
 if __name__ == "__main__":
     unittest.main()
