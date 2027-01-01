@@ -418,3 +418,44 @@ class UptownWesterville(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DowntownMansfield(unittest.TestCase):
+    PAGE = ('<table><thead><tr class="HhUW1z wixui-table__row" role="row"><th>ORGANIZATION</th><th>ADDRESS</th>'
+            '<th>PHONE NUMBER</th></tr></thead><tbody>'
+            '<tr class="s7Zxfb wixui-table__row" role="row"><td class="c"><a data-testid="linkElement" '
+            'href="https://hudsonandessex.com/" target="_blank"><div>Hudson &amp; Essex</div></a></td>'
+            '<td class="c"><div><div>51 East Fourth Street</div></div></td><td class="c"><div>419-513-5151</div></td></tr>'
+            '<tr class="s7Zxfb wixui-table__row" role="row"><td class="c"><a href="https://www.facebook.com/RelaxItsJustCoffee">'
+            '<div>Relax It&#x27;s Just Coffee</div></a></td><td class="c"><div>105 North Diamond Street</div></td>'
+            '<td class="c"><div>419-522-1521</div></td></tr>'
+            '<tr class="s7Zxfb wixui-table__row" role="row"><td class="c"><a href="https://www.instagram.com/clubhouse419/">'
+            '<div>The Clubhouse</div></a></td><td class="c"><div>29 East Fourth Street</div></td>'
+            '<td class="c"><div>419-775-5797</div></td></tr>'
+            '<tr class="s7Zxfb wixui-table__row" role="row"><td class="c"><a href="https://www.downtownmansfield.com/events">'
+            '<div>Swavory</div></a></td><td class="c"><div>21 East Temple Court</div></td>'
+            '<td class="c"><div>567-560-8237</div></td></tr></tbody></table>')
+
+    def test_rows_split_links_by_kind(self):
+        rows = {e["name"]: e for e in cl.dmi_rows(self.PAGE, "u")}
+        self.assertEqual(set(rows), {"Hudson & Essex", "Relax It's Just Coffee", "The Clubhouse", "Swavory"})
+        self.assertEqual(rows["Hudson & Essex"]["website"], "https://hudsonandessex.com/")
+        self.assertEqual(rows["Hudson & Essex"]["city"], "Mansfield")
+        self.assertEqual(rows["Relax It's Just Coffee"]["facebook"], "https://www.facebook.com/RelaxItsJustCoffee")
+        self.assertEqual(rows["The Clubhouse"]["instagram"], "https://www.instagram.com/clubhouse419/")
+        self.assertEqual(rows["The Clubhouse"]["website"], "")
+        self.assertEqual(rows["Swavory"]["website"], "")  # the organisation's own page is never a venue's
+        self.assertEqual(rows["Swavory"]["phone"], "567-560-8237")
+
+
+class SkipDomains(unittest.TestCase):
+    def test_short_platform_names_only_match_whole_domains(self):
+        for own in ("https://hudsonandessex.com/", "http://www.spiritroomphx.com", "https://woodstockbakery.com/",
+                    "https://bigapple.com/", "https://presyncafe.com/"):
+            self.assertIsNone(cl.SKIP_DOMAINS.search(own), own)
+        for platform in ("https://x.com/venue", "https://www.exploretock.com/venue", "https://resy.com/cities/cmh",
+                         "https://www.tock.com/v", "https://apple.com/maps", "https://www.facebook.com/v"):
+            self.assertIsNotNone(cl.SKIP_DOMAINS.search(platform), platform)
+
+    def test_hex_apostrophe_is_unescaped(self):
+        self.assertEqual(cl.html_text("Uncle John&#x27;s Place"), "Uncle John's Place")

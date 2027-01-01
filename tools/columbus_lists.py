@@ -78,8 +78,11 @@ def experience_columbus():
 SOURCES = {"experiencecolumbus": (experience_columbus, "Experience Columbus visitor bureau listing")}
 
 
-SKIP_DOMAINS = re.compile(r"google\.|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|yelp|"
-                          r"tripadvisor|opentable|resy|tock|doordash|ubereats|grubhub|amazon|apple\.com|"
+# x.com, tock, resy and apple.com only as the whole domain name: "hudsonandessex.com", "spiritroomphx.com",
+# "woodstockbakery.com" and "bigapple.com" are venues' own sites
+SKIP_DOMAINS = re.compile(r"google\.|facebook|instagram|twitter|(?<![\w-])x\.com|linkedin|youtube|tiktok|pinterest|"
+                          r"yelp|tripadvisor|opentable|(?<![\w-])resy\.com|(?<![\w-])(?:explore)?tock\.com|"
+                          r"doordash|ubereats|grubhub|amazon|(?<![\w-])apple\.com|"
                           r"wikipedia|dispatch\.com|columbusnavigator|chamberhive|wordpress|gravatar|"
                           r"eventbrite|ticketmaster|spotify|mailchimp|bit\.ly|linktr\.ee|squareup\.com/gift", re.I)
 
@@ -228,7 +231,8 @@ def visit_zanesville():
 
 
 def html_text(s):
-    return re.sub(r"&#8217;|&#039;|&#39;", "'", s).replace("&amp;", "&").replace("&nbsp;", " ").strip()
+    s = re.sub(r"&#8217;|&#039;|&#39;|&#x27;", "'", s).replace("&amp;", "&").replace("&nbsp;", " ")
+    return s.replace("&quot;", '"').strip()
 
 
 SOURCES["visit_zanesville"] = (visit_zanesville, "Visit Zanesville (Muskingum County CVB) dining listings")
@@ -1356,6 +1360,65 @@ def uptown_westerville():
 
 
 SOURCES["uptown_westerville"] = (uptown_westerville, "Uptown Westerville Inc Food & Beverage business directory")
+
+
+DMI_BASE = "https://www.shopdineexploreandmore.com"
+# the organisation's own pages and social accounts are never taken as a venue's
+DMI_OWN = re.compile(r"shopdineexploreandmore|downtownmansfield|officialdmi", re.I)
+
+
+def dmi_rows(page, url):
+    """One shopdineexploreandmore.com/dine table page -> list entries. Each Wix table row is ORGANIZATION (the
+    name, linked to the venue's own website, Facebook or Instagram page), ADDRESS (street only: every listing is
+    in downtown Mansfield) and PHONE NUMBER."""
+    out = []
+    for row in re.findall(r'<tr class="[^"]*wixui-table__row"[^>]*>(.*?)</tr>', page, re.S):
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
+        if len(cells) < 3:
+            continue
+        text = [html_text(re.sub(r"<[^>]+>", " ", c)).strip() for c in cells]
+        name = re.sub(r"\s+", " ", text[0]).replace("\u2019", "'").strip()
+        if not name or DMI_OWN.search(name) or re.match(r"(?i)organization$", name):
+            continue
+        lm = re.search(r'href="(https?://[^"]+)"', cells[0])
+        link = lm.group(1).strip() if lm and not DMI_OWN.search(lm.group(1)) else ""
+        web = fb = ig = ""
+        if re.search(r"facebook\.com/", link, re.I):
+            fb = link
+        elif re.search(r"instagram\.com/", link, re.I):
+            ig = link
+        elif link and not SKIP_DOMAINS.search(link):
+            web = link
+        out.append({"name": name, "email": "", "website": web, "instagram": ig, "facebook": fb,
+                    "phone": re.sub(r"\s+", " ", text[2]), "address": re.sub(r"\s+", " ", text[1]),
+                    "city": "Mansfield", "category": "Restaurant", "lat": None, "lon": None, "source": url})
+    return out
+
+
+def downtown_mansfield():
+    """Downtown Mansfield Inc (DMI), the downtown Mansfield business district organisation: the Dine table on
+    its Shop Dine Explore site (shopdineexploreandmore.com, linked from downtownmansfield.com as the
+    interactive map). robots.txt (checked 2027-01-01) allows all agents, disallows only ?lightbox= links and
+    publishes "Content-Signal: search=yes, ai-input=yes"; it names no AI agents. The table is paged
+    (?comp-kcnr3qrs_page=N); each page is read once, 3 s apart, until a page adds no new row, then the
+    hh_clean() second pass (links that name another venue are cleared)."""
+    out, seen = [], set()
+    for n in range(1, 11):
+        u = f"{DMI_BASE}/dine" + (f"?comp-kcnr3qrs_page={n}" if n > 1 else "")
+        try:
+            rows = dmi_rows(get(u, delay=3), u)
+        except Exception:  # noqa: BLE001
+            break
+        new = [e for e in rows if (norm(e["name"]), e["address"]) not in seen]
+        if not new:
+            break
+        for e in new:
+            seen.add((norm(e["name"]), e["address"]))
+        out += new
+    return hh_clean(out)
+
+
+SOURCES["downtown_mansfield"] = (downtown_mansfield, "Downtown Mansfield Inc Shop Dine Explore dining table")
 
 
 def norm(s):

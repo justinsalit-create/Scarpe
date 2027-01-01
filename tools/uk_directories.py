@@ -26,6 +26,22 @@ import uk_cc  # noqa: E402
 import uk_namelist  # noqa: E402  (publisher / trade-body link filter)
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
+FFS_COUNTIES = ("bedfordshire", "berkshire", "bristol", "buckinghamshire", "cambridgeshire", "cheshire", "cornwall",
+                "county-durham", "cumbria", "derbyshire", "devon", "dorset", "essex", "gloucestershire",
+                "greater-manchester", "hampshire", "herefordshire", "hertfordshire", "kent", "lancashire",
+                "leicestershire", "lincolnshire", "merseyside", "norfolk", "northamptonshire", "northumberland",
+                "oxfordshire", "shropshire", "somerset", "staffordshire", "suffolk", "surrey", "tyne-and-wear",
+                "warwickshire", "west-midlands", "wiltshire", "worcestershire")
+# farm shop pages per county (plus ones with no producer page), then the producer pages (some use other slugs)
+FFS_PAGES = (FFS_COUNTIES + ("east-riding-of-yorkshire", "east-sussex", "greater-london", "isle-of-wight",
+                             "north-yorkshire", "nottinghamshire", "south-yorkshire", "west-sussex", "west-yorkshire",
+                             "wales", "uk", "fs-delivering", "fs-nationwide", "uk-producers-directory",
+                             "find-a-producer", "yorkshire-producers", "london-producers", "sussex-producers",
+                             "nottingham-producers", "i-o-w-producers")
+             + tuple(f"{c}-producers" for c in FFS_COUNTIES if c not in ("nottinghamshire",)))
+# adverts on Fabulous Farm Shops pages: trade shows, campervan stopovers, a farming charity, Great Taste's publisher
+FFS_ADS = r"britstops|hale-events|artisanlink|thesourcetradeshow|sourceroadshow|expowestcornwall|" \
+          r"farmshopanddelishow|rabi\.org|gff\.co\.uk|fabulousfarmshops|adecko"
 # name: (seed urls, profile url regex or None (brand links are on the listing), default category)
 WIKIDATA = "https://query.wikidata.org/sparql?format=json&query={}"
 WINCATS = ("food-and-drink", "accessories-and-clothing", "decorations-and-homeware", "makers-market", "bath-and-body",
@@ -476,6 +492,12 @@ SOURCES = {
             "artisan-bread-confectionary", "beers-wines-spirits-soft-drinks", "deli", "eggs-diary-products-deserts",
             "food-drink-horticulture", "meat-charcuterie-fish", "store-cupboard-freezer-pantry-items",
             "vegetables-fruits-salads") for p in ("", "page/2/")], None, "Speciality food"),
+    # 2027-01-01: Fabulous Farm Shops (independent UK farm shop guide; robots.txt disallows only /wp-admin/): its UK
+    # producers directory, county producer pages and county farm shop pages, each linking the producer's or farm
+    # shop's own site. The pages also carry adverts (trade shows, campervan stopovers, a charity, Great Taste's
+    # publisher), dropped by FFS_ADS; the listing food check applies to every link.
+    "Fabulous Farm Shops producers and farm shops": (
+        [f"https://www.fabulousfarmshops.co.uk/{p}/" for p in FFS_PAGES], None, "Speciality food"),
 }
 AWARD_SRC = {"Scottish Gin Awards winners", "Scottish Beer Awards winners", "Scottish Whisky Awards winners"}
 # award pages whose winners are not all food: sponsor filter as AWARD_SRC, plus the food check (MIXED)
@@ -512,7 +534,7 @@ LIFESTYLE = {"Make It British best-of-british", "Make It British accelerator bra
              "Crafty Fox Market makers", "BABA blacksmiths",
              "Cumbria Crafts exhibitors", "Camden Market shops and food", "Covent Garden brand directory",
              "Winchester Cathedral Christmas Market", "Leeds Corn Exchange shops", "Fargo Village tenants"}
-SKIP = re.compile(r"uservoice|youtu\.be|ticketsrv|showingscene|eepurl|polymediapr|videojs|goodsixty|storyblok|weibo|holstandrews|flyfullcircle|harri\.com|webflow|peta\.org|sqspcdn|bigbarn|chocolateawards|datatables|\bcdn\.|linktr\.ee|folksy|hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
+SKIP = re.compile(FFS_ADS + r"|uservoice|youtu\.be|ticketsrv|showingscene|eepurl|polymediapr|videojs|goodsixty|storyblok|weibo|holstandrews|flyfullcircle|harri\.com|webflow|peta\.org|sqspcdn|bigbarn|chocolateawards|datatables|\bcdn\.|linktr\.ee|folksy|hartleysaccountants|asp\.events|reg\.buzz|swapcard|hyve|clarion|farmfirst|lovebritishfood|fooddrinkdevon|destination-vouchers|fliphtml5|issuu|hampshirefare|happerley|hs-scripts|hsforms|vogue\.|tesco|sainsbury|asda\.|morrisons|waitrose|aldi\.|lidl\.|ocado|marksandspencer|awin1?\.|what3words|"
                   r"waze\.|surveysolutions|makeitbritish|manufacturingmadeeasy|hiddencuriosities|gov\.uk|nhs\.uk|wikipedia|wikimedia|wikidata|mediawiki|gmpg\.org|ogp\.me|purl\.org|rdfs\.org|facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|pinterest|google|apple\.com|"
                   r"wordpress|wp\.com|gravatar|w3\.org|schema\.org|jquery|cloudflare|gstatic|typekit|fontawesome|"
                   r"bootstrap|cookie|onetrust|hubspot|mailchimp|eventbrite|amazon|ebay|etsy|tripadvisor|yelp|"
@@ -530,7 +552,9 @@ FOOD_NAME = re.compile(r"butcher|coffee|kitchen\b|champagne|wine|farm|crepe|brew
 
 def is_food(dom, title):
     if re.search(r"kitchens\b|design|nutritionist|nutrition\b|account|solicitor|law\b|estate|riding|garden ?centre|"
-                 r"tanner|self[ -]?catering|accommodation|skincare|flowers?by|florist|community orchard", dom + " " + title, re.I):
+                 r"tanner|self[ -]?catering|accommodation|skincare|flowers?by|florist|community orchard|"
+                 # 2027-01-01: Fabulous Farm Shops listed Home County Co. (county-themed candles and diffusers)
+                 r"candles?\b|home fragrances?|reed diffusers?", dom + " " + title, re.I):
         return False
     return bool(re.search(uk_cc.HOST_WORDS, dom) or uk_cc.FOOD_PAGE.search(title) or FOOD_NAME.search(dom + " " + title))
 

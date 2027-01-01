@@ -86,6 +86,14 @@ for _c in COUNTIES:
 # "_columbus" locality polygon, renamed to "Columbus" in boundaries() so venues there are labelled with it.
 TOWNS["Columbus"] = (39.9612, -82.9988)
 RADIUS_ONLY = {"Lewis Center": 3500}  # census-designated place: no boundary in Overture
+# Towns with no Overture boundary whose venues are already swept by a county remainder: not worth a log line
+# every minute once the sweep is idle.
+COVERED_ELSEWHERE = {"Mount Gilead": "Rest of Morrow County"}
+
+
+def missing_boundaries(towns, polys):
+    """Towns with no boundary polygon, leaving out radius-only towns and towns covered by a county remainder."""
+    return [t for t in towns if t not in polys and t not in RADIUS_ONLY and t not in COVERED_ELSEWHERE]
 
 US_FREEMAIL = ("comcast.net", "att.net", "sbcglobal.net", "ymail.com", "msn.com", "rocketmail.com",
                "bellsouth.net", "verizon.net", "charter.net", "frontier.com", "earthlink.net", "cox.net",
@@ -1705,7 +1713,7 @@ def main(argv=None):
     polys = dict(boundaries())
     if "_columbus" in polys:
         polys["Columbus"] = polys.pop("_columbus")
-    missing = [t for t in TOWNS if t not in polys and t not in RADIUS_ONLY]
+    missing = missing_boundaries(TOWNS, polys)
     if missing:
         log(f"no boundary for {missing}")
     venues = raw_venues(polys)
