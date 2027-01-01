@@ -1574,6 +1574,62 @@ MORE26 = {"detox_project": (detox_project, "US", "The Detox Project Glyphosate R
 SOURCES.update(MORE26)
 
 
+# Clean Label Project certified brands (cleanlabelproject.org, a purity certification: products tested for heavy
+# metals, pesticides and plasticizers). The brand sitemap lists about 155 brand pages; each page names the brand
+# in "Brand: ..." and links the brand's own site as the first plain "Link" social icon. Supplements, capsules,
+# protein powders, pet food and personal care are not food brands and are skipped (read from the brand's own
+# description and certified product names on the page). robots.txt allows / for * (only /wp-json/ and
+# ?rest_route= disallowed; no ClaudeBot or anthropic-ai lines; checked 2027-01-01). Gluten-Free Certification
+# Organization (manufacturer pages carry no website), B Corp (robots names ClaudeBot) and Land to Market (robots
+# disallows all) were checked first and skipped.
+CLP_SM = "https://cleanlabelproject.org/product_brand-sitemap.xml"
+CLP_SKIP = re.compile(r"supplement|capsule|softgel|gumm(y|ies)\b.*vitamin|vitamins?\b|multivitamin|protein powder|"
+                      r"\bwhey\b|collagen|creatine|pre-?workout|probiotic|\bcbd\b|hemp extract|\bpet\b|\bpets\b|"
+                      r"\bdogs?\b|\bcats?\b food|cat food|dog food|skin ?care|sunscreen|lotion|shampoo|cosmetic|"
+                      r"deodorant|toothpaste|diaper|\bwipes\b|menstrual|tampon", re.I)
+
+
+# Listed brands whose pages did not name the product type but whose own sites are not food brands (checked
+# 2027-01-01): a retailer, a cleaning brand, supplement and remedy makers, baby gear and cat food.
+CLP_NOT_FOOD = {"walmart.com", "forceofnatureclean.com", "immunotec.com", "munchkin.com", "smalls.com",
+                "pinkstork.com", "veracityhealth.co", "wonderbelly.com", "oziva.in", "mommysbliss.com"}
+CLP_COUNTRY = {"en.angelyeast.com": "CN", "mirugo.id": "ID"}
+
+
+def clp_entry(page, src):
+    n = re.search(r"<h1[^>]*>\s*Brand:\s*(.*?)</h1>", page, re.S)
+    m = re.search(r'elementor-social-icon-link\b[^"]*" href="(https?://[^"]+)"', page)
+    if not n or not m or SOCIAL.search(m.group(1)) or "cleanlabelproject" in m.group(1):
+        return None
+    body = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", page, flags=re.S)
+    body = text(body[body.find(n.group(0)):])
+    body = body[:body.find("Join our community")] if "Join our community" in body else body[:3000]
+    if CLP_SKIP.search(body):
+        return None
+    root = re.match(r"https?://[^/?#]+", m.group(1)).group(0).lower() + "/"
+    d = ub.domain(root)
+    if not d or d in CLP_NOT_FOOD:
+        return None
+    return {"name": text(n.group(1)), "website": root, "city": "",
+            "country": CLP_COUNTRY.get(d) or TLD_CC.get(d.rsplit(".", 1)[-1], "US"), "src": src}
+
+
+def clean_label():
+    out = {}
+    for u in sitemap(CLP_SM, r"https://cleanlabelproject\.org/brand/[a-z0-9-]+/"):
+        try:
+            e = clp_entry(fetch(u, delay=3), u)
+        except Exception:  # noqa: BLE001
+            continue
+        if e:
+            out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE27 = {"clean_label": (clean_label, "US", "Clean Label Project certified brands (purity certification)")}
+SOURCES.update(MORE27)
+
+
 
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).

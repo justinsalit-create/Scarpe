@@ -38,5 +38,16 @@ class ExclusiveLanes(unittest.TestCase):
         self.assertEqual(len(p["websites"]), 1)
         self.assertEqual([r["address"] for r in p["facebook"]], ["100 Other St"])
 
+    def test_legal_suffix_is_same_name(self):
+        rows = [
+            {"name": "Vicario's Pizza & Pasta", "city": "Bellefontaine", "address": "1141 S Main St", "email": "",
+             "website": "https://v.example", "instagram": "", "facebook": ""},
+            {"name": "Vicarios Pizza And Pasta Llc", "city": "Bellefontaine", "address": "815 N Main St", "email": "",
+             "website": "", "instagram": "", "facebook": "https://www.facebook.com/v"},
+        ]
+        p = cd.split(rows)
+        self.assertEqual((len(p["websites"]), len(p["facebook"])), (1, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

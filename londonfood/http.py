@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import re
 import threading
 import urllib.error
 import urllib.parse
@@ -18,6 +19,16 @@ _robots = {}
 _robots_lock = threading.Lock()
 
 
+# 2027-01-01: a robots.txt that publishes an AI-use restriction (Content-Signal ai-train=no or ai-input=no, or a
+# Disallow-Training line) is treated as a block for the whole site, as the Columbus lane already did by hand.
+_AI_SIGNAL = re.compile(r"^\s*(content-signal\s*:.*\bai-(train|input)\s*=\s*no\b|disallow-training\s*:)", re.I | re.M)
+
+
+def ai_restricted(robots_text):
+    """True when robots.txt text carries an AI-use restriction (Content-Signal ai-train/ai-input=no, Disallow-Training)."""
+    return bool(_AI_SIGNAL.search(robots_text or ""))
+
+
 class RobotsDisallowed(urllib.error.URLError):
     """robots.txt disallows the URL for one of ROBOT_AGENTS (or answers 401/403/429/5xx)."""
 
@@ -30,6 +41,8 @@ def _robots_for(base):
     try:
         _, text = _get(base + "/robots.txt", 10, None, None, 500_000)
         rp.parse(text.splitlines())
+        if ai_restricted(text):
+            rp.disallow_all = True
     except urllib.error.HTTPError as e:
         if e.code in (401, 403, 429) or e.code >= 500:
             rp.disallow_all = True  # blocked or unavailable: treat the whole site as off limits

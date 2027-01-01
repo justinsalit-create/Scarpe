@@ -49,5 +49,42 @@ class DetoxProjectTest(unittest.TestCase):
         self.assertIn("detox_project", g.SOURCES)
 
 
+def clp_page(name, site, body):
+    return ('<html><head><script>var x="Join our community capsule";</script></head><body>'
+            '<h1 class="elementor-heading-title elementor-size-default">Brand: ' + name + '</h1>'
+            '<a class="elementor-icon elementor-social-icon elementor-social-icon-facebook-f" '
+            'href="https://www.facebook.com/x/">f</a>'
+            '<a class="elementor-icon elementor-social-icon elementor-social-icon-link elementor-repeater-item-1" '
+            'href="' + site + '" target="_blank">Link</a><p>' + body + '</p>'
+            '<p>Join our community of informed consumers.</p><footer>Protein powder study</footer>'
+            '<a class="elementor-social-icon elementor-social-icon-linkedin-in" '
+            'href="https://www.linkedin.com/company/clp/">in</a></body></html>')
+
+
+class CleanLabelTest(unittest.TestCase):
+    def test_food_brand_kept_with_root_site(self):
+        e = g.clp_entry(clp_page("Base Culture", "https://BaseCulture.com/shop/bread", "Sourdough bread"), "u")
+        self.assertEqual((e["name"], e["website"], e["country"]), ("Base Culture", "https://baseculture.com/", "US"))
+
+    def test_footer_and_script_text_ignored(self):
+        self.assertIsNotNone(g.clp_entry(clp_page("Oats", "https://oats.co.uk/", "Rolled oats"), "u"))
+        self.assertEqual(g.clp_entry(clp_page("Oats", "https://oats.co.uk/", "Rolled oats"), "u")["country"], "UK")
+
+    def test_supplements_pet_and_personal_care_skipped(self):
+        for body in ("Vitamin D capsules", "Grass-fed whey protein", "Dog food and treats", "Mineral sunscreen"):
+            self.assertIsNone(g.clp_entry(clp_page("X", "https://x.com/", body), "u"), body)
+
+    def test_no_brand_site(self):
+        self.assertIsNone(g.clp_entry(clp_page("X", "https://www.instagram.com/x/", "Bread"), "u"))
+        self.assertIsNone(g.clp_entry("<h1>About</h1>", "u"))
+
+    def test_not_food_domains_and_country_override(self):
+        self.assertIsNone(g.clp_entry(clp_page("Smalls", "https://www.smalls.com/", "Fresh food"), "u"))
+        self.assertEqual(g.clp_entry(clp_page("Angel", "https://en.angelyeast.com/", "Yeast"), "u")["country"], "CN")
+
+    def test_registered_more27(self):
+        self.assertIn("clean_label", g.SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

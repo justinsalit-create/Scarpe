@@ -38,5 +38,24 @@ class CotswoldFayreTest(unittest.TestCase):
         self.assertIn("cotswold_fayre", n.SOURCES)
 
 
+class EpicuriumTest(unittest.TestCase):
+    XML = ('<urlset><url><loc>https://www.epicurium.co.uk/</loc></url>'
+           '<url><loc>https://www.epicurium.co.uk/our-brands/raging-bull-biltong/</loc></url>'
+           '<url><loc>https://www.epicurium.co.uk/our-brands/the-savourists-2/</loc></url>'
+           '<url><loc>https://www.epicurium.co.uk/our-brands/booja-booja/</loc></url>'
+           '<url><loc>https://www.epicurium.co.uk/our-brands/orange-county-cbd/</loc></url>'
+           '<url><loc>https://www.epicurium.co.uk/categories/wholesale-crisps-and-snacks/</loc></url></urlset>')
+
+    def test_names(self):
+        got = n.epicurium_names(self.XML)
+        self.assertEqual([e["name"] for e in got], ["Raging Bull Biltong", "The Savourists"])
+        self.assertEqual(got[1]["src"], "https://www.epicurium.co.uk/our-brands/the-savourists-2/")
+        self.assertEqual(got[1]["slug"], "ep-the-savourists")
+
+    def test_registered(self):
+        self.assertIn("epicurium", n.SOURCES)
+        self.assertIn("epicurium", n.RANGE_SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -442,3 +442,14 @@ class TestRobots(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AiSignalTest(__import__("unittest").TestCase):
+    def test_ai_restricted(self):
+        from londonfood.http import ai_restricted
+        self.assertTrue(ai_restricted("User-agent: *\nContent-Signal: search=yes, ai-train=no\nAllow: /"))
+        self.assertTrue(ai_restricted("Content-signal: ai-input=no"))
+        self.assertTrue(ai_restricted("User-agent: *\nDisallow-Training: /"))
+        self.assertFalse(ai_restricted("User-agent: *\nContent-Signal: search=yes, ai-train=yes\nDisallow: /wp-admin/"))
+        self.assertFalse(ai_restricted("# ai-train=no in a comment only\nUser-agent: *"))
+        self.assertFalse(ai_restricted(""))

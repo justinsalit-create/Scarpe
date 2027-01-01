@@ -319,5 +319,75 @@ class VisitGahanna(unittest.TestCase):
         self.assertIsNone(cl.gahanna_place("<html>no listing</html>", "u"))
 
 
+
+def _logan_cell(name, addr, href):
+    return ('<td class="wsite-multicol-col" style="width:50%">'
+            f'<h2 class="wsite-content-title">{name}</h2>'
+            f'<h2 class="wsite-content-title"><em><font size="3">{addr}</font></em></h2>'
+            '<div class="paragraph">About the place.</div>'
+            f'<a class="wsite-button wsite-button-small" href="{href}" target="_blank"><span>Visit Website</span></a>'
+            '</td>')
+
+
+class VisitLogan(unittest.TestCase):
+    def test_town_from_end_of_address(self):
+        self.assertEqual(cl.logan_town("2527 US 68 South, Suite 4, Bellefontaine"),
+                         ("2527 US 68 South, Suite 4", "Bellefontaine"))
+        self.assertEqual(cl.logan_town("13627 St. Rt. 235-Lakeview"), ("13627 St. Rt. 235", "Rest of Logan County"))
+        self.assertEqual(cl.logan_town("11977 State Route 235, Lakeview, OH 43331"),
+                         ("11977 State Route 235", "Rest of Logan County"))
+        self.assertEqual(cl.logan_town("302 W Main St, Russels Point"), ("302 W Main St", "Rest of Logan County"))
+        self.assertEqual(cl.logan_town("100 Main St, Sidney"), ("", ""))  # outside the ring
+        self.assertEqual(cl.logan_town("Indian Lake area"), ("", ""))  # a section title, not an address
+        self.assertEqual(cl.logan_town("1 Main St, Logan"), ("", ""))  # Logan town is in Hocking County
+
+    def test_cells_links_and_case(self):
+        page = (_logan_cell("vicario&#39;s pizza &amp; pasta", "1141 South Main St, Bellefontaine",
+                            "https://www.example-vp.com/?fbclid=abc")
+                + _logan_cell("&#8203;DONUT SHOP", "104 E Main St Russells Point",
+                              "https://www.facebook.com/profile.php?id=100057611975048")
+                + _logan_cell("Jac N Do's Pizza", "302 W Main St, Russels Point", "tel:9378432222")
+                + _logan_cell("The Root Beer Stand", "8080 Oh-366, Russells Point",
+                              "https://order.toasttab.com/online/x")
+                + _logan_cell("Cassano's", "424 E Main St, Russells Point", "https://www.cassanos.com/"))
+        es = cl.logan_cells(page, "u", "Restaurant")
+        self.assertEqual([e["name"] for e in es], ["Vicario's Pizza & Pasta", "Donut Shop", "Jac N Do's Pizza",
+                                                   "The Root Beer Stand", "Cassano's"])
+        self.assertEqual(es[0]["website"], "https://www.example-vp.com/")
+        self.assertEqual(es[1]["facebook"], "https://www.facebook.com/profile.php?id=100057611975048")
+        self.assertEqual(es[2]["phone"], "9378432222")
+        self.assertEqual((es[3]["website"], es[4]["website"]), ("", ""))  # ordering platform, chain head office
+
+    def test_dedupe_same_name_page_or_address(self):
+        base = {"email": "", "instagram": "", "phone": "", "city": "Rest of Logan County", "category": "Restaurant",
+                "lat": None, "lon": None, "source": "u", "website": ""}
+        es = [dict(base, name="Tilton Hilton", address="10861 Twp. Rd. 293", facebook="https://www.facebook.com/TH"),
+              dict(base, name="Tilton Hilton Ice Cream", address="10861 Township Rd 293",
+                   facebook="https://www.facebook.com/th"),
+              dict(base, name="Acheson's Resort", address="9050 Acheson's Resort Street", facebook=""),
+              dict(base, name="ACHESON'S RESORT", address="950 Acheson Resort St", facebook="https://www.facebook.com/A"),
+              dict(base, name="Bobbers", address="15641 State Route 235", facebook=""),
+              dict(base, name="Bobbers Drive Thru", address="15641 St. Rt. 235", facebook="")]
+        out = cl.logan_dedupe(es)
+        self.assertEqual([e["name"] for e in out], ["Tilton Hilton", "Acheson's Resort", "Bobbers"])
+        self.assertEqual(out[1]["facebook"], "https://www.facebook.com/A")
+
+
+class SameAddressNames(unittest.TestCase):
+    def test_state_rt_and_st_rt_are_routes(self):
+        self.assertEqual(cl.street_key("7439 State Rt 366 At Moundwood"), "7439route366")
+        self.assertEqual(cl.street_key("7439 St. Rt. 366"), "7439route366")
+        self.assertEqual(cl.street_key("12 St Clair Ave"), "12st")
+
+    def test_names_at_one_address(self):
+        self.assertTrue(cl.same_address_names("2g's Barbeque", "2Gs"))
+        self.assertTrue(cl.same_address_names("Dairy Corner", "Belle Center Dairy Corner"))
+        self.assertTrue(cl.same_address_names("Bobbers Drive Thru & Deli", "Bobbers Pizzeria and Drive-Thru"))
+        self.assertTrue(cl.same_address_names("La Pizzeria", "La Pizzeria Restaurant"))
+        self.assertFalse(cl.same_address_names("Pizza Hut", "Pizza King"))
+        self.assertFalse(cl.same_address_names("La Fogata", "La Playa Azul"))
+        self.assertFalse(cl.same_address_names("Subway", "Taco Bell"))
+
+
 if __name__ == "__main__":
     unittest.main()

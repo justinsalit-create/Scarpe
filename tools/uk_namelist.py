@@ -17,6 +17,10 @@ Source lists (public pages, robots.txt respected):
            range, its public Brands and New Brands pages (brand names from the A-Z links and the new-brand cards;
            Shopify storefront, robots.txt allows /pages/ and /collections/, checked 2027-01-01). Non-food brands
            (tissue, plastic-free household, dog treats) and the wholesaler itself are left out.
+  epicurium  Retail range reviews: Epicurium (UK wholesaler of snack, drink and better-for-you brands to
+           independent retailers) brand range, the /our-brands/ pages in its public page sitemap (brand names from
+           the page slugs; WordPress, robots.txt disallows only /wp-admin/ and /imunify-bot-check, checked
+           2027-01-01). CBD brands and the client's excluded brands are left out.
 
 A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
@@ -317,6 +321,27 @@ def cotswold_fayre():
     return cotswold_fayre_names(pages)
 
 
+EP = "https://www.epicurium.co.uk"
+EP_SKIP = re.compile(r"\bcbd\b|booja|gozney|love ?cocoa", re.I)
+
+
+def epicurium_names(sitemap):
+    """page sitemap XML -> brand entries from the /our-brands/<slug>/ pages (a trailing -2 is a WordPress duplicate
+    slug, not part of the name)."""
+    out = {}
+    for slug in re.findall(r"<loc>" + re.escape(EP) + r"/our-brands/([a-z0-9-]+)/?</loc>", sitemap):
+        base = re.sub(r"-\d+$", "", slug)
+        name = base.replace("-", " ").title()
+        if len(base) >= 3 and not EP_SKIP.search(name):
+            out.setdefault(base, {"name": name, "slug": "ep-" + base, "src": f"{EP}/our-brands/{slug}/"})
+    return list(out.values())
+
+
+def epicurium():
+    """Retail range reviews: the brands Epicurium wholesales (its /our-brands/ pages)."""
+    return epicurium_names(fetch(f"{EP}/page-sitemap1.xml") + fetch(f"{EP}/page-sitemap2.xml"))
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -378,7 +403,8 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "wba": (world_bread_awards, "World Bread Awards winners and runners-up"),
            "planet_organic": (planet_organic, "Retail range reviews: Planet Organic new-in food and drink and London brands"),
            "planet_organic_all": (planet_organic_all, "Retail range reviews: Planet Organic food and drink range"),
-           "cotswold_fayre": (cotswold_fayre, "Retail range reviews: Cotswold Fayre wholesale brand range and new brands")}
+           "cotswold_fayre": (cotswold_fayre, "Retail range reviews: Cotswold Fayre wholesale brand range and new brands"),
+           "epicurium": (epicurium, "Retail range reviews: Epicurium wholesale brand range")}
 
 
 def page_name(entry):
@@ -403,7 +429,8 @@ NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth
 # 2027-01-01: retail and wholesale ranges list product brands, so a name lookup that lands on a cafe, pub kitchen or
 # restaurant of the same name is the wrong business (Cotswold Fayre "Miller's" crackers matched The Miller's Kitchen
 # cafe; "Proper" crisps matched Proper Kitchen at a brewery).
-RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre"}
+RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre",
+                 "epicurium"}
 RANGE_VENUE = re.compile(gtm_wdc.VENUE.pattern + r"|\b(?:menus?|private hire|opening hours|wood-fired)\b", re.I)
 
 
@@ -467,7 +494,7 @@ def main():
 
     def work(e):
         name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
-                                       "planet_organic", "planet_organic_all", "cotswold_fayre") else page_name(e)
+                                       "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:

@@ -37,7 +37,8 @@ def _keys(r):
             ks.add(k[0] + ":" + r[k].lower().rstrip("/"))
     if r.get("email"):
         ks.add("e:" + r["email"].lower())
-    nm = re.sub(r"[^a-z0-9]", "", re.sub(r"\band\b|&", "", (r.get("name") or "").lower()))
+    # "Vicarios Pizza And Pasta Llc" / "Vicario's Pizza & Pasta": a legal suffix does not make another business
+    nm = re.sub(r"[^a-z0-9]", "", re.sub(r"\band\b|&|\b(llc|inc|ltd|corp)\b\.?", "", (r.get("name") or "").lower()))
     if nm:  # same name in the same town: one business (chain branches included)
         ks.add("n:" + nm + "|" + (r.get("city") or "").lower())
         # same name at the same street address under two town labels (Dublin / Columbus, Zanesville / Rest of

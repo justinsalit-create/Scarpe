@@ -1182,6 +1182,119 @@ def visit_gahanna():
 SOURCES["visit_gahanna"] = (visit_gahanna, "Visit Gahanna (Gahanna CVB) Dine & Drink listing")
 
 
+LOGAN_BASE = "https://www.experiencelogancounty.com"
+# the listing pages; /savor.html (the Savor landing page) is disallowed in robots.txt, so it is never fetched
+LOGAN_PAGES = {"breakfast": "Restaurant", "lunch": "Restaurant", "dinner": "Restaurant", "dessert": "Dessert",
+               "drinks": "Bar", "savor-in-indian-lake": "Restaurant"}
+# Logan County places outside the sweep towns (Bellefontaine is one): they go to the county bucket
+LOGAN_TOWNS = {"russells point", "russels point", "lakeview", "huntsville", "belle center", "west liberty", "degraff",
+               "de graff", "zanesfield", "west mansfield", "quincy", "rushsylvania", "east liberty", "ridgeway",
+               "lewistown", "middleburg", "indian lake"}
+
+
+# the bureau's own pages, an online-store platform, a chain's head-office site (not the branch's own), and a
+# lapsed domain that now redirects to an unrelated site (vicariospizzaandpasta.com, checked 2027-01-01)
+LOGAN_SKIP = re.compile(r"experiencelogancounty|shopsettings\.com|cassanos\.com|whitscustard\.com|"
+                        r"vicariospizzaandpasta\.com", re.I)
+
+
+def logan_town(addr):
+    """"2527 US 68 South, Suite 4, Bellefontaine" -> ("2527 US 68 South, Suite 4", "Bellefontaine");
+    "13627 St. Rt. 235-Lakeview" -> ("13627 St. Rt. 235", "Rest of Logan County"). The town must be written at
+    the end; a sweep town keeps its name, another Logan County place goes to the county bucket, and anything
+    else (no town, or a town outside the ring) gives ("", "")."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_sweep as cs
+    a = re.sub(r"[,\s]+(OH|Ohio)\.?(\s+\d{5}(-\d{4})?)?\s*$", "", (addr or "").strip(), flags=re.I).strip(" ,.")
+    towns = {t.lower(): t for t in cs.TOWNS if cs.TOWNS[t] and t != "Logan"}  # Logan is the Hocking County town
+    towns.update({t: "Rest of Logan County" for t in LOGAN_TOWNS})
+    low = a.lower()
+    for t in sorted(towns, key=len, reverse=True):
+        if low.endswith(t) and (len(low) == len(t) or not low[-len(t) - 1].isalnum()):
+            street = a[:-len(t)].strip(" ,.-\u2013")
+            return (street, towns[t]) if re.match(r"\d", street) else ("", "")
+    return "", ""
+
+
+def logan_title(name):
+    """The bureau writes many names in lower or upper case ("vicario's pizza & pasta"): first letters up."""
+    if name != name.lower() and name != name.upper():
+        return name
+    return " ".join(w[:1].upper() + w[1:].lower() for w in name.split())
+
+
+def logan_cells(page, url, category="Restaurant"):
+    """One Logan County Visitors Bureau listing page (Weebly) -> entries. Each venue is one column cell: the first
+    title is the name, the next the address, and the cell's button is its link (the venue's site, its Facebook
+    page, or a tel: number). Ordering platforms and the bureau's own pages are not taken as websites."""
+    import html as _html
+    page = re.sub(r"<script.*?</script>", "", page, flags=re.S)
+    out = []
+    for cell in re.split(r'<td class="wsite-multicol-col"', page)[1:]:
+        heads = [_html.unescape(re.sub(r"<[^>]+>", " ", h)).replace("\u200b", "").replace("\u2019", "'")
+                 for h in re.findall(r"<h2[^>]*>(.*?)</h2>", cell, re.S)]
+        heads = [re.sub(r"\s+", " ", h).strip() for h in heads if h.strip(" \u200b")]
+        if len(heads) < 2:
+            continue
+        street, city = logan_town(heads[1])
+        if not city:
+            continue
+        name = logan_title(heads[0])
+        btn = re.search(r'<a class="wsite-button[^"]*" href="([^"]+)"', cell)
+        link = btn.group(1).strip() if btn else ""
+        phone = web = fb = ""
+        if link.startswith("tel:"):
+            phone = link[4:]
+        elif re.search(r"facebook\.com", link, re.I):
+            fb = re.sub(r"/photos/?$", "", re.sub(r"[?&](fbclid|ref)=[^&]*", "", link)).rstrip("/")
+        elif link.startswith("http") and not (SKIP_DOMAINS.search(link) or KNOX_PLATFORM.search(link)
+                                              or KNOX_CHAIN.search(link) or LOGAN_SKIP.search(link)):
+            web = re.sub(r"\?fbclid=.*$", "", link)
+        out.append({"name": name, "email": "", "website": web, "instagram": "", "facebook": fb, "phone": phone,
+                    "address": street, "city": city, "category": category, "lat": None, "lon": None,
+                    "source": url})
+    return out
+
+
+def logan_dedupe(entries):
+    """One venue is listed on several pages (breakfast, lunch, the Indian Lake page), sometimes with another
+    town or a typo in the house number: the same name, or the same street address with the same start of name,
+    is one venue, and so is the same Facebook page or website ("Tilton Hilton" and "Tilton Hilton Ice Cream");
+    blanks are filled from its other listings."""
+    out = []
+    for e in entries:
+        k = norm(e["name"]).replace(" ", "")
+        hit = next((o for o in out if norm(o["name"]).replace(" ", "") == k
+                    or (e["facebook"] and e["facebook"].lower() == o["facebook"].lower())
+                    or (e["website"] and dom(e["website"]) == dom(o["website"]))
+                    or (street_key(e["address"]) and street_key(e["address"]) == street_key(o["address"])
+                        and norm(e["name"])[:4] == norm(o["name"])[:4])), None)
+        if not hit:
+            out.append(dict(e))
+            continue
+        for f in ("website", "facebook", "phone"):
+            hit[f] = hit[f] or e[f]
+    return out
+
+
+def visit_logan():
+    """Logan County Visitors Bureau (experiencelogancounty.com, a Weebly site). robots.txt names no AI agents and
+    disallows only a few paths for all agents (among them /savor.html, which is left alone); no AI or training
+    restriction is published. The six dining pages are fetched once, 3 s apart (no per-venue pages), read by
+    logan_cells(), merged by logan_dedupe(), then the hh_clean() second pass (links that name another venue)."""
+    out = []
+    for slug, cat in LOGAN_PAGES.items():
+        u = f"{LOGAN_BASE}/{slug}.html"
+        try:
+            out += logan_cells(get(u, delay=3.0), u, cat)
+        except Exception:  # noqa: BLE001
+            continue
+    return hh_clean(logan_dedupe(out))
+
+
+SOURCES["visit_logan"] = (visit_logan, "Logan County Visitors Bureau (experiencelogancounty.com) dining listings")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -1200,8 +1313,8 @@ def street_key(a):
     """House number + first street word ("945 King Ave, Columbus" -> "945king"), to match one venue whose two
     listings name different towns (Grandview Heights addresses are often written as Columbus). A numbered state
     or US route is one key however it is written ("7340 OH-161" and "7340 State Route 161 W" -> "7340route161")."""
-    r = re.match(r"\s*(\d+)\s+(?:(?:[NSEW]|North|South|East|West)\.?\s+)?(?:State\s+(?:Route|Rte|Road|Rd|Highway|Hwy)|"
-                 r"S\.?R\.?|OH|Ohio|US|U\.S\.|Route|Rte)[\s-]*(\d+)\b", a or "", re.I)
+    r = re.match(r"\s*(\d+)\s+(?:(?:[NSEW]|North|South|East|West)\.?\s+)?(?:State\s+(?:Route|Rte|Rt|Road|Rd|Highway|Hwy)|"
+                 r"S\.?R\.?|St\.?\s*Rt\.?|OH|Ohio|US|U\.S\.|Route|Rte)[\s-]*(\d+)\b", a or "", re.I)
     if r:
         return f"{r.group(1)}route{r.group(2)}"
     m = re.match(r"\s*(\d+)\s+(?:(?:[NSEW]|North|South|East|West)\.?\s+)?([A-Za-z0-9]+)", a or "")
@@ -1254,6 +1367,31 @@ def name_starts(a, b):
     x, y = sorted((norm(re.sub(r"^the\s+", "", a or "", flags=re.I)), norm(re.sub(r"^the\s+", "", b or "", flags=re.I))),
                   key=len)
     return len(x) >= 6 and y.startswith(x)
+
+
+ADDR_NAME_GENERIC = {"the", "pizza", "cafe", "coffee", "bar", "grill", "restaurant", "food", "kitchen", "la", "el",
+                     "los", "las", "new", "old", "big", "little", "china", "taco", "tacos", "ice", "sweet", "main",
+                     "street", "golden", "royal", "super", "mr", "best", "great", "happy", "lucky", "first"}
+
+
+def same_address_names(a, b):
+    """For an entry and a row already known to share a street address in the same town: True when the names
+    say one business. One name is the start of the other (name_starts), or one name, at least 6 letters, is
+    inside the other ("Dairy Corner" / "Belle Center Dairy Corner"), or both start with the same word of 3+
+    letters that is not a generic one ("2g's Barbeque" / "2Gs", "Bobbers Drive Thru & Deli" / "Bobbers Pizzeria
+    and Drive-Thru"; not "Pizza Hut" / "Pizza King")."""
+    if name_starts(a, b):
+        return True
+    x, y = sorted((norm(re.sub(r"^the\s+", "", a or "", flags=re.I)), norm(re.sub(r"^the\s+", "", b or "", flags=re.I))),
+                  key=len)
+    if len(x) >= 6 and x in y:
+        return True
+
+    def first(s):
+        w = re.findall(r"[a-z0-9]+", re.sub(r"^the\s+", "", (s or "").lower().replace("'", "").replace("\u2019", "")))
+        return w[0] if w else ""
+    fa, fb = first(a), first(b)
+    return len(fa) >= 3 and fa == fb and fa not in ADDR_NAME_GENERIC
 
 
 NAME_STOP = {"the", "and", "llc", "inc", "co"}
@@ -1309,7 +1447,7 @@ def merge(only=None):
                         break
             if not m:  # same street address in the same town, one name the start of the other
                 m = next((r for r in by_street.get((street_key(e.get("address")), (e.get("city") or "").lower()), [])
-                          if name_starts(e["name"], r["name"])), None)  # "Casa Jalisco" / "Casa Jalisco Plain City"
+                          if same_address_names(e["name"], r["name"])), None)  # "Casa Jalisco" / "Casa Jalisco Plain City"
             by_ph = False
             if not m:
                 m = by_phone.get(phone10(e.get("phone")))  # same phone number: the same venue (or chain line)
