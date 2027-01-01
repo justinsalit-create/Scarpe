@@ -1676,6 +1676,84 @@ MORE28 = {"choose_iowa": (choose_iowa, "US", "Choose Iowa state program members 
 SOURCES.update(MORE28)
 
 
+# Paso Robles Wine Country Alliance (pasowine.com), the regional winery trade association. Members are listed by
+# type on paginated /member_type/<type>/ pages (9 per page, a "next" link to /page/N/); only the "winery" and
+# "emerging_wineries" types are read (growers sell grapes, associate and hospitality members are suppliers, lodging
+# and restaurants). Each /member/<slug>/ profile is schema.org microdata: itemprop="name" on the h1, the member's
+# own site as itemprop="url" and the town as addressLocality. Profiles without a site (test entries, placeholders)
+# drop out. robots.txt (Yoast) allows all but /wp-admin/ for *, no ClaudeBot or anthropic-ai lines, no
+# Content-Signal; Crawl-delay 10 is honoured (checked 2027-01-01). Emails come from the winery's own site, never
+# from the profile's email field. Checked first the same day and skipped: alaskagrown.org, lodiwine.com,
+# oregoncraftbeer.org, tastemichigan.org, marylandsbest.net (robots block), virginiasfinest.com (parked lander),
+# coloradobeer.org (MembershipWorks widget only), prideofnewyork.org, pennsylvaniapreferred.com (502),
+# kentuckyproud.com (connection reset), washingtonbeer.com (redirects to a gambling site).
+PASO = "https://pasowine.com"
+PASO_TYPES = ("winery", "emerging_wineries")
+
+
+def paso_entry(page, src):
+    n = re.search(r'itemprop="name"[^>]*class="member-name">(.*?)</h1>', page, re.S)
+    m = re.search(r'itemprop="url" content="(https?://[^"]+)"', page)
+    if not n or not m or SOCIAL.search(m.group(1)) or "pasowine" in m.group(1) or not ub.domain(m.group(1)):
+        return None
+    town = re.search(r'itemprop="addressLocality" content="([^"]*)"', page)
+    root = re.match(r"https?://[^/?#]+", m.group(1)).group(0).lower() + "/"
+    return {"name": text(n.group(1)), "website": root, "city": text(town.group(1)) if town else "",
+            "country": "US", "src": src}
+
+
+def paso_members(page):
+    return sorted(set(re.findall(r'href="(' + re.escape(PASO) + r'/member/[a-z0-9-]+/)"', page)))
+
+
+def paso_wine(progress=None):
+    # Crawl-delay 10 makes this a long crawl (about an hour), so progress is saved after every page and a restart
+    # picks up where it stopped.
+    progress = progress or os.path.join(DIR, "paso_wine_progress.json")
+    st = json.load(open(progress)) if os.path.exists(progress) else {"listed": [], "urls": [], "done": {}}
+
+    def save():
+        os.makedirs(os.path.dirname(progress), exist_ok=True)
+        json.dump(st, open(progress, "w"))
+    for t in PASO_TYPES:
+        for p in range(1, 60):
+            u = f"{PASO}/member_type/{t}/" + (f"page/{p}/" if p > 1 else "")
+            if t in st.setdefault("ended", []):
+                break
+            if u in st["listed"]:
+                continue
+            try:
+                page = fetch(u, delay=10)
+            except urllib.error.HTTPError as ex:  # past the last page the site answers 404
+                page = "" if ex.code == 404 else None
+            except Exception:  # noqa: BLE001
+                page = None
+            if page is None:  # fetch failed: leave it for the next run
+                break
+            got = [x for x in paso_members(page) if x not in st["urls"]]
+            st["listed"].append(u)
+            st["urls"] += got
+            if not got:
+                st["ended"].append(t)
+            save()
+    for u in st["urls"]:
+        if u not in st["done"]:
+            page = _try(lambda: fetch(u, delay=10))
+            if page:
+                st["done"][u] = paso_entry(page, u)
+                save()
+    out = {}
+    for u in st["urls"]:
+        e = st["done"].get(u)
+        if e:
+            out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE29 = {"paso_wine": (paso_wine, "US", "Paso Robles Wine Country Alliance winery members")}
+SOURCES.update(MORE29)
+
+
 
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).

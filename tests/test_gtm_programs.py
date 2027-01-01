@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+import urllib.error
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import gtm_programs as g  # noqa: E402
@@ -113,6 +114,67 @@ class ChooseIowaTest(unittest.TestCase):
 
     def test_registered_more28(self):
         self.assertIn("choose_iowa", g.SOURCES)
+
+
+def paso_page(name, site, town="Paso Robles"):
+    link = (f'<h4>Website</h4><p><a itemprop="url" content="{site}" href="{site}">{site}</a></p>') if site else ""
+    return (f'<h1 class="age-gate__heading-title">Paso Robles Wine Country Alliance</h1>'
+            f'<h1 style="font-size: 1.6em;" itemprop="name" content="{name}" class="member-name">{name}</h1>'
+            f'{link}<h4>Email</h4><p><a itemprop="email" content="info@x.com" href="mailto:info@x.com">x</a></p>'
+            f'<meta itemprop="addressLocality" content="{town}">')
+
+
+def _j_ended(path):
+    import json as _j
+    return _j.load(open(path))["ended"]
+
+
+class PasoWineTest(unittest.TestCase):
+    def test_entry(self):
+        e = g.paso_entry(paso_page("Smith &amp; Hook", "https://www.SmithAndHook.com/visit"), "u")
+        self.assertEqual(e["website"], "https://www.smithandhook.com/")
+        self.assertEqual((e["name"], e["city"], e["country"]), ("Smith & Hook", "Paso Robles", "US"))
+
+    def test_skips_missing_or_social_sites(self):
+        self.assertIsNone(g.paso_entry(paso_page("Test1234", ""), "u"))
+        self.assertIsNone(g.paso_entry(paso_page("X", "https://www.facebook.com/x"), "u"))
+        self.assertIsNone(g.paso_entry(paso_page("X", "https://pasowine.com/"), "u"))
+
+    def test_member_links(self):
+        page = ('<a href="https://pasowine.com/member/aaron-wines/">A</a>'
+                '<a href="https://pasowine.com/member/aaron-wines/">A</a>'
+                '<a href="https://pasowine.com/member_type/winery/page/2/">next</a>')
+        self.assertEqual(g.paso_members(page), ["https://pasowine.com/member/aaron-wines/"])
+
+    def test_crawl_resumes_from_progress(self):
+        import tempfile
+        from unittest import mock
+        pages = {"https://pasowine.com/member_type/winery/": '<a href="https://pasowine.com/member/a-wines/">',
+                 "https://pasowine.com/member/a-wines/": paso_page("A Wines", "https://awines.com/"),
+                 "https://pasowine.com/member/b-wines/": paso_page("B Wines", "https://bwines.com/")}
+        calls = []
+
+        def fake(u, delay=1.0):
+            calls.append(u)
+            if "/page/" in u:
+                raise urllib.error.HTTPError(u, 404, "Not Found", {}, None)
+            return pages.get(u, "<html></html>")
+        with tempfile.TemporaryDirectory() as d:
+            prog = os.path.join(d, "p.json")
+            with mock.patch.object(g, "fetch", fake):
+                self.assertEqual([e["name"] for e in g.paso_wine(prog)], ["A Wines"])
+                n = len(calls)
+                self.assertEqual(_j_ended(prog), ["winery", "emerging_wineries"])
+                import json as _j
+                st = _j.load(open(prog))
+                st["urls"].append("https://pasowine.com/member/b-wines/")
+                _j.dump(st, open(prog, "w"))
+                names = [e["name"] for e in g.paso_wine(prog)]
+        self.assertEqual(names, ["A Wines", "B Wines"])
+        self.assertEqual(calls[n:], ["https://pasowine.com/member/b-wines/"])  # nothing fetched twice
+
+    def test_registered_more29(self):
+        self.assertIn("paso_wine", g.SOURCES)
 
 
 class KnownExtraFieldsTest(unittest.TestCase):
