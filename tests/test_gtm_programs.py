@@ -218,5 +218,63 @@ class KnownExtraFieldsTest(unittest.TestCase):
         self.assertIn("a.com", dom)
 
 
+
+def temecula_page(name, site, town="Temecula"):
+    link = f'<p><a href="{site}" target="_blank" class="fancy_button">Website</a></p>' if site else ""
+    return (f'<title>{name} | Temecula Valley Winegrowers Association</title><h1>\n\t<em class="border">Discover'
+            f'</em>\n\t<span>{name}</span>\n</h1><p>Intro</p>{link}'
+            f"html: '<div class=\"google_map_info_window\"><strong>{name}</strong><br/>1 Calle Contento<br/>"
+            f"{town},  92591',")
+
+
+class TemeculaWineTest(unittest.TestCase):
+    def test_entry(self):
+        e = g.temecula_entry(temecula_page("Smith &amp; Hook", "http://www.SmithAndHook.com/visit"), "u")
+        self.assertEqual(e["website"], "http://www.smithandhook.com/")
+        self.assertEqual((e["name"], e["city"], e["country"], e["src"]), ("Smith & Hook", "Temecula", "US", "u"))
+        self.assertEqual(g.temecula_entry(temecula_page("A", "https://a.com", town="Aguanga"), "u")["city"],
+                         "Aguanga")
+
+    def test_skips_missing_or_social_sites(self):
+        self.assertIsNone(g.temecula_entry(temecula_page("X", ""), "u"))
+        self.assertIsNone(g.temecula_entry(temecula_page("X", "https://www.facebook.com/x"), "u"))
+        self.assertIsNone(g.temecula_entry(temecula_page("X", "https://www.temeculawines.org/"), "u"))
+
+    def test_member_links(self):
+        page = ('<a href="/winery/falkner-winery/">F</a><a href="/winery/falkner-winery/">F</a>'
+                '<a href="/wineries/lodging/">L</a><a href="/winery-map/">M</a>')
+        self.assertEqual(g.temecula_members(page), ["https://www.temeculawines.org/winery/falkner-winery/"])
+
+    def test_crawl_resumes_and_honors_delay(self):
+        import json as _j
+        import tempfile
+        from unittest import mock
+        T = g.TEMECULA
+        pages = {T + "/wineries/": '<a href="/winery/a-wines/">A</a><a href="/winery/b-wines/">B</a>',
+                 T + "/winery/a-wines/": temecula_page("A Wines", "https://awines.com/"),
+                 T + "/winery/b-wines/": temecula_page("B Wines", "https://bwines.com/")}
+        calls, fail = [], {T + "/winery/b-wines/"}
+
+        def fake(u, delay=1.0):
+            calls.append((u, delay))
+            if u in fail:
+                raise OSError("connection reset")
+            return pages[u]
+        with tempfile.TemporaryDirectory() as d:
+            prog = os.path.join(d, "p.json")
+            with mock.patch.object(g, "fetch", fake):
+                self.assertEqual([e["name"] for e in g.temecula_wine(prog)], ["A Wines"])
+                self.assertEqual(len(_j.load(open(prog))["urls"]), 2)
+                n = len(calls)
+                fail.clear()
+                names = [e["name"] for e in g.temecula_wine(prog)]
+        self.assertEqual(names, ["A Wines", "B Wines"])
+        self.assertEqual(calls[n:], [(T + "/winery/b-wines/", 10)])  # only the failed page is fetched again
+        self.assertTrue(all(dl == 10 for _, dl in calls))  # robots.txt Crawl-delay 10
+
+    def test_registered_more31(self):
+        self.assertIn("temecula_wine", g.SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

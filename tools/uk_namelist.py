@@ -414,6 +414,45 @@ def infinity():
     return infinity_names(price_csv, fetch(IF + "/php/seo/sitemap/index.php?action=display"))
 
 
+NG = "https://www.naturalgrocery.co.uk"
+# the store's food top-level categories (WooCommerce product_cat-* classes on a brand page's product cards);
+# a brand with none of these stocks only household, personal care, supplements, cards or clothing
+NG_FOOD_CATS = {"grocery", "drink", "fresh", "frozen", "raw-food", "bulk", "chilled", "bakery", "snacks-treats",
+                "chocolate", "sweets", "soft-drinks", "tea", "coffee", "breakfast-cereals"}
+NG_SKIP = re.compile(r"\bcbd\b|booja|gozney|love ?cocoa|natural grocery|^suma$|infinity foods|marigold|"
+                     r"revolver coop|greencity", re.I)
+
+
+def naturalgrocery_brand(url, page):
+    """A brand archive page -> entry, or None when the brand stocks no food or is excluded."""
+    m = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+    name = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", m.group(1)))).strip() if m else ""
+    name = re.sub(r"\.$", "", name)
+    cats = set(re.findall(r"product_cat-([a-z0-9-]+)", page))
+    slug = url.rstrip("/").rsplit("/", 1)[-1]
+    if len(name) < 2 or NG_SKIP.search(name) or not cats & NG_FOOD_CATS:
+        return None
+    return {"name": name, "slug": "ng-" + slug, "src": url, "new": "whats-new" in cats}
+
+
+def naturalgrocery(max_brands=1000):
+    """Retail range reviews: the brands The Natural Grocery Store (independent natural food retailer, Cheltenham,
+    est. 1998) stocks, from its public product_brand sitemap; each brand page is read once to keep food brands
+    only, and brands in its What's New range go first. robots.txt allows all; llms.txt describes the shop and
+    sets no AI restriction. 1.5 s between page fetches."""
+    urls = re.findall(r"<loc>\s*(" + re.escape(NG) + r"/brand/[^<\s]+)", fetch(NG + "/product_brand-sitemap.xml"))
+    out = []
+    for u in list(dict.fromkeys(urls))[:max_brands]:
+        time.sleep(1.5)
+        try:
+            e = naturalgrocery_brand(u, fetch(u))
+        except Exception:  # noqa: BLE001
+            continue
+        if e:
+            out.append(e)
+    return sorted(out, key=lambda e: not e["new"])
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -478,7 +517,8 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "cotswold_fayre": (cotswold_fayre, "Retail range reviews: Cotswold Fayre wholesale brand range and new brands"),
            "epicurium": (epicurium, "Retail range reviews: Epicurium wholesale brand range"),
            "greencity": (greencity, "Retail range reviews: Greencity Wholefoods wholesale brand range"),
-           "infinity": (infinity, "Retail range reviews: Infinity Foods wholesale brand range")}
+           "infinity": (infinity, "Retail range reviews: Infinity Foods wholesale brand range"),
+           "naturalgrocery": (naturalgrocery, "Retail range reviews: The Natural Grocery Store brand range and new listings")}
 
 
 def page_name(entry):
@@ -506,7 +546,7 @@ NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth
 # restaurant of the same name is the wrong business (Cotswold Fayre "Miller's" crackers matched The Miller's Kitchen
 # cafe; "Proper" crisps matched Proper Kitchen at a brewery).
 RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre",
-                 "epicurium", "greencity", "infinity"}
+                 "epicurium", "greencity", "infinity", "naturalgrocery"}
 RANGE_VENUE = re.compile(gtm_wdc.VENUE.pattern + r"|\b(?:menus?|private hire|opening hours|wood-fired)\b", re.I)
 
 
@@ -570,7 +610,8 @@ def main():
 
     def work(e):
         name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
-                                       "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity", "infinity") else page_name(e)
+                                       "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity", "infinity",
+                                       "naturalgrocery") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:

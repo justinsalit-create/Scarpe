@@ -516,3 +516,47 @@ class BranchLabels(unittest.TestCase):
     def test_ordering_platform_is_not_a_venue_site(self):
         self.assertTrue(cl.SKIP_DOMAINS.search("https://order.online/business/third-base-pinthouse-398010"))
         self.assertFalse(cl.SKIP_DOMAINS.search("https://www.bordeorder.online.com/"))
+
+
+class DowntownChillicothe(unittest.TestCase):
+    @staticmethod
+    def item(i, name, area, phone, cat, extra=""):
+        return (f'<div class="item" data-id="{i}"><div class="row"><div class="col-xs-8 data-section">'
+                f'<div class="title-item"><p class="p-title">{name}</p></div><div class="addr-sec">'
+                f'<p class="p-area">{area}</p>'
+                + (f'<p class="p-area"><span class="glyphicon icon-phone-outline"></span> Phone: {phone}</p>' if phone else "")
+                + f'{extra}<p class="p-category"><span class="glyphicon icon-tag"></span> {cat}</p></div></div></div></div>')
+
+    PAGE = ("<div id=\"asl-list\">"
+            + item.__func__(448, "Carl's Town House", "95 W 2nd <br> Chillicothe, Ohio, 45601", "740-773-1660", "Dining")
+            + item.__func__(451, "Fire &amp; Stone Pizzeria", "98 N Paint <br> Chillicothe, Ohio, 45601", "740-771-4592",
+                            "Dining", '<a href="https://www.fireandstonepizza.com/">Website</a>'
+                            '<a href="https://www.facebook.com/downtownchillicotheohio">x</a>')
+            + item.__func__(676, "104 N Paint St", "104 N Paint St <br> Chillicothe, Ohio, 45601",
+                            "7402538873 or 7404667608", "Available Spaces")
+            + item.__func__(900, "Main Street Salon", "9 E Main <br> Chillicothe, OH, 45601", "740-555-0100",
+                            "Health/Beauty")
+            + item.__func__(968, "Fork Off", "17 E Main <br> Chillicothe, OH, 45601", "", "Dining")
+            + item.__func__(969, "Fork Off", "17 E Main <br> Chillicothe, OH, 45601", "", "Dining")
+            + item.__func__("{{:id}}", "{{:title}}", "{{:address}}", "{{:phone}}", "Dining") + "</div>")
+
+    def test_reads_dining_items_only(self):
+        rows = {e["name"]: e for e in cl.dch_items(self.PAGE)}
+        self.assertEqual(set(rows), {"Carl's Town House", "Fire & Stone Pizzeria", "Fork Off"})
+        self.assertEqual((rows["Carl's Town House"]["address"], rows["Carl's Town House"]["city"],
+                          rows["Carl's Town House"]["phone"]), ("95 W 2nd", "Chillicothe", "740-773-1660"))
+        self.assertEqual(rows["Fork Off"]["phone"], "")
+
+    def test_venue_link_kept_organisation_link_never(self):
+        e = [e for e in cl.dch_items(self.PAGE) if e["name"].startswith("Fire")][0]
+        self.assertEqual(e["website"], "https://www.fireandstonepizza.com/")
+        self.assertEqual(e["facebook"], "")  # the organisation's own Facebook page is not the venue's
+
+    def test_repeated_item_and_template_dropped(self):
+        names = [e["name"] for e in cl.dch_items(self.PAGE)]
+        self.assertEqual(names.count("Fork Off"), 1)
+        self.assertFalse(any("{{" in n for n in names))
+
+    def test_first_of_two_phone_numbers(self):
+        pg = self.item(1, "Rost Coffee", "97 E 2nd <br> Chillicothe, Ohio, 45601", "7402538873 or 7404667608", "Dining")
+        self.assertEqual(cl.dch_items(pg)[0]["phone"], "7402538873")

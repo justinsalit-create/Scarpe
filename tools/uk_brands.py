@@ -454,7 +454,7 @@ def write_round(rows, route="Overture Maps"):
             for r in csv.DictReader(open(f)):
                 ems.update(e.strip().lower() for e in [r["email"]] + r["other_emails"].split(";") if e.strip())
                 doms.add(domain(r["website"]))
-        fresh, nonfood = [], 0
+        fresh, nonfood, parked = [], 0, []
         for r in rows:
             if NOT_BRAND.search(domain(r["website"])) or PLATFORM_EMAIL.search(r["email"]) or \
                     is_service(r["brand"], r["website"]) or \
@@ -463,6 +463,11 @@ def write_round(rows, route="Overture Maps"):
             if food_class(r["brand"], r["website"], r.get("category", "")) != "food" or \
                     PET_FOOD.search(r["brand"] + " " + domain(r["website"])):
                 nonfood += 1
+                k = {r["email"].lower()} | {e.strip().lower() for e in r["other_emails"].split(";") if e.strip()}
+                if not (k & ems or domain(r["website"]) in doms):
+                    ems |= k
+                    doms.add(domain(r["website"]))
+                    parked.append(r)  # parked in nonfood_separate/, never mixed in and never deleted
                 continue  # food, beverage and kitchen only (Justin, 2026-12-18)
             r["brand"] = clean_brand(r["brand"], r["website"])
             k = {r["email"].lower()} | {e.strip().lower() for e in r["other_emails"].split(";") if e.strip()}
@@ -472,13 +477,15 @@ def write_round(rows, route="Overture Maps"):
             doms.add(domain(r["website"]))
             fresh.append(r)
         if nonfood:
-            log(f"write_round: {nonfood} non-food rows dropped (food, beverage and kitchen only)")
+            log(f"write_round: {nonfood} non-food rows kept out of the food round (food, beverage and kitchen only)")
         if len(fresh) + nonfood < len(rows):
             log(f"write_round: {len(rows) - len(fresh) - nonfood} rows already in an earlier round or not brands, dropped")
         rows = fresh
+        n = next_round()
+        if parked:
+            park_nonfood(parked, n)
         if not rows:
             return
-        n = next_round()
         path = os.path.join(OUT, f"uk_brands_round{n:02d}.csv")
         with open(path, "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=FIELDS)
@@ -486,12 +493,33 @@ def write_round(rows, route="Overture Maps"):
             w.writerows(rows)
         status()
         git_commit(f"UK lane: round {n:02d}, {len(rows)} new brands ({route})")
-    log(f"round {n:02d}: {len(rows)} brands written and pushed ({route})")
+    log(f"round {n:02d}: {len(rows)} brands written" + ("" if os.environ.get("UK_NO_COMMIT") == "1" else " and pushed")
+        + f" ({route})")
+
+
+def park_nonfood(rows, n):
+    """Non-food rows go to nonfood_separate/uk_nonfood_roundNN.csv (appended when that file already exists),
+    so they are kept for a different outreach and never mixed into the food rounds.
+    2027-01-01: write_round used to count and drop them; now they are parked as the standing rule says."""
+    os.makedirs(NONFOOD_DIR, exist_ok=True)
+    path = os.path.join(NONFOOD_DIR, f"uk_nonfood_round{n:02d}.csv")
+    new = not os.path.exists(path)
+    with open(path, "a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
+        if new:
+            w.writeheader()
+        w.writerows(rows)
+    log(f"write_round: {len(rows)} non-food rows parked in nonfood_separate/{os.path.basename(path)}")
+    return path
 
 
 def git_commit(msg):
-    """Commit and push results/uk only, under the lock the Columbus lane also takes."""
+    """Commit and push results/uk only, under the lock the Columbus lane also takes. UK_NO_COMMIT=1 leaves the
+    files written but uncommitted (a supervised run that the caller commits itself)."""
     import fcntl
+    if os.environ.get("UK_NO_COMMIT") == "1":
+        log("git commit skipped (UK_NO_COMMIT=1)")
+        return
     path = "muse-claude-handoffs/results/uk"
     with open("/tmp/hmm-partner-finder.git.lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)

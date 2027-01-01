@@ -9,6 +9,7 @@ then checked like every other UK route (own-domain email, MX, dedupe) and writte
 import argparse
 import concurrent.futures as cf
 import datetime
+import glob
 import json
 import os
 import re
@@ -263,6 +264,18 @@ CHNEW_SIC = re.compile(r"^(10\d\d\d|11\d\d\d|4631\d|4632\d|4633\d|4634\d|4636\d|
                        r"4721\d|4722\d|4723\d|4724\d|4725\d|4729\d) ")
 
 
+def snapshot_date(page):
+    """Date of the newest Basic Company Data snapshot named on the download page ('' when none is named)."""
+    return max(re.findall(r"BasicCompanyData-(\d{4}-\d\d-\d\d)-part\d+_\d+\.zip", page), default="")
+
+
+def chnew_path(snapshot):
+    """The new-incorporations list is keyed by the snapshot it was read from, not the calendar month.
+    2027-01-01: the January list was built at 00:02 EST, an hour before Companies House published the
+    2027-01-01 snapshot, so the month key kept the December data for the whole of January."""
+    return os.path.join(ub.CACHE, f"chnew_{snapshot}.json") if snapshot else CHNEW_LIST
+
+
 def _recent(d, days=365):
     try:
         return time.time() - time.mktime(time.strptime(d.strip(), "%d/%m/%Y")) < days * 86400
@@ -286,7 +299,9 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
         return rows
     import csv, io, zipfile, urllib.request
     _, page = http.get(CH_URL + "en_output.html", timeout=60)
-    files = sorted(set(re.findall(r"BasicCompanyData-[\d-]+-part\d+_\d+\.zip", page)))
+    snap = snapshot_date(page)
+    files = sorted(set(re.findall(rf"BasicCompanyData-{re.escape(snap)}-part\d+_\d+\.zip", page)))
+    is_new = os.path.basename(path).startswith("chnew_")
     out = []
     for f in files:
         tmp = os.path.join(ub.CACHE, "ch_part.zip")
@@ -299,7 +314,7 @@ def ch_companies(sic_re=CH_SIC, path=CH_LIST, name_re=None):
                 if not sic or r.get("CompanyStatus") != "Active" or re.search(r"pet foods|feeds for farm", sic):
                     continue
                 nm = r.get("CompanyName", "")
-                if path == CHNEW_LIST and (not _recent(r.get("IncorporationDate", "")) or CH3_INDUSTRIAL.search(nm)
+                if is_new and (not _recent(r.get("IncorporationDate", "")) or CH3_INDUSTRIAL.search(nm)
                                            or CH6_NOT.search(nm)):
                     continue
                 if path == CH4_LIST and (CH4_NOT.search(nm) or not CH4_FOOD.search(nm)):
@@ -348,6 +363,22 @@ def main():
     a = ap.parse_args()
     ch = a.source in ("ch", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "ch10", "ch11", "ch12", "chnew")
     global DONE
+    if a.source == "chnew":
+        import fcntl
+        lock = open(os.path.join(ub.CACHE, "chnew.lock"), "w")
+        try:  # one chnew run at a time: two would look up the same companies and write the same round twice
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            ub.log("Companies House route (chnew): another run holds the lock; skipping")
+            return
+        try:
+            snap = snapshot_date(http.get(CH_URL + "en_output.html", timeout=60)[1])
+        except Exception:  # noqa: BLE001
+            snap = ""
+        chnew_list = chnew_path(snap)
+        if not os.path.exists(chnew_list):  # fall back to the newest list already built
+            built = sorted(glob.glob(os.path.join(ub.CACHE, "chnew_*.json")), key=os.path.getmtime)
+            chnew_list = chnew_list if snap or not built else built[-1]
     if ch or a.source in ("ae", "fhrs2"):
         DONE = os.path.join(ub.CACHE, f"{a.source}_done.jsonl")
     t0 = time.time()
@@ -356,7 +387,7 @@ def main():
     mx = validate.MXChecker(os.path.join(ub.CACHE, "mx.jsonl"))
     em_known, dom_known = ub.known()
     done = {json.loads(l)["id"] for l in open(DONE)} if os.path.exists(DONE) else set()
-    allm = [m for m in (approved_establishments() if a.source == "ae" else makers2() if a.source == "fhrs2" else ch_companies(CHNEW_SIC, CHNEW_LIST) if a.source == "chnew" else ch_companies(CH12_SIC, CH12_LIST) if a.source == "ch12" else ch_companies(CH11_SIC, CH11_LIST) if a.source == "ch11" else ch_companies(CH10_SIC, CH10_LIST) if a.source == "ch10" else ch_companies(CH9_SIC, CH9_LIST) if a.source == "ch9" else ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
+    allm = [m for m in (approved_establishments() if a.source == "ae" else makers2() if a.source == "fhrs2" else ch_companies(CHNEW_SIC, chnew_list) if a.source == "chnew" else ch_companies(CH12_SIC, CH12_LIST) if a.source == "ch12" else ch_companies(CH11_SIC, CH11_LIST) if a.source == "ch11" else ch_companies(CH10_SIC, CH10_LIST) if a.source == "ch10" else ch_companies(CH9_SIC, CH9_LIST) if a.source == "ch9" else ch_companies(CH8_SIC, CH8_LIST) if a.source == "ch8" else ch_companies(CH7_SIC, CH7_LIST) if a.source == "ch7" else ch_companies(CH6_SIC, CH6_LIST) if a.source == "ch6" else ch_companies(CH5_SIC, CH5_LIST) if a.source == "ch5" else ch_companies(CH4_SIC, CH4_LIST) if a.source == "ch4" else ch_companies(CH3_SIC, CH3_LIST, CH3_NAME) if a.source == "ch3" else ch_companies(CH2_SIC, CH2_LIST) if a.source == "ch2" else ch_companies() if ch else makers()) if not re.search(r"pet foods|feeds for farm", m.get("sic", ""))]
     todo, seen = [], set()
     for m in allm:
         key = re.sub(r"[^a-z0-9]", "", m["name"].lower())

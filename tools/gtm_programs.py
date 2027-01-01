@@ -1794,6 +1794,61 @@ MORE30 = {"napa_wine": (napa_wine, "US", "Napa Valley Vintners member wineries (
 SOURCES.update(MORE30)
 
 
+# Temecula Valley Winegrowers Association (temeculawines.org). The public /wineries/ page links every member
+# winery's profile (/winery/<slug>/, about 45); each profile has the name in the <h1> span, the winery's own site
+# as the "Website" fancy_button link, and the street address in the map info window. robots.txt allows everything
+# for * with Crawl-delay 10 (honored: one request every 10 s, so progress is saved after every page and a restart
+# picks up where it stopped, as paso_wine does). No llms.txt / ai.txt, no meta robots noindex, no Content-Signal
+# (checked 2027-01-01). Emails come from the winery's own site.
+TEMECULA = "https://www.temeculawines.org"
+
+
+def temecula_entry(page, src):
+    n = re.search(r"<h1[^>]*>(?:(?!</h1>).)*?<span>(.*?)</span>", page, re.S)
+    m = re.search(r'<a href="(https?://[^"]+)"[^>]*class="fancy_button">\s*Website', page)
+    if not n or not m or SOCIAL.search(m.group(1)) or "temeculawines" in m.group(1) or not ub.domain(m.group(1)):
+        return None
+    town = re.search(r"google_map_info_window.*?<br/>[^<]*<br/>\s*([A-Za-z .'-]+?)\s*,", page, re.S)
+    root = re.match(r"https?://[^/?#]+", m.group(1)).group(0).lower() + "/"
+    return {"name": text(n.group(1)), "website": root, "city": town.group(1).strip() if town else "Temecula",
+            "country": "US", "src": src}
+
+
+def temecula_members(page):
+    return sorted(set(TEMECULA + x for x in re.findall(r'href="(/winery/[a-z0-9-]+/)"', page)))
+
+
+def temecula_wine(progress=None):
+    progress = progress or os.path.join(DIR, "temecula_wine_progress.json")
+    st = json.load(open(progress)) if os.path.exists(progress) else {"urls": [], "done": {}}
+
+    def save():
+        os.makedirs(os.path.dirname(progress), exist_ok=True)
+        json.dump(st, open(progress, "w"))
+    if not st["urls"]:
+        page = _try(lambda: fetch(TEMECULA + "/wineries/", delay=10))
+        if not page:  # listing failed: nothing saved, the next run tries again
+            return []
+        st["urls"] = temecula_members(page)
+        save()
+    for u in st["urls"]:
+        if u not in st["done"]:
+            page = _try(lambda: fetch(u, delay=10))
+            if page:
+                st["done"][u] = temecula_entry(page, u)
+                save()
+    out = {}
+    for u in st["urls"]:
+        e = st["done"].get(u)
+        if e:
+            out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE31 = {"temecula_wine": (temecula_wine, "US", "Temecula Valley Winegrowers Association member wineries")}
+SOURCES.update(MORE31)
+
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

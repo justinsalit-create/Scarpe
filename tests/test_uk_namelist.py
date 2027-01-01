@@ -112,5 +112,26 @@ class InfinityTest(unittest.TestCase):
         self.assertIn("infinity", n.RANGE_SOURCES)
 
 
+class NaturalGroceryTest(unittest.TestCase):
+    FOOD = ('<h1 class="page-title">Cotswold Fudge Co.</h1><li class="product type-product product_cat-grocery '
+            'product_cat-sweets product_cat-whats-new">')
+    CARDS = '<h1>Art Eco Designs</h1><li class="product product_cat-greeting-cards product_cat-household">'
+
+    def test_food_brand_kept_and_new_flagged(self):
+        e = n.naturalgrocery_brand("https://www.naturalgrocery.co.uk/brand/cotswold-fudge-co/", self.FOOD)
+        self.assertEqual(e["name"], "Cotswold Fudge Co")
+        self.assertEqual(e["slug"], "ng-cotswold-fudge-co")
+        self.assertTrue(e["new"])
+
+    def test_non_food_and_excluded_left_out(self):
+        self.assertIsNone(n.naturalgrocery_brand("https://x/brand/art-eco-designs/", self.CARDS))
+        self.assertIsNone(n.naturalgrocery_brand("https://x/brand/booja-booja/",
+                                                 '<h1>Booja Booja</h1><li class="product_cat-grocery">'))
+
+    def test_registered(self):
+        self.assertIn("naturalgrocery", n.SOURCES)
+        self.assertIn("naturalgrocery", n.RANGE_SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

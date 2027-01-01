@@ -11,6 +11,7 @@ import csv
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -1493,6 +1494,68 @@ def visit_dublin():
 
 
 SOURCES["visit_dublin"] = (visit_dublin, "Visit Dublin Ohio (Dublin CVB) listing")
+
+
+DCH_URL = "https://downtownchillicothe.com/where-to-shop/"
+DCH_OWN = re.compile(r"downtownchillicothe|chaddesignsit|gcrcd|chillicothe(?:ohio)?\.com|visitchillicotheohio", re.I)
+
+
+def dch_items(page, url=DCH_URL):
+    """The rendered store-locator list on downtownchillicothe.com/where-to-shop/ -> list entries. Each
+    `<div class="item" data-id="N">` carries p-title (name), the first p-area (street <br> town, state, zip),
+    "Phone: ..." and p-category. Only the Dining category is kept (Shop, Professional, Available Spaces and the
+    rest are not venues); the unfilled list template ({{:title}}) is skipped. A link on the item is taken only
+    when it is the venue's own (never the organisation's, its designer's or the town's sites)."""
+    out, seen = [], set()
+    for it in re.split(r'<div class="item" data-id="', page)[1:]:
+        cat = re.search(r'p-category">(?:<[^>]+>|\s)*([^<]+)', it)
+        if not cat or not re.search(r"\bDining\b", cat.group(1)):
+            continue
+        t = re.search(r'p-title">([^<]+)', it)
+        name = html_text(t.group(1)).replace("\u2019", "'") if t else ""
+        if not name or "{{" in name:
+            continue
+        a = re.search(r'p-area">(.*?)</p>', it, re.S)
+        parts = [html_text(re.sub(r"<[^>]+>", "", p)).strip(" ,") for p in re.split(r"<br\s*/?>", a.group(1))] if a else []
+        street = parts[0] if parts else ""
+        town = (parts[1].split(",")[0].strip() if len(parts) > 1 else "") or "Chillicothe"
+        ph = re.search(r"Phone:\s*([^<]+)", it)
+        phone = re.split(r"\s+or\s+", ph.group(1).strip())[0] if ph else ""
+        web = fb = ig = ""
+        for h in re.findall(r'href="(https?://[^"]+)"', it):
+            if DCH_OWN.search(h):
+                continue
+            if re.search(r"facebook\.com/", h, re.I):
+                fb = fb or h
+            elif re.search(r"instagram\.com/", h, re.I):
+                ig = ig or h
+            elif not SKIP_DOMAINS.search(h):
+                web = web or h
+        k = (norm(name), street_key(street))
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append({"name": name, "email": "", "website": web, "instagram": ig, "facebook": fb, "phone": phone,
+                    "address": street, "city": town, "category": "Restaurant", "lat": None, "lon": None,
+                    "source": url})
+    return out
+
+
+def downtown_chillicothe():
+    """Downtown Chillicothe / Main Street Chillicothe (downtownchillicothe.com, the downtown business district
+    organisation). robots.txt (checked 2027-01-01) is the Yoast default, "User-agent: *" with an empty
+    Disallow; no AI agent named, no Content-Signal; its llms.txt is Yoast's page index "meant for consumption
+    by LLMs", not a restriction. The Where to Shop page builds its list in the browser (Agile Store Locator),
+    so the page is rendered once in a real browser with the honest research user agent (tools/render_page.js)
+    and the rendered list is read by dch_items(); no plugin endpoint is called directly."""
+    env = dict(os.environ, NODE_PATH=subprocess.run(["npm", "root", "-g"], capture_output=True,
+                                                    text=True).stdout.strip())
+    r = subprocess.run(["node", os.path.join(os.path.dirname(__file__), "render_page.js"), DCH_URL, UA["User-Agent"]],
+                       capture_output=True, text=True, timeout=180, env=env)
+    return dch_items(r.stdout, DCH_URL)
+
+
+SOURCES["downtown_chillicothe"] = (downtown_chillicothe, "Downtown Chillicothe (Main Street Chillicothe) dining list")
 
 
 def norm(s):
