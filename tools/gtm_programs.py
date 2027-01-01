@@ -1755,6 +1755,45 @@ SOURCES.update(MORE29)
 
 
 
+# Napa Valley Vintners (napavalley.wine, the consumer site of the Napa Valley Vintners trade association). The
+# public winery map /visit/map?f=winery is one server-rendered page holding a card per member winery (about 520):
+# a "map-list-item" div whose data-filters list includes "winery", the name in the card title, the street address
+# ending in the town, and the winery's own site as the "<name> Website" link (utm tags dropped). One page, so no
+# profile pages are fetched. robots.txt is 404 (nothing disallowed), the pages carry meta robots index,follow,
+# no Content-Signal (checked 2027-01-01). Emails come from the winery's own site. Checked first the same day:
+# napavintners.com (no member list, links to napavalley.wine), willamettewines.com (allowed, but overlaps the
+# oregon_wine source already used), dundeehills.org (403), temeculawines.org (Crawl-delay 10, left for later).
+NAPA_MAP = "https://napavalley.wine/visit/map?f=winery"
+
+
+def napa_cards(page):
+    out = {}
+    for chunk in re.split(r'(?=<div id="location-\d+")', page)[1:]:
+        f = re.search(r'data-filters="([^"]*)"', chunk)
+        if not f or "&quot;winery&quot;" not in f.group(1) and '"winery"' not in html.unescape(f.group(1)):
+            continue
+        n = re.search(r'<h3 class="map-list-card-title[^"]*">(.*?)</h3>', chunk, re.S)
+        m = re.search(r'<a href="(https?://[^"]+)"[^>]*title="[^"]*Website"', chunk)
+        if not n or not m or SOCIAL.search(m.group(1)) or "napavalley.wine" in m.group(1) or \
+                not ub.domain(m.group(1)):
+            continue
+        a = re.search(r'map-list-card-address[^"]*">([^<]*)', chunk)
+        addr = text(a.group(1)) if a else ""
+        city = addr.rsplit(",", 1)[1].strip() if "," in addr else ""
+        root = re.match(r"https?://[^/?#]+", m.group(1)).group(0).lower() + "/"
+        out.setdefault(ub.domain(root), {"name": text(n.group(1)), "website": root, "city": city,
+                                         "country": "US", "src": NAPA_MAP})
+    return list(out.values())
+
+
+def napa_wine():
+    return napa_cards(fetch(NAPA_MAP, delay=2))
+
+
+MORE30 = {"napa_wine": (napa_wine, "US", "Napa Valley Vintners member wineries (napavalley.wine winery map)")}
+SOURCES.update(MORE30)
+
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

@@ -85,5 +85,32 @@ class GreencityTest(unittest.TestCase):
         self.assertIn("greencity", n.RANGE_SOURCES)
 
 
+class InfinityTest(unittest.TestCase):
+    CSV = ("\ufeffProduct code,product description,brand,concatprodsize as text\n"
+           "1,Arborio Rice,Infinity Foods,6x500g\n"
+           "2,Miso Paste,Clearspring,6x300g\n"
+           "3,Nori Sheets,Clearspring,6x25g\n"
+           "4,Laundry Liquid,Bio-D,6x1l\n"
+           "5,Vitamin D Spray,BetterYou,6x15ml\n"
+           "6,Chocolate Bar,Booja Booja,12x35g\n"
+           "7,Tahini,Bold Bean Co,6x200g\n")
+    XML = ("<urlset><url><loc>https://www.infinityfoodswholesale.coop/world-foods/miso/miso-paste-clearspring-6x300g</loc></url>"
+           "<url><loc>https://www.infinityfoodswholesale.coop/household-and-non-food/household-cleaning-products/"
+           "laundry-liquid-bio-d-6x1l</loc></url>"
+           "<url><loc>https://www.infinityfoodswholesale.coop/food-cupboard/supplements/vitamin-d-spray-betteryou-6x15ml</loc></url>"
+           "<url><loc>https://www.infinityfoodswholesale.coop/food-cupboard/snack-bars/home</loc></url></urlset>")
+
+    def test_names(self):
+        got = n.infinity_names(self.CSV, self.XML)
+        # the wholesaler's own brand, household brands, supplement brands and excluded brands are left out;
+        # a brand with no sitemap product (Bold Bean Co) is kept for the food check
+        self.assertEqual([e["name"] for e in got], ["Clearspring", "Bold Bean Co"])
+        self.assertEqual(got[0]["slug"], "if-clearspring")
+
+    def test_registered(self):
+        self.assertIn("infinity", n.SOURCES)
+        self.assertIn("infinity", n.RANGE_SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

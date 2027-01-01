@@ -459,3 +459,60 @@ class SkipDomains(unittest.TestCase):
 
     def test_hex_apostrophe_is_unescaped(self):
         self.assertEqual(cl.html_text("Uncle John&#x27;s Place"), "Uncle John's Place")
+
+
+class VisitDublin(unittest.TestCase):
+    DATA = ('{"latitude":40.0908726,"longitude":-83.0911818,"recid":828,"title":"Bubbakoo&#39;s Burritos",'
+            '"primaryCategory":{"primary":true,"subcatname":"Mexican","catname":"Restaurants","catid":2},'
+            '"phone":"(614) 689-0555","address1":"6048 Sawmill Rd.","weburl":"https://www.bubbakoos.com/",'
+            '"city":"Dublin","social":[{"value":"https://www.facebook.com/bubbakoos","smserviceid":4},'
+            '{"value":"https://www.instagram.com/bubbakoos/","smserviceid":13},'
+            '{"value":"https://www.facebook.com/DublinCVB","smserviceid":4}]}')
+    PAGE = ('<a href="https://www.facebook.com/DublinCVB">x</a><a href="https://www.instagram.com/visitdublinohio/">'
+            '</a><script>\n\t\tvar data = ' + DATA + ';\n\n\t\tvar cityStateZip = "Dublin, OH 43017";</script>')
+
+    def test_reads_the_listing_record(self):
+        e = cl.vdo_place(self.PAGE, "https://www.visitdublinohio.com/listing/bubbakoos-burritos/828/")
+        self.assertEqual(e["name"], "Bubbakoo's Burritos")
+        self.assertEqual((e["city"], e["address"], e["phone"]), ("Dublin", "6048 Sawmill Rd.", "(614) 689-0555"))
+        self.assertEqual(e["website"], "https://www.bubbakoos.com/")
+        self.assertEqual(e["facebook"], "https://www.facebook.com/bubbakoos")
+        self.assertEqual(e["instagram"], "https://www.instagram.com/bubbakoos/")
+        self.assertEqual((e["lat"], e["email"]), (40.0908726, ""))
+
+    def test_non_food_other_town_and_no_record_dropped(self):
+        art = self.PAGE.replace('"catname":"Restaurants"', '"catname":"Arts & Culture"').replace("Mexican", "Public Art").replace("Burritos", "Barber Shop")
+        self.assertIsNone(cl.vdo_place(art, "u"))
+        far = self.PAGE.replace('"city":"Dublin"', '"city":"Cleveland"')
+        self.assertIsNone(cl.vdo_place(far, "u"))
+        self.assertIsNone(cl.vdo_place("<html>no data</html>", "u"))
+
+    def test_own_links_never_a_venue_site(self):
+        own = self.PAGE.replace("https://www.bubbakoos.com/", "https://www.visitdublinohio.com/restaurants/")
+        self.assertEqual(cl.vdo_place(own, "u")["website"], "")
+
+    def test_museum_and_golf_club_dropped(self):
+        for n in ("COSI", "Ohio History Center", "Golf Club of Dublin", "Cameron Mitchell Restaurants"):
+            self.assertIsNone(cl.vdo_place(self.PAGE.replace("Bubbakoo&#39;s Burritos", n), "u"), n)
+
+
+class SamePlaceBranches(unittest.TestCase):
+    def test_two_branches_in_one_town_on_one_site_are_not_matched(self):
+        e = {"city": "Dublin", "address": "6830 Perimeter Loop Road", "phone": "(614) 799-0065"}
+        r = {"city": "Dublin", "address": "337 W Bridge St", "phone": "614-764-0702"}
+        self.assertFalse(cl.same_place(e, r))
+        self.assertTrue(cl.same_place(e, dict(r, phone="")))  # one side unknown: still the same town's venue
+        self.assertTrue(cl.same_place(e, dict(r, address="6830 Perimeter Loop Rd")))
+
+
+class BranchLabels(unittest.TestCase):
+    def test_branch_labels_do_not_split_one_venue(self):
+        self.assertEqual(cl.branch_base("El Vaquero - Perimeter"), "El Vaquero")
+        self.assertEqual(cl.branch_base("El Vaquero (Dublin)"), "El Vaquero")
+        self.assertTrue(cl.same_address_names("El Vaquero - Perimeter", "El Vaquero (Dublin)"))
+        self.assertFalse(cl.same_address_names("Tim Hortons - Perimeter", "Wendy's"))
+        self.assertFalse(cl.same_address_names("Pizza Hut - Sawmill", "Pizza King (Sawmill)"))
+
+    def test_ordering_platform_is_not_a_venue_site(self):
+        self.assertTrue(cl.SKIP_DOMAINS.search("https://order.online/business/third-base-pinthouse-398010"))
+        self.assertFalse(cl.SKIP_DOMAINS.search("https://www.bordeorder.online.com/"))

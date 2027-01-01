@@ -177,6 +177,32 @@ class PasoWineTest(unittest.TestCase):
         self.assertIn("paso_wine", g.SOURCES)
 
 
+def napa_card(i, name, site, addr="588 Zinfandel Lane, Saint Helena", kind="winery"):
+    link = (f'<a href="{site}" title="{name} Website" class="map-list-card-link">Website</a>') if site else ""
+    return (f'<div id="location-{i}" data-id="{i}" class="map-list-item" '
+            f'data-filters="[&quot;Napa&quot;,&quot;{kind}&quot;]"><h3 class="map-list-card-title x">'
+            f'<a href="https://napavalley.wine/winemakers/wineries/{i}">{name}</a></h3>'
+            f'<div class="map-list-card-address body-small">{addr}</div>'
+            f'<a href="/winemakers/wineries/{i}" title="View {name} Profile">Profile</a>{link}</div>')
+
+
+class NapaWineTest(unittest.TestCase):
+    def test_cards(self):
+        page = ("<html>" + napa_card(1, "Smith &amp; Sons", "https://www.SmithSons.com/?utm_source=Napa+Valley+Wines")
+                + napa_card(2, "Dup", "https://smithsons.com/x")
+                + napa_card(3, "No Site", "") + napa_card(4, "Social", "https://www.instagram.com/x")
+                + napa_card(5, "Tasting Room", "https://room.com/", kind="restaurant")
+                + napa_card(6, "Far", "https://far.com/", addr="Address Not Available") + "</html>")
+        e = g.napa_cards(page)
+        self.assertEqual([x["name"] for x in e], ["Smith & Sons", "Far"])
+        self.assertEqual((e[0]["website"], e[0]["city"], e[0]["country"]),
+                         ("https://www.smithsons.com/", "Saint Helena", "US"))
+        self.assertEqual(e[1]["city"], "")
+
+    def test_registered_more30(self):
+        self.assertIn("napa_wine", g.SOURCES)
+
+
 class KnownExtraFieldsTest(unittest.TestCase):
     def test_row_with_extra_fields_does_not_crash(self):
         import tempfile

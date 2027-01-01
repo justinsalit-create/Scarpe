@@ -84,7 +84,7 @@ SKIP_DOMAINS = re.compile(r"google\.|facebook|instagram|twitter|(?<![\w-])x\.com
                           r"yelp|tripadvisor|opentable|(?<![\w-])resy\.com|(?<![\w-])(?:explore)?tock\.com|"
                           r"doordash|ubereats|grubhub|amazon|(?<![\w-])apple\.com|"
                           r"wikipedia|dispatch\.com|columbusnavigator|chamberhive|wordpress|gravatar|"
-                          r"eventbrite|ticketmaster|spotify|mailchimp|bit\.ly|linktr\.ee|squareup\.com/gift", re.I)
+                          r"eventbrite|ticketmaster|spotify|mailchimp|bit\.ly|linktr\.ee|squareup\.com/gift|(?<![\w-])order\.online", re.I)
 
 
 def chamberhive(base, category):
@@ -1421,6 +1421,80 @@ def downtown_mansfield():
 SOURCES["downtown_mansfield"] = (downtown_mansfield, "Downtown Mansfield Inc Shop Dine Explore dining table")
 
 
+VDO_BASE = "https://www.visitdublinohio.com"
+# whole words only: "Public Art" is not a pub, "Barber" is not a bar
+VDO_FOOD = re.compile(r"\b(?:restaurants?|food|dining|drinks?|brew\w*|bars?|pubs?|taverns?|winer\w*|distill\w*|"
+                      r"coffee|caf[eé]s?|bakery|bakeries|desserts?|ice cream|sweets|treats)\b", re.I)
+VDO_OWN = re.compile(r"visitdublinohio|dublincvb|simpleview", re.I)
+# listed under dining but not a venue to contact as one: museums, private golf clubs, a restaurant group's office
+VDO_NONFOOD = re.compile(r"^cosi$|history center|golf club|^the club at|^cameron mitchell restaurants$", re.I)
+
+
+def vdo_place(page, url):
+    """One visitdublinohio.com /listing/<slug>/<id>/ page -> list entry, or None. The Simpleview detail page
+    carries the venue's record as `var data = {...};`: title, primaryCategory (catname / subcatname), phone,
+    address1, city, latitude / longitude, weburl and a social list (smserviceid 4 Facebook, 13 Instagram).
+    The site's own header links (DublinCVB, visitdublinohio) are never read. Only food and drink categories,
+    and only towns the sweep covers. No email is published on these pages."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_sweep as cs
+    m = re.search(r"var data = (\{.*?\});\s*\n", page)
+    if not m:
+        return None
+    try:
+        d = json.loads(m.group(1))
+    except ValueError:
+        return None
+    cat = d.get("primaryCategory") or {}
+    cats = f"{cat.get('catname') or ''} {cat.get('subcatname') or ''}"
+    if not VDO_FOOD.search(cats):
+        return None
+    name = html_text(str(d.get("title") or "")).replace("\u2019", "'").strip()
+    towns = {t.lower(): t for t in cs.TOWNS if cs.TOWNS[t]}
+    city = towns.get(str(d.get("city") or "").strip().lower())
+    if not name or not city or VDO_NONFOOD.search(name):
+        return None
+    web = str(d.get("weburl") or "").strip()
+    if not re.match(r"https?://", web) or SKIP_DOMAINS.search(web) or VDO_OWN.search(web):
+        web = ""
+    fb = ig = ""
+    for s in d.get("social") or []:
+        v = str((s or {}).get("value") or "").strip()
+        if not v or VDO_OWN.search(v):
+            continue
+        if re.search(r"facebook\.com/", v, re.I):
+            fb = fb or v
+        elif re.search(r"instagram\.com/", v, re.I):
+            ig = ig or v
+    return {"name": name, "email": "", "website": web, "instagram": ig, "facebook": fb,
+            "phone": str(d.get("phone") or "").strip(), "address": str(d.get("address1") or "").strip(),
+            "city": city, "category": "Restaurant", "lat": d.get("latitude"), "lon": d.get("longitude"),
+            "source": url}
+
+
+def visit_dublin():
+    """Visit Dublin Ohio (Dublin Convention & Visitors Bureau, visitdublinohio.com, Simpleview CMS). robots.txt
+    (checked 2027-01-01) is "User-agent: *", disallows only /plugins/crm/count/, asks Crawl-delay: 2 and names
+    no AI agents; no llms.txt or Content-Signal. The /listing/ pages come from the public sitemap.xml; each is
+    read once, 3 s apart, by vdo_place(), then the hh_clean() second pass."""
+    sm = get(f"{VDO_BASE}/sitemap.xml", delay=3)
+    urls = list(dict.fromkeys(re.findall(r"<loc>(https://www\.visitdublinohio\.com/listing/[^<]+)</loc>", sm)))
+    out = []
+    for n, u in enumerate(urls, 1):
+        try:
+            e = vdo_place(get(u, delay=3), u)
+        except Exception:  # noqa: BLE001  a page that fails is skipped, not retried around
+            continue
+        if e:
+            out.append(e)
+        if n % 50 == 0:
+            print(f"  visit_dublin {n}/{len(urls)}: {len(out)} food listings", flush=True)
+    return hh_clean(out)
+
+
+SOURCES["visit_dublin"] = (visit_dublin, "Visit Dublin Ohio (Dublin CVB) listing")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -1451,11 +1525,13 @@ def same_place(e, r):
     """False when a list entry and a master row are plainly two different branches: different towns, and the
     street address or the phone number also disagree (both given). Used for domain matches, where chains share
     one website across every branch (whitscustard.com in Hilliard and in Delaware)."""
+    se, sr = street_key(e.get("address")), street_key(r.get("address"))
+    pe, pr = phone10(e.get("phone")), phone10(r.get("phone"))
+    if se and sr and se != sr and pe and pr and pe != pr:
+        return False  # same town too: two branches of a chain on one site (McDonald's Perimeter / Metro Center)
     town = (e.get("city") or "").lower()
     if not town or town in (r.get("city") or "").lower():
         return True
-    se, sr = street_key(e.get("address")), street_key(r.get("address"))
-    pe, pr = phone10(e.get("phone")), phone10(r.get("phone"))
     if (se and se == sr) or (pe and pe == pr):
         return True
     return not ((se and sr) or (pe and pr))
@@ -1495,6 +1571,11 @@ def name_starts(a, b):
     return len(x) >= 6 and y.startswith(x)
 
 
+def branch_base(name):
+    """A listing name without its branch label: "El Vaquero - Perimeter" and "El Vaquero (Dublin)" -> "El Vaquero"."""
+    return re.sub(r"\s+[-\u2013]\s+.*$|\s*\([^)]*\)\s*$", "", name or "").strip()
+
+
 ADDR_NAME_GENERIC = {"the", "pizza", "cafe", "coffee", "bar", "grill", "restaurant", "food", "kitchen", "la", "el",
                      "los", "las", "new", "old", "big", "little", "china", "taco", "tacos", "ice", "sweet", "main",
                      "street", "golden", "royal", "super", "mr", "best", "great", "happy", "lucky", "first"}
@@ -1506,7 +1587,7 @@ def same_address_names(a, b):
     inside the other ("Dairy Corner" / "Belle Center Dairy Corner"), or both start with the same word of 3+
     letters that is not a generic one ("2g's Barbeque" / "2Gs", "Bobbers Drive Thru & Deli" / "Bobbers Pizzeria
     and Drive-Thru"; not "Pizza Hut" / "Pizza King")."""
-    if name_starts(a, b):
+    if name_starts(a, b) or name_starts(branch_base(a), branch_base(b)):
         return True
     x, y = sorted((norm(re.sub(r"^the\s+", "", a or "", flags=re.I)), norm(re.sub(r"^the\s+", "", b or "", flags=re.I))),
                   key=len)

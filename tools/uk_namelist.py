@@ -25,6 +25,10 @@ Source lists (public pages, robots.txt respected):
            independent shops) brand range, its public /brands/ page (brand names from the link titles; Magento,
            robots.txt disallows only checkout, account, catalog search and query-string pages, checked 2027-01-01).
            Household, cleaning and body-care brands and the client's excluded brands are left out.
+  infinity  Retail range reviews: Infinity Foods (Brighton workers' co-op wholesaler of organic and natural food)
+           brand range, the brand column of its public MS Excel (CSV) price list download; brands whose products sit
+           mostly in its household, body-care, supplement or pet sections (product sitemap) are left out (robots.txt
+           allows all with Crawl-delay: 10, checked 2027-01-01).
 
 A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
@@ -372,6 +376,44 @@ def greencity():
     return greencity_names(fetch(f"{GC}/brands/"))
 
 
+IF = "https://www.infinityfoodswholesale.coop"
+# sitemap sections that are not food: household and non-food, supplements, pet food
+IF_NOT_FOOD = re.compile(r"^household-and-non-food/|/supplements$|/pet-foods", re.I)
+
+
+def infinity_names(price_csv, sitemap, src=IF + "/price-lists-and-subscribe/ms-excel-csv"):
+    """Public price list CSV (one row per product, with a brand column) and the product sitemap (URLs are
+    /<section>/<subsection>/<description>-<brand>-<size>) -> brand entries. A brand is kept when more of its products
+    sit in food sections than in household, body-care, supplement or pet sections; a brand with no product found in
+    the sitemap is kept for the food check in find()."""
+    import collections
+    import csv as _csv
+    import io
+    prods = [p.split("/") for p in re.findall(r"<loc>" + re.escape(IF) + r"/([^<]+)</loc>", sitemap)]
+    prods = [p for p in prods if len(p) == 3]
+    out = {}
+    for row in _csv.DictReader(io.StringIO(price_csv.lstrip("\ufeff"))):
+        name = re.sub(r"\s+", " ", html.unescape(row.get("brand") or "")).strip()
+        key = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+        if len(key) < 3 or key in out or GC_SKIP.search(name) or key.startswith("infinity"):
+            continue  # the wholesaler's own brands (Infinity Foods, Infinity Bulk) and GC_SKIP's non-food names
+        cats = collections.Counter("no" if IF_NOT_FOOD.search(p[0] + "/" + p[1]) else "food"
+                                   for p in prods if f"-{key}-" in f"-{p[2]}-")
+        if cats["no"] >= cats["food"] and cats["no"]:
+            continue
+        out[key] = {"name": name, "slug": "if-" + key, "src": src}
+    return list(out.values())
+
+
+def infinity():
+    """Retail range reviews: the brands Infinity Foods (Brighton workers' co-op wholesaler of organic and natural food)
+    stocks, from its public MS Excel (CSV) price list download and product sitemap. robots.txt allows all with
+    Crawl-delay: 10, so the two fetches are 10 s apart."""
+    price_csv = fetch(IF + "/price-lists-and-subscribe/ms-excel-csv")
+    time.sleep(10)
+    return infinity_names(price_csv, fetch(IF + "/php/seo/sitemap/index.php?action=display"))
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -435,7 +477,8 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "planet_organic_all": (planet_organic_all, "Retail range reviews: Planet Organic food and drink range"),
            "cotswold_fayre": (cotswold_fayre, "Retail range reviews: Cotswold Fayre wholesale brand range and new brands"),
            "epicurium": (epicurium, "Retail range reviews: Epicurium wholesale brand range"),
-           "greencity": (greencity, "Retail range reviews: Greencity Wholefoods wholesale brand range")}
+           "greencity": (greencity, "Retail range reviews: Greencity Wholefoods wholesale brand range"),
+           "infinity": (infinity, "Retail range reviews: Infinity Foods wholesale brand range")}
 
 
 def page_name(entry):
@@ -463,7 +506,7 @@ NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth
 # restaurant of the same name is the wrong business (Cotswold Fayre "Miller's" crackers matched The Miller's Kitchen
 # cafe; "Proper" crisps matched Proper Kitchen at a brewery).
 RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre",
-                 "epicurium", "greencity"}
+                 "epicurium", "greencity", "infinity"}
 RANGE_VENUE = re.compile(gtm_wdc.VENUE.pattern + r"|\b(?:menus?|private hire|opening hours|wood-fired)\b", re.I)
 
 
@@ -527,7 +570,7 @@ def main():
 
     def work(e):
         name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
-                                       "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity") else page_name(e)
+                                       "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity", "infinity") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:
