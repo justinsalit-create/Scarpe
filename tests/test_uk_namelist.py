@@ -57,5 +57,33 @@ class EpicuriumTest(unittest.TestCase):
         self.assertIn("epicurium", n.RANGE_SOURCES)
 
 
+class GreencityTest(unittest.TestCase):
+    PAGE = ('<a href="https://www.greencity.coop/brand/allinson-s" title="Allinson&#039;s">'
+            '<a href="https://www.greencity.coop/brand/artisan-%26-co" title="Artisan &amp; Co">'
+            '<a href="https://www.greencity.coop/brand/ecover" title="Ecover">'
+            '<a href="https://www.greencity.coop/brand/suma" title="Suma">'
+            '<a href="https://www.greencity.coop/brand/booja-booja" title="Booja Booja">'
+            '<a href="https://www.greencity.coop/brand/vegware" title="Vegware">'
+            '<a href="https://www.greencity.coop/brand/allinson-s" title="Allinson&#039;s">')
+
+    def test_names(self):
+        got = n.greencity_names(self.PAGE)
+        self.assertEqual([e["name"] for e in got], ["Allinson's", "Artisan & Co"])
+        self.assertEqual(got[1]["src"], "https://www.greencity.coop/brand/artisan-%26-co")
+        self.assertEqual(got[1]["slug"], "gc-artisan-co")
+
+    def test_food_brands_kept(self):
+        page = '<a href="https://www.greencity.coop/brand/suma-x" title="Sumac Co">'
+        self.assertEqual([e["name"] for e in n.greencity_names(page)], ["Sumac Co"])
+
+    def test_software_namesake_not_food(self):
+        self.assertTrue(n.NAME_NOT_FOOD.search("The UK's Leading MES Systems Provider | Hellenic Systems"))
+        self.assertFalse(n.NAME_NOT_FOOD.search("Hellenic Foods | Greek olives, feta and filo"))
+
+    def test_registered(self):
+        self.assertIn("greencity", n.SOURCES)
+        self.assertIn("greencity", n.RANGE_SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

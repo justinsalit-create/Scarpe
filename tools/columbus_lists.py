@@ -1295,6 +1295,69 @@ def visit_logan():
 SOURCES["visit_logan"] = (visit_logan, "Logan County Visitors Bureau (experiencelogancounty.com) dining listings")
 
 
+UWI_BASE = "https://uptownwestervilleinc.com"
+# a chain's head-office site is not the Uptown branch's own (cleared, not guessed)
+UWI_CHAIN = re.compile(r"dairyqueen\.com|whitscustard\.com|whitsfrozencustard\.com", re.I)
+
+
+def uwi_place(page, url):
+    """One uptownwestervilleinc.com place page -> list entry, or None. The venue's own schema.org LocalBusiness
+    block (GeoDirectory) gives the name, telephone, street address, town and sameAs links (website, Facebook,
+    Instagram); the site's own Organization block and its header social links (UptownWvilleInc,
+    uptownwestervilleinc) are never read. The town must be a sweep town. No email is published on these pages."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_sweep as cs
+    biz = next((b for b in ld_blocks(page) if b.get("@type") == "LocalBusiness" and b.get("name")), None)
+    if not biz:
+        return None
+    name = html_text(biz["name"]).strip().replace("\u2019", "'")
+    addr = biz.get("address") or {}
+    towns = {t.lower(): t for t in cs.TOWNS if cs.TOWNS[t]}
+    city = towns.get(str(addr.get("addressLocality") or "").strip().lower())
+    if not name or not city:
+        return None
+    web = fb = ig = ""
+    same = biz.get("sameAs") or []
+    for u in [same] if isinstance(same, str) else same:
+        u = str(u).strip()
+        if re.search(r"uptownwestervilleinc|uptownwvilleinc", u, re.I):
+            continue
+        if re.search(r"facebook\.com/", u, re.I):
+            fb = fb or u
+        elif re.search(r"instagram\.com/", u, re.I):
+            ig = ig or u
+        elif re.match(r"https?://", u) and not SKIP_DOMAINS.search(u) and not UWI_CHAIN.search(u):
+            web = web or u
+    return {"name": name, "email": "", "website": web, "instagram": ig, "facebook": fb,
+            "phone": str(biz.get("telephone") or "").strip(), "address": str(addr.get("streetAddress") or "").strip(),
+            "city": city, "category": "Restaurant", "lat": None, "lon": None, "source": url}
+
+
+def uptown_westerville():
+    """Uptown Westerville Inc (the Uptown Westerville business district organisation, uptownwestervilleinc.com)
+    Food & Beverage business directory. robots.txt (checked 2027-01-01) names no AI agents and disallows only
+    admin, API and search paths; no Content-Signal or training restriction is published. The category page is
+    read once and each place page once, 3 s apart, by uwi_place(), then the hh_clean() second pass."""
+    pg = get(f"{UWI_BASE}/places/category/food-bev/", delay=3)
+    links = []
+    for h in re.findall(r'href="(https://uptownwestervilleinc\.com/places/[^"#?]+/)"', pg):
+        tail = h[len(UWI_BASE) + len("/places/"):].strip("/")
+        if tail and "/" not in tail and tail not in ("feed",) and h not in links:
+            links.append(h)
+    out = []
+    for u in links:
+        try:
+            e = uwi_place(get(u, delay=3), u)
+        except Exception:  # noqa: BLE001
+            continue
+        if e:
+            out.append(e)
+    return hh_clean(out)
+
+
+SOURCES["uptown_westerville"] = (uptown_westerville, "Uptown Westerville Inc Food & Beverage business directory")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 

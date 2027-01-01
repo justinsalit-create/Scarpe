@@ -389,5 +389,32 @@ class SameAddressNames(unittest.TestCase):
         self.assertFalse(cl.same_address_names("Subway", "Taco Bell"))
 
 
+class UptownWesterville(unittest.TestCase):
+    PAGE = ('<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage",'
+            '"name":"Uptown Westerville Inc"}]}</script>'
+            '<script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness",'
+            '"name":"Fattey Beer Company","telephone":"(614) 392-1671","sameAs":["https://fatteybeer.com/",'
+            '"https://www.facebook.com/fatteybeer","https://www.instagram.com/fatteybeer/",'
+            '"https://www.facebook.com/UptownWvilleInc"],"address":{"@type":"PostalAddress",'
+            '"streetAddress":"79 S. State St.","addressLocality":"Westerville","postalCode":"43081"}}</script>')
+
+    def test_reads_the_venue_block_not_the_site_block(self):
+        e = cl.uwi_place(self.PAGE, "https://uptownwestervilleinc.com/places/fattey-beer-company/")
+        self.assertEqual(e["name"], "Fattey Beer Company")
+        self.assertEqual((e["city"], e["address"], e["phone"]), ("Westerville", "79 S. State St.", "(614) 392-1671"))
+        self.assertEqual(e["website"], "https://fatteybeer.com/")
+        self.assertEqual(e["facebook"], "https://www.facebook.com/fatteybeer")
+        self.assertEqual(e["instagram"], "https://www.instagram.com/fatteybeer/")
+        self.assertEqual(e["email"], "")
+
+    def test_chain_site_cleared_and_other_town_dropped(self):
+        dq = self.PAGE.replace("Fattey Beer Company", "Dairy Queen").replace("https://fatteybeer.com/",
+                                                                              "https://www.dairyqueen.com/")
+        self.assertEqual(cl.uwi_place(dq, "u")["website"], "")
+        far = self.PAGE.replace('"addressLocality":"Westerville"', '"addressLocality":"Cleveland"')
+        self.assertIsNone(cl.uwi_place(far, "u"))
+        self.assertIsNone(cl.uwi_place("<html>no data</html>", "u"))
+
+
 if __name__ == "__main__":
     unittest.main()

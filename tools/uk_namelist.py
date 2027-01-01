@@ -21,6 +21,10 @@ Source lists (public pages, robots.txt respected):
            independent retailers) brand range, the /our-brands/ pages in its public page sitemap (brand names from
            the page slugs; WordPress, robots.txt disallows only /wp-admin/ and /imunify-bot-check, checked
            2027-01-01). CBD brands and the client's excluded brands are left out.
+  greencity  Retail range reviews: Greencity Wholefoods (Glasgow workers' co-op wholesaler of wholefoods to
+           independent shops) brand range, its public /brands/ page (brand names from the link titles; Magento,
+           robots.txt disallows only checkout, account, catalog search and query-string pages, checked 2027-01-01).
+           Household, cleaning and body-care brands and the client's excluded brands are left out.
 
 A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
@@ -342,6 +346,32 @@ def epicurium():
     return epicurium_names(fetch(f"{EP}/page-sitemap1.xml") + fetch(f"{EP}/page-sitemap2.xml"))
 
 
+GC = "https://www.greencity.coop"
+# household, cleaning, body-care and pet brands in the wholefoods range, and the client's excluded brands
+GC_SKIP = re.compile(r"\bcbd\b|booja|gozney|love ?cocoa|adios plastic|ecover|faith in nature|bio-?d\b|method|"
+                     r"who gives a crap|cheeky panda|ecozone|dr\.? ?bronner|weleda|jason|green people|pukka herbs? body|"
+                     r"natracare|mooncup|tom'?s of maine|georganics|aloe|soap|shampoo|toothpaste|skin|\bdog\b|\bcat\b|"
+                     r"bolsius|naked paper|vegware|loofco|oceansaver|urban good maps|waxyz|eco ?(?:green )?living|"
+                     # the wholesaler itself, and wholesalers whose sites block this crawler (STATUS do-not-retry)
+                     r"greencity|^suma$|infinity foods|marigold|revolver coop", re.I)
+
+
+def greencity_names(page):
+    """brands page HTML -> brand entries from the /brand/<slug> links and their titles."""
+    out = {}
+    for slug, title in re.findall(r'href="' + re.escape(GC) + r'/brand/([^"/]+)"\s+title="([^"]{2,60})"', page):
+        name = re.sub(r"\s+", " ", html.unescape(title)).strip()
+        key = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+        if len(key) >= 3 and not GC_SKIP.search(name):
+            out.setdefault(key, {"name": name, "slug": "gc-" + key, "src": f"{GC}/brand/{slug}"})
+    return list(out.values())
+
+
+def greencity():
+    """Retail range reviews: the brands Greencity Wholefoods stocks (its Brands page)."""
+    return greencity_names(fetch(f"{GC}/brands/"))
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -404,7 +434,8 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "planet_organic": (planet_organic, "Retail range reviews: Planet Organic new-in food and drink and London brands"),
            "planet_organic_all": (planet_organic_all, "Retail range reviews: Planet Organic food and drink range"),
            "cotswold_fayre": (cotswold_fayre, "Retail range reviews: Cotswold Fayre wholesale brand range and new brands"),
-           "epicurium": (epicurium, "Retail range reviews: Epicurium wholesale brand range")}
+           "epicurium": (epicurium, "Retail range reviews: Epicurium wholesale brand range"),
+           "greencity": (greencity, "Retail range reviews: Greencity Wholefoods wholesale brand range")}
 
 
 def page_name(entry):
@@ -423,14 +454,16 @@ def domain_ok(site, name):
 
 # 2026-12-31: a name lookup can land on a pet food or hair-care maker with the same name (Planet Organic "Jasper's"
 # crisps matched a dog food site; a hair-loss supplement read as food); their homepage title says so.
-NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth)|shampoo", re.I)
+# 2027-01-01: Greencity "Hellenic" (Greek foods) matched Hellenic Systems, factory software for meat processors.
+NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth)|shampoo|\bsoftware\b|"
+                           r"\b(?:MES|ERP) (?:systems?|software|solutions?)\b|systems provider", re.I)
 
 
 # 2027-01-01: retail and wholesale ranges list product brands, so a name lookup that lands on a cafe, pub kitchen or
 # restaurant of the same name is the wrong business (Cotswold Fayre "Miller's" crackers matched The Miller's Kitchen
 # cafe; "Proper" crisps matched Proper Kitchen at a brewery).
 RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre",
-                 "epicurium"}
+                 "epicurium", "greencity"}
 RANGE_VENUE = re.compile(gtm_wdc.VENUE.pattern + r"|\b(?:menus?|private hire|opening hours|wood-fired)\b", re.I)
 
 
@@ -494,7 +527,7 @@ def main():
 
     def work(e):
         name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
-                                       "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium") else page_name(e)
+                                       "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:
