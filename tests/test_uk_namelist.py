@@ -133,5 +133,39 @@ class NaturalGroceryTest(unittest.TestCase):
         self.assertIn("naturalgrocery", n.RANGE_SOURCES)
 
 
+class SousChefTest(unittest.TestCase):
+    NEW = ('[{"id":1,"gid":"gid:\\/\\/shopify\\/Product\\/1","vendor":"Quail Ceramics","type":"Tableware","handle":"a"},'
+           '{"id":2,"vendor":"Bret\'s Crisps","type":"Ingredients","handle":"b"},'
+           '{"id":3,"vendor":"Booja Booja","type":"Ingredients","handle":"c"}]')
+    ING = ('[{"id":4,"vendor":"Sous Chef","type":"Ingredients"},{"id":5,"vendor":"Poon\\u0026#39;s","type":"Ingredients"},'
+           '{"id":6,"vendor":"Bret\'s Crisps","type":"Ingredients"},{"id":7,"vendor":"The Chef\'s Press","type":"Cookware"},'
+           '{"id":8,"vendor":"Halen M\\u00f4n","type":"Ingredients"}]')
+
+    def test_vendors_decoded(self):
+        self.assertIn(("Halen M\u00f4n", "Ingredients"), n.souschef_vendors(self.ING))
+        self.assertIn(("Poon's", "Ingredients"), n.souschef_vendors(self.ING))
+
+    def test_food_vendors_only_new_first(self):
+        got = n.souschef_names([(self.NEW, n.SC + "/collections/new-arrivals"),
+                                (self.ING, n.SC + "/collections/ingredients?page=2")])
+        self.assertEqual([e["name"] for e in got], ["Bret's Crisps", "Poon's", "Halen M\u00f4n"])
+        self.assertTrue(got[0]["new"])
+        self.assertFalse(got[1]["new"])
+        self.assertEqual(got[0]["slug"], "sc-bret-s-crisps")
+
+    def test_bare_title_venue_caught_from_text(self):
+        cafe = ("<title>Home | Rizzoli</title><body><nav>Home Our Food Menus</nav><p>Welcome to Caff&egrave; Rizzoli. "
+                "A Prosecco Bar and Caffe that draws from Italian culture.</p></body>")
+        rest = "<title>Mangal Kitchen</title><body>Home Online Ordering BOOK A TABLE Modern Turkish Cuisine</body>"
+        brand = "<title>Wilderbee</title><body>The UK's original hot honey. Shop now. Stockists and trade.</body>"
+        self.assertTrue(n.range_venue("Home | Rizzoli", cafe))
+        self.assertTrue(n.range_venue("Mangal Kitchen", rest))
+        self.assertFalse(n.range_venue("Wilderbee", brand))
+
+    def test_registered(self):
+        self.assertIn("souschef", n.SOURCES)
+        self.assertIn("souschef", n.RANGE_SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1558,6 +1558,103 @@ def downtown_chillicothe():
 SOURCES["downtown_chillicothe"] = (downtown_chillicothe, "Downtown Chillicothe (Main Street Chillicothe) dining list")
 
 
+DBP_BASE = "https://www.downtownbellefontaine.com"
+# the Partnership's own pages, accounts and the sites in its footer are never taken as a venue's
+DBP_OWN = re.compile(r"downtownbellefontaine|mostloveableoh|downtowndaysbtown|ohiochristmascapital|smallnation|"
+                     r"experiencelogancounty|logancountyohio|UC-FzBz5XmCKookpUvEtdveA", re.I)
+# not the venue's own site: a chain's head-office site (Whit's), a local listing page (We Spend Local)
+DBP_NOT_OWN = re.compile(r"whitscustard\.com|whitsfrozencustard\.com|wespendlocal\.com", re.I)
+
+
+def dbp_place(page, url):
+    """One downtownbellefontaine.com/businesses/<slug> page -> list entry, or None. The venue's own schema.org
+    LocalBusiness block gives the name, street, town and map point (the site's Organization / TouristDestination
+    blocks are never read). Phone, published email, website and the venue's Facebook / Instagram links are read
+    only from the page's "Contact Information" box (up to "Is this your business?"), so header and footer links
+    are never taken. The town must be a sweep town."""
+    sys.path.insert(0, os.path.dirname(__file__))
+    import columbus_sweep as cs
+    biz = next((b for b in ld_blocks(page) if b.get("@type") == "LocalBusiness" and b.get("name")), None)
+    if not biz:
+        return None
+    name = re.sub(r"\s+", " ", html_text(str(biz["name"]))).strip().replace("\u2019", "'").replace("\u2018", "'")
+    addr = biz.get("address") or {}
+    towns = {t.lower(): t for t in cs.TOWNS if cs.TOWNS[t]}
+    city = towns.get(str(addr.get("addressLocality") or "").strip().lower())
+    if not name or not city:
+        return None
+    i = page.find("Contact Information")
+    j = page.find("Is this your business?", i)
+    box = page[i:j] if i >= 0 else ""
+    if i >= 0 and j < 0:
+        box = page[i:i + 6000]
+    tel = re.search(r'href="tel:([^"]+)"', box)
+    em = ""
+    for m in re.findall(r'href="mailto:([^"?]+)', box):
+        got = emails.extract_emails(urllib.parse.unquote(m))
+        if got:
+            em = got[0]
+            break
+    web = fb = ig = ""
+    for h in re.findall(r'href="(https?://[^"]+)"', box):
+        h = html_text(h).strip()
+        if DBP_OWN.search(h) or re.search(r"google\.[a-z.]+/maps", h, re.I):
+            continue
+        if re.search(r"facebook\.com/", h, re.I):
+            fb = fb or h
+        elif re.search(r"instagram\.com/", h, re.I):
+            ig = ig or h
+        elif not SKIP_DOMAINS.search(h) and not DBP_NOT_OWN.search(h):
+            web = web or h
+    geo = biz.get("geo") or {}
+    try:
+        lat, lon = float(geo.get("latitude")), float(geo.get("longitude"))
+    except (TypeError, ValueError):
+        lat = lon = None
+    return {"name": name, "email": em, "website": web, "instagram": ig, "facebook": fb,
+            "phone": tel.group(1).strip() if tel else "", "address": str(addr.get("streetAddress") or "").strip(),
+            "city": city, "category": "Restaurant", "lat": lat, "lon": lon, "source": url}
+
+
+def dbp_links(page):
+    """Business page links on a downtownbellefontaine.com category page (category and paging links left out)."""
+    out = []
+    for h in re.findall(r'href="(https://www\.downtownbellefontaine\.com/businesses/[^"/?#]+)"', page):
+        if h.rsplit("/", 1)[-1] != "category" and h not in out:
+            out.append(h)
+    return out
+
+
+def downtown_bellefontaine():
+    """Downtown Bellefontaine Partnership (downtownbellefontaine.com, the downtown Bellefontaine business district
+    organisation, Logan County). robots.txt (checked 2027-01-02) allows all agents, disallows only portal, admin,
+    login and register paths, and welcomes AI assistants by name (ClaudeBot: Allow /); its llms.txt is a page
+    index, not a restriction; no Content-Signal. The Food & Drink category page (and its ?page=N pages, if any)
+    is read once, then each business page once, 3 s apart, by dbp_place(), then the hh_clean() second pass."""
+    links = []
+    for n in range(1, 6):
+        u = f"{DBP_BASE}/businesses/category/food-drink" + (f"?page={n}" if n > 1 else "")
+        try:
+            new = [h for h in dbp_links(get(u, delay=3)) if h not in links]
+        except Exception:  # noqa: BLE001
+            break
+        if not new:
+            break
+        links += new
+    out = []
+    for u in links:
+        try:
+            e = dbp_place(get(u, delay=3), u)
+        except Exception:  # noqa: BLE001
+            continue
+        if e:
+            out.append(e)
+    return hh_clean(out)
+
+
+SOURCES["downtown_bellefontaine"] = (downtown_bellefontaine, "Downtown Bellefontaine Partnership Food & Drink directory")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 

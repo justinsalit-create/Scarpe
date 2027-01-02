@@ -29,6 +29,10 @@ Source lists (public pages, robots.txt respected):
            brand range, the brand column of its public MS Excel (CSV) price list download; brands whose products sit
            mostly in its household, body-care, supplement or pet sections (product sitemap) are left out (robots.txt
            allows all with Crawl-delay: 10, checked 2027-01-01).
+  souschef  Retail range reviews: Sous Chef (independent London specialist food and cooking retailer) range, the
+           vendors of the Ingredients products on its public new-arrivals and ingredients collection pages (Shopify;
+           robots.txt allows collections and paging, names no AI crawler, checked 2027-01-02). Cookware, tableware
+           and gift vendors, the store's own brand and the client's excluded brands are left out.
 
 A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
@@ -453,6 +457,63 @@ def naturalgrocery(max_brands=1000):
     return sorted(out, key=lambda e: not e["new"])
 
 
+SC = "https://www.souschef.co.uk"
+# the store's own brand, the client's excluded brands and other retailers/wholesalers carried as vendors
+SC_SKIP = re.compile(r"^sous chef\b|\bcbd\b|booja|gozney|love ?cocoa|^suma\b|infinity foods|greencity|"
+                     r"^(?:various|provider|unknown|default)$", re.I)
+
+
+def souschef_vendors(page):
+    """A Sous Chef collection page -> [(vendor, type)] from the product JSON the page embeds (Shopify analytics
+    block: "vendor":"...","type":"..."); JSON string escapes are decoded."""
+    out = []
+    for v, t in re.findall(r'"vendor":("(?:[^"\\]|\\.)*"),"type":("(?:[^"\\]|\\.)*")', page):
+        try:
+            out.append((html.unescape(json.loads(v)).strip(), json.loads(t).strip()))
+        except ValueError:
+            continue
+    return out
+
+
+def souschef_names(pages, src=SC + "/collections/ingredients"):
+    """Collection pages (new arrivals first) -> brand entries for vendors with Ingredients products (food and
+    drink; Cookware, Tableware, Gifts and Bundle products are not food). Order of first appearance is kept, so
+    new arrivals go first."""
+    out = {}
+    for page, url in pages:
+        for vendor, typ in souschef_vendors(page):
+            name = re.sub(r"\s+", " ", vendor)
+            key = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            if typ != "Ingredients" or len(key) < 3 or key in out or SC_SKIP.search(name):
+                continue
+            out[key] = {"name": name, "slug": "sc-" + key, "src": url or src, "new": "new-arrivals" in (url or "")}
+    return list(out.values())
+
+
+def souschef(max_pages=120):
+    """Retail range reviews: the brands Sous Chef (independent UK specialist food and cooking retailer, London)
+    stocks, from its public new-arrivals and ingredients collection pages (vendor and product type from the
+    product data each page embeds). Shopify storefront; robots.txt allows /collections/ and paging (it disallows
+    only sort_by and filter query strings) and names no AI crawler; llms.txt sets no AI restriction (checked
+    2027-01-02). 1.5 s between page fetches."""
+    pages = []
+    for coll in ("new-arrivals", "ingredients"):
+        for n in range(1, max_pages + 1):
+            url = f"{SC}/collections/{coll}" + (f"?page={n}" if n > 1 else "")
+            try:
+                page = fetch(url)
+            except Exception:  # noqa: BLE001
+                break
+            time.sleep(1.5)
+            if not souschef_vendors(page):
+                break
+            pages.append((page, url))
+            last = max([int(x) for x in re.findall(r"[?&]page=(\d+)", page)] or [1])
+            if n >= last:
+                break
+    return souschef_names(pages)
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -518,7 +579,8 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "epicurium": (epicurium, "Retail range reviews: Epicurium wholesale brand range"),
            "greencity": (greencity, "Retail range reviews: Greencity Wholefoods wholesale brand range"),
            "infinity": (infinity, "Retail range reviews: Infinity Foods wholesale brand range"),
-           "naturalgrocery": (naturalgrocery, "Retail range reviews: The Natural Grocery Store brand range and new listings")}
+           "naturalgrocery": (naturalgrocery, "Retail range reviews: The Natural Grocery Store brand range and new listings"),
+           "souschef": (souschef, "Retail range reviews: Sous Chef specialist food range and new arrivals")}
 
 
 def page_name(entry):
@@ -546,8 +608,19 @@ NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth
 # restaurant of the same name is the wrong business (Cotswold Fayre "Miller's" crackers matched The Miller's Kitchen
 # cafe; "Proper" crisps matched Proper Kitchen at a brewery).
 RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre",
-                 "epicurium", "greencity", "infinity", "naturalgrocery"}
+                 "epicurium", "greencity", "infinity", "naturalgrocery", "souschef"}
 RANGE_VENUE = re.compile(gtm_wdc.VENUE.pattern + r"|\b(?:menus?|private hire|opening hours|wood-fired)\b", re.I)
+# 2027-01-02: a venue homepage whose title and description are bare ("Home | Rizzoli", "Mangal Kitchen") says so
+# in the page text instead: Sous Chef "Rizzoli" matched Caffe Rizzoli, a prosecco bar and caffe in Sheffield, and
+# "Mangal" matched Mangal Kitchen, a Turkish restaurant. The top of the visible text is checked for these phrases.
+RANGE_VENUE_TEXT = re.compile(r"\b(?:book (?:a|your) table|reserve (?:a|your) table|table bookings?|(?:discover|visit) our "
+                              r"restaurant|(?:prosecco|wine|cocktail|espresso) bar (?:and|&) caff?[eè]|"
+                              r"caff?[eè] (?:and|&) (?:prosecco |wine |cocktail )?bar)\b", re.I)
+
+
+def range_venue(summ, page):
+    """True when a page found for a range brand's name is a restaurant, cafe or bar of the same name."""
+    return bool(RANGE_VENUE.search(summ) or RANGE_VENUE_TEXT.search(emails.visible_text(page)[:2500]))
 
 
 def find(name, dns, brands_only=False):
@@ -565,7 +638,7 @@ def find(name, dns, brands_only=False):
         if emails.is_aggregator(final) or not domain_ok(final, name):
             continue
         summ = gtm_wdc.page_summary(page)
-        if brands_only and RANGE_VENUE.search(summ):
+        if brands_only and range_venue(summ, page):
             continue
         if uk_ipo.NOT_BRAND.search(summ) or gtm_wdc.NOT_FOOD_PAGE.search(summ) or NAME_NOT_FOOD.search(summ) or \
                 not uk_ipo.food_site(
@@ -611,7 +684,7 @@ def main():
     def work(e):
         name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
                                        "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity", "infinity",
-                                       "naturalgrocery") else page_name(e)
+                                       "naturalgrocery", "souschef") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:

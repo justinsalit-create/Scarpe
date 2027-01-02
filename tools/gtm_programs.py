@@ -1849,6 +1849,70 @@ MORE31 = {"temecula_wine": (temecula_wine, "US", "Temecula Valley Winegrowers As
 SOURCES.update(MORE31)
 
 
+# Wisconsin Cheese (Dairy Farmers of Wisconsin, wisconsincheese.com) cheese company directory. The public
+# /our-cheese/our-makers page links every company profile (/wi-cheese-companies/<id>/<slug>, about 114); each
+# profile has the company name in the <h1>, the headquarters address ("<town>, WI <zip>") and the company's own
+# site as the "Visit Website" link. Cheese makers are a food category the TTB and wine-region routes do not
+# reach. robots.txt allows the pages for * (only /account/, /admin/, /cmspages/ and *.axd are disallowed), no
+# crawl-delay, no llms.txt / ai.txt, no Content-Signal, pages are indexable (checked 2027-01-02). One request
+# every 2 s; progress is saved after each page. Emails come from the company's own site.
+# Checked first the same day and left: picktnproducts.org (Coveo JS search, pages noindex),
+# members.somethingspecialwi.com (403), search.gotexan.org (Blazor app, no HTML list), wholegrainscouncil.org
+# (list only through a nonce-gated admin-ajax call), craftmalting.com (members-only), greattasteawards.co.uk /
+# gff.co.uk (Cloudflare challenge), cacheeseguild.org and nyscheeseguild.org (403), ifanca.org (403),
+# louisianamade.com (parked domain).
+WI_CHEESE = "https://www.wisconsincheese.com"
+
+
+def wi_cheese_members(page):
+    return sorted(set(WI_CHEESE + x for x in re.findall(r'href="(/wi-cheese-companies/\d+/[^"]+)"', page)))
+
+
+def wi_cheese_entry(page, src):
+    n = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+    info = re.search(r'<div class="information">(.*?)</div>\s*</div>', page, re.S)
+    block = info.group(1) if info else page
+    m = re.search(r'<a href="(https?://[^"]+)"[^>]*>\s*<span[^>]*>\s*Visit Website', block) or \
+        re.search(r'<a href="(https?://[^"]+)"[^>]*>\s*SEE ALL CHEESES', page)
+    if not n or not m or SOCIAL.search(m.group(1)) or "wisconsincheese" in m.group(1) or not ub.domain(m.group(1)):
+        return None
+    town = re.search(r"<div>\s*([A-Za-z .'-]+?),\s*WI\b", block)
+    root = re.match(r"https?://[^/?#]+", m.group(1)).group(0).lower() + "/"
+    return {"name": text(n.group(1)), "website": root, "city": town.group(1).strip() if town else "",
+            "country": "US", "src": src}
+
+
+def wi_cheese(progress=None):
+    progress = progress or os.path.join(DIR, "wi_cheese_progress.json")
+    st = json.load(open(progress)) if os.path.exists(progress) else {"urls": [], "done": {}}
+
+    def save():
+        os.makedirs(os.path.dirname(progress), exist_ok=True)
+        json.dump(st, open(progress, "w"))
+    if not st["urls"]:
+        page = _try(lambda: fetch(WI_CHEESE + "/our-cheese/our-makers", delay=2))
+        if not page:  # listing failed: nothing saved, the next run tries again
+            return []
+        st["urls"] = wi_cheese_members(page)
+        save()
+    for u in st["urls"]:
+        if u not in st["done"]:
+            page = _try(lambda: fetch(u, delay=2))
+            if page:
+                st["done"][u] = wi_cheese_entry(page, u)
+                save()
+    out = {}
+    for u in st["urls"]:
+        e = st["done"].get(u)
+        if e:
+            out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE32 = {"wi_cheese": (wi_cheese, "US", "Wisconsin Cheese (Dairy Farmers of Wisconsin) cheese company directory")}
+SOURCES.update(MORE32)
+
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

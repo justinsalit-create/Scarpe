@@ -276,5 +276,68 @@ class TemeculaWineTest(unittest.TestCase):
         self.assertIn("temecula_wine", g.SOURCES)
 
 
+def wi_cheese_page(name, site, town="Oak Creek"):
+    return (f'<h1>{name}</h1><div class="company-info-module"><div class="company-info-section">'
+            f'<div class="information">\n<div><strong>{name}</strong></div>\n<div>8625 S. Market Place</div>\n'
+            f'<div>{town}, WI 53154     </div>\n<div>262-721-4412</div>\n'
+            f'<div><a href="{site}" target="_blank"><span class="underline-black">Visit Website</span></a></div>\n'
+            '  </div>\n</div>')
+
+
+class WiCheeseTest(unittest.TestCase):
+    def test_entry(self):
+        e = g.wi_cheese_entry(wi_cheese_page("Alpinage Cheese LLC", "https://www.AlpinageCheese.com/shop?x=1"), "u")
+        self.assertEqual(e, {"name": "Alpinage Cheese LLC", "website": "https://www.alpinagecheese.com/",
+                             "city": "Oak Creek", "country": "US", "src": "u"})
+        self.assertEqual(g.wi_cheese_entry(wi_cheese_page("A", "https://a.com", town="Fond du Lac"), "u")["city"],
+                         "Fond du Lac")
+
+    def test_entry_fallback_button(self):
+        page = '<h1>B Cheese</h1><a href="https://bcheese.com/" class="button">SEE ALL CHEESES ON B\'S WEBSITE</a>'
+        self.assertEqual(g.wi_cheese_entry(page, "u")["website"], "https://bcheese.com/")
+
+    def test_entry_rejects(self):
+        self.assertIsNone(g.wi_cheese_entry(wi_cheese_page("X", ""), "u"))
+        self.assertIsNone(g.wi_cheese_entry(wi_cheese_page("X", "https://www.facebook.com/x"), "u"))
+        self.assertIsNone(g.wi_cheese_entry(wi_cheese_page("X", "https://www.wisconsincheese.com/"), "u"))
+
+    def test_member_links(self):
+        page = ('<a href="/wi-cheese-companies/1310/alpinage-cheese">A</a>'
+                '<a href="/wi-cheese-companies/1310/alpinage-cheese">A</a><a href="/our-cheese/our-makers">M</a>')
+        self.assertEqual(g.wi_cheese_members(page),
+                         ["https://www.wisconsincheese.com/wi-cheese-companies/1310/alpinage-cheese"])
+
+    def test_crawl_resumes(self):
+        import json as _j
+        import tempfile
+        from unittest import mock
+        W = g.WI_CHEESE
+        a, b = W + "/wi-cheese-companies/1/a", W + "/wi-cheese-companies/2/b"
+        pages = {W + "/our-cheese/our-makers": '<a href="/wi-cheese-companies/1/a">A</a>'
+                                               '<a href="/wi-cheese-companies/2/b">B</a>',
+                 a: wi_cheese_page("A Cheese", "https://acheese.com/"),
+                 b: wi_cheese_page("B Cheese", "https://bcheese.com/")}
+        calls, fail = [], {b}
+
+        def fake(u, delay=1.0):
+            calls.append(u)
+            if u in fail:
+                raise OSError("connection reset")
+            return pages[u]
+        with tempfile.TemporaryDirectory() as d:
+            prog = os.path.join(d, "p.json")
+            with mock.patch.object(g, "fetch", fake):
+                self.assertEqual([e["name"] for e in g.wi_cheese(prog)], ["A Cheese"])
+                self.assertEqual(len(_j.load(open(prog))["urls"]), 2)
+                n = len(calls)
+                fail.clear()
+                names = [e["name"] for e in g.wi_cheese(prog)]
+        self.assertEqual(names, ["A Cheese", "B Cheese"])
+        self.assertEqual(calls[n:], [b])  # only the failed page is fetched again
+
+    def test_registered_more32(self):
+        self.assertIn("wi_cheese", g.SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

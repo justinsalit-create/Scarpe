@@ -560,3 +560,59 @@ class DowntownChillicothe(unittest.TestCase):
     def test_first_of_two_phone_numbers(self):
         pg = self.item(1, "Rost Coffee", "97 E 2nd <br> Chillicothe, Ohio, 45601", "7402538873 or 7404667608", "Dining")
         self.assertEqual(cl.dch_items(pg)[0]["phone"], "7402538873")
+
+
+class DowntownBellefontaine(unittest.TestCase):
+    ORG = ('<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization",'
+           ' "name": "Downtown Bellefontaine", "sameAs": ["https://www.facebook.com/downtownbellefontaine"]}]}</script>')
+    HEADER = ('<a href="https://www.facebook.com/downtownbellefontaine">f</a>'
+              '<a href="https://www.experiencelogancounty.com/">Logan</a>')
+
+    @classmethod
+    def page(cls, name, street, town, box):
+        biz = ('<script type="application/ld+json">{"@context": "https://schema.org", "@type": "LocalBusiness", '
+               f'"name": "{name}", "address": {{"@type": "PostalAddress", "streetAddress": "{street}", '
+               f'"addressLocality": "{town}", "addressRegion": "OH"}}, '
+               '"geo": {"@type": "GeoCoordinates", "latitude": 40.3593566, "longitude": -83.7596891}}</script>')
+        return (cls.ORG + biz + cls.HEADER + '<h2>Contact Information</h2><div>' + box + '</div>'
+                '<p>Is this your business?</p><a href="https://x.com/mostloveableoh">x</a>'
+                '<a href="https://smallnation.com">Small Nation</a>')
+
+    def test_reads_listing_and_contact_box(self):
+        box = ('<p>211 South Main Street</p><a href="https://www.google.com/maps/dir/?api=1&destination=211">Go</a>'
+               '<a href="tel:9374049128">9374049128</a><a href="mailto:cheers@brewfontaine.com">cheers@</a>'
+               '<a href="https://www.brewfontaine.com/"> www.brewfontaine.com </a>'
+               '<a href="https://www.facebook.com/brewfontaine">f</a><a href="https://instagram.com/brewfontaine">i</a>')
+        e = cl.dbp_place(self.page("Brewfontaine", "211 South Main Street", "Bellefontaine", box), "u")
+        self.assertEqual((e["name"], e["address"], e["city"], e["phone"], e["email"]),
+                         ("Brewfontaine", "211 South Main Street", "Bellefontaine", "9374049128",
+                          "cheers@brewfontaine.com"))
+        self.assertEqual((e["website"], e["facebook"], e["instagram"]),
+                         ("https://www.brewfontaine.com/", "https://www.facebook.com/brewfontaine",
+                          "https://instagram.com/brewfontaine"))
+        self.assertAlmostEqual(e["lat"], 40.3593566)
+
+    def test_organisation_links_never_taken(self):
+        e = cl.dbp_place(self.page("The Naked Goat", "114 E Court Ave", "Bellefontaine",
+                                   '<a href="https://www.instagram.com/thenakedgoatdowntown/">i</a>'), "u")
+        self.assertEqual((e["website"], e["facebook"], e["phone"], e["email"]),
+                         ("", "", "", ""))  # header / footer links are outside the contact box
+        self.assertEqual(e["instagram"], "https://www.instagram.com/thenakedgoatdowntown/")
+
+    def test_chain_head_office_and_listing_pages_are_not_the_venue_site(self):
+        for link in ("https://www.whitscustard.com/", "https://www.wespendlocal.com/flyingpepper.html"):
+            e = cl.dbp_place(self.page("Whit's Frozen Custard", "112 South Main Street", "Bellefontaine",
+                                       f'<a href="{link}">site</a>'), "u")
+            self.assertEqual(e["website"], "")
+
+    def test_town_outside_the_ring_dropped(self):
+        self.assertIsNone(cl.dbp_place(self.page("Somewhere Diner", "1 Main St", "Toledo", ""), "u"))
+
+    def test_category_links_only_business_pages(self):
+        pg = ('<a href="https://www.downtownbellefontaine.com/businesses/2gs-bbq">a</a>'
+              '<a href="https://www.downtownbellefontaine.com/businesses/2gs-bbq">again</a>'
+              '<a href="https://www.downtownbellefontaine.com/businesses/category/food-drink">cat</a>'
+              '<a href="https://www.downtownbellefontaine.com/businesses?page=2">p2</a>'
+              '<a href="https://www.downtownbellefontaine.com/businesses/brewfontaine">b</a>')
+        self.assertEqual(cl.dbp_links(pg), ["https://www.downtownbellefontaine.com/businesses/2gs-bbq",
+                                            "https://www.downtownbellefontaine.com/businesses/brewfontaine"])
