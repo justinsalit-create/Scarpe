@@ -599,5 +599,49 @@ class DiscusCraftTest(unittest.TestCase):
         self.assertNotIn("mo_distillers", g.SOURCES)
 
 
+MI_PAGE = ('<div id="LocationsArray" class="d-none">[{&#39;Name&#39;: \t\t\t&#39;127 Brewing&#39;,&#39;Address&#39;: '
+           '&#39;3090 Shirley Dr.&#39;,&#39;City&#39;: \t&#39;Jackson&#39;,&#39;State&#39;: &#39;MI&#39;,'
+           '&#39;WebsiteLink&#39;: \t&#39;www.facebook.com127brewing&#39;,&#39;IncludeOnMap&#39;: &#39;True&#39;,'
+           '&#39;LatLng&#39;: {&#39;lat&#39;: 42.2}},'
+           '{&#39;Name&#39;: \t&#39;Aberrant Ales&#39;,&#39;Address&#39;: &#39;219 W Grand River&#39;,&#39;City&#39;: '
+           '&#39;Howell&#39;,&#39;State&#39;: &#39;MI&#39;,&#39;WebsiteLink&#39;: &#39;www.aberrantales.comhome&#39;,'
+           '&#39;PhoneNumber&#39;: &#39;&#39;,&#39;LatLng&#39;: {&#39;lat&#39;: 42.6}},'
+           '{&#39;Name&#39;: &#39;Arbor Brewing Co. &#39;,&#39;City&#39;: &#39;Ypsilanti&#39;,'
+           '&#39;WebsiteLink&#39;: &#39;www.arborbrewing.combrewery/&#39;,&#39;LatLng&#39;: {&#39;lat&#39;: 42.2}},'
+           '{&#39;Name&#39;: &#39;Arbor Brewing Pub&#39;,&#39;City&#39;: &#39;Ann Arbor&#39;,'
+           '&#39;WebsiteLink&#39;: &#39;https://arborbrewing.com/pub&#39;,&#39;LatLng&#39;: {&#39;lat&#39;: 42.3}},'
+           '{&#39;Name&#39;: &#39;707 Brewery&#39;,&#39;City&#39;: &#39;Caledonia&#39;,'
+           '&#39;WebsiteLink&#39;: &#39;&#39;,&#39;LatLng&#39;: {&#39;lat&#39;: 42.8}}]</div>')
+
+
+class MiBeerTest(unittest.TestCase):
+    def test_site_repair(self):
+        self.assertEqual(g.mi_site("www.aberrantales.comhome"), "https://www.aberrantales.com/")
+        self.assertEqual(g.mi_site("https://archivalbrewing.com/"), "https://archivalbrewing.com/")
+        self.assertEqual(g.mi_site("www.brauereibecker.us/"), "https://www.brauereibecker.us/")
+        for raw in ("www.facebook.com127brewing", "facebook.com/profile.php?id=1", "https://x.square.site/", ""):
+            self.assertEqual(g.mi_site(raw), "")
+
+    def test_rows(self):
+        r = g.mi_beer_rows(MI_PAGE, "src")
+        self.assertEqual([(e["name"], e["website"], e["city"]) for e in r],
+                         [("Aberrant Ales", "https://www.aberrantales.com/", "Howell"),
+                          ("Arbor Brewing Co.", "https://www.arborbrewing.com/", "Ypsilanti")])
+        self.assertTrue(all(e["country"] == "US" and e["src"] == "src" for e in r))
+        self.assertEqual(g.mi_beer_rows("<html>no list</html>"), [])
+
+    def test_loader_fetches_once_politely(self):
+        from unittest import mock
+        calls = []
+
+        def fake(u, delay=1.0):
+            calls.append((u, delay))
+            return MI_PAGE
+        with mock.patch.object(g, "fetch", fake):
+            self.assertEqual(len(g.SOURCES["mi_beer"][0]()), 2)
+        self.assertEqual(calls, [(g.MI_BEER, 2)])
+        self.assertEqual(g.SOURCES["mi_beer"][1], "US")
+
+
 if __name__ == "__main__":
     unittest.main()

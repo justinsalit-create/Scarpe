@@ -51,6 +51,13 @@ Source lists (public pages, robots.txt respected):
            /collections/, disallow only sort and filter query strings and name no AI crawler; their llms.txt files
            are shopping-agent guides and set no AI restriction; no Content-Signal; checked 2027-01-02). Gift boxes,
            gift cards, subscriptions, the shops' own labels and the client's excluded brands are left out.
+  delis    Retail range reviews: the makers two independent UK delicatessens stock, The Fine Cheese Co. (Bath,
+           finecheese.co.uk) and Partridges (Chelsea, London, partridges.co.uk): the vendors on their public
+           /collections/all pages (Shopify product data each page embeds). Both robots.txt files are the standard
+           Shopify file (User-agent: * Allow: /, disallow only cart, checkout, account, search and sort/filter query
+           strings), name no AI crawler and carry no Content-Signal; no X-Robots-Tag; their llms.txt files are
+           shopping-agent guides and set no AI restriction; checked 2027-01-02. Gift boxes, hampers, gift cards,
+           kitchenware, the shops' own labels and the client's excluded brands are left out.
   revisit  Second pass (2027-01-02) over the lists above that were checked before the shorter-name lookup
            existed: names with no site found are tried again under their shorter trade names only (BFFF members,
            whose site came from the member page, also under the full name). Names come from the done ledgers, so no
@@ -685,6 +692,51 @@ def cheeseshops(max_pages=60):
     return cheeseshops_names(pages)
 
 
+DELIS = ("https://www.finecheese.co.uk", "https://www.partridges.co.uk")
+# the shops' own labels, the client's excluded brands and placeholder vendors
+DELIS_SKIP = re.compile(r"fine cheese co|^partridges?\b|\bcbd\b|booja|gozney|love ?cocoa|"
+                        r"^(?:various|unknown|default|vendor-unknown|brand|my store)$", re.I)
+DELIS_NOT_FOOD = re.compile(CHEESE_NOT_FOOD.pattern + r"|\bbag\b|\bcloth|apron|glassware|\bglass(?:es)?\b|"
+                            r"napkin|tea towel|\btoy|stationery|\bgrater|slate", re.I)
+
+
+def delis_names(pages):
+    """Collection pages of both delis -> brand entries, one per vendor with a food or drink product; order of
+    first appearance. Slugs are keyed on the vendor only, so a maker both delis stock is checked once."""
+    out = {}
+    for page, url in pages:
+        for vendor, typ in souschef_vendors(page):
+            name = re.sub(r"\s+", " ", vendor.replace("\u2019", "'")).strip()
+            key = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            # Partridges gives no product type (every type is blank), so only its vendor names are filtered; each
+            # site found is still kept only when its homepage reads as food or drink
+            blank_bad = not typ and not url.startswith(DELIS[1])
+            if blank_bad or DELIS_NOT_FOOD.search(typ) or len(key) < 3 or key in out or DELIS_SKIP.search(name):
+                continue
+            out[key] = {"name": name, "slug": "dl-" + key, "src": url, "new": False}
+    return list(out.values())
+
+
+def delis(max_pages=150):
+    """Retail range reviews: the makers two independent UK delicatessens stock, from the public /collections/all
+    pages of The Fine Cheese Co. (Bath) and Partridges (Chelsea, London) (Shopify product data each page embeds:
+    vendor and product type). 3 s between page fetches; a refused or rate-limited page ends that shop's listing
+    (never retried harder)."""
+    pages = []
+    for base in DELIS:
+        for n in range(1, max_pages + 1):
+            url = f"{base}/collections/all" + (f"?page={n}" if n > 1 else "")
+            try:
+                page = fetch(url)
+            except Exception:  # noqa: BLE001
+                break
+            time.sleep(3)
+            if not souschef_vendors(page):
+                break
+            pages.append((page, url))
+    return delis_names(pages)
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -754,7 +806,8 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "souschef": (souschef, "Retail range reviews: Sous Chef specialist food range and new arrivals"),
            "abelandcole": (abelandcole, "Retail range reviews: Abel & Cole organic grocery range and producers"),
            "norfolkdeli": (norfolkdeli, "Retail range reviews: The Norfolk Deli local producer and deli range"),
-           "cheeseshops": (cheeseshops, "Retail range reviews: Cambridge Cheese Company and The Cheese Society makers")}
+           "cheeseshops": (cheeseshops, "Retail range reviews: Cambridge Cheese Company and The Cheese Society makers"),
+           "delis": (delis, "Retail range reviews: The Fine Cheese Co. and Partridges deli makers")}
 
 
 def page_name(entry):
@@ -783,7 +836,7 @@ NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth
 # cafe; "Proper" crisps matched Proper Kitchen at a brewery).
 RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre",
                  "epicurium", "greencity", "infinity", "naturalgrocery", "souschef", "abelandcole", "norfolkdeli",
-                 "cheeseshops"}
+                 "cheeseshops", "delis"}
 RANGE_VENUE = re.compile(gtm_wdc.VENUE.pattern + r"|\b(?:menus?|private hire|opening hours|wood-fired)\b", re.I)
 # 2027-01-02: a venue homepage whose title and description are bare ("Home | Rizzoli", "Mangal Kitchen") says so
 # in the page text instead: Sous Chef "Rizzoli" matched Caffe Rizzoli, a prosecco bar and caffe in Sheffield, and
@@ -874,7 +927,7 @@ def site_label(d):
 # found no site for (from the *_done.jsonl ledgers, name rebuilt from the slug, so no list page is fetched again)
 # and tries only the shorter names. BFFF names were never looked up by name (the member page gave the site), so
 # they get the full name too. Grocery Gazette entries are headlines, not names, and are left out.
-REVISIT_SKIP = {"cheeseshops", "grocery_gazette", "grocery_gazette_2023"}
+REVISIT_SKIP = {"cheeseshops", "delis", "grocery_gazette", "grocery_gazette_2023"}
 SLUG_PREFIX = {"cotswold_fayre": "cf", "epicurium": "ep", "greencity": "gc", "infinity": "if", "naturalgrocery": "ng",
                "souschef": "sc", "abelandcole": "ac", "norfolkdeli": "nd"}
 SRC_PAGE = {"vegsoc": "https://vegsoc.org/brands/{}/", "taste_london": "https://london.tastefestivals.com/artisan-producers/{}/",
@@ -945,7 +998,7 @@ def main():
     def work(e):
         name = e["name"] if a.source in ("revisit", "clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
                                        "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity", "infinity",
-                                       "naturalgrocery", "souschef", "abelandcole", "norfolkdeli", "cheeseshops") else page_name(e)
+                                       "naturalgrocery", "souschef", "abelandcole", "norfolkdeli", "cheeseshops", "delis") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:

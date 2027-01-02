@@ -2222,6 +2222,53 @@ MORE36 = {"discus_craft": (lambda: discus_members(fetch(DISCUS_CRAFT, delay=2), 
 SOURCES.update(MORE36)
 
 
+# Michigan Brewers Guild brewery map, mibeer.com/breweries: one server-rendered DNN page whose hidden
+# <div id="LocationsArray"> holds every member brewery as a JS-style literal (Name, Address, City, State, PostalCode,
+# WebsiteLink, PhoneNumber, LatLng), HTML-escaped. 239 breweries, 228 with a WebsiteLink (checked 2027-01-02).
+# The links are stored with the slash after the host lost ("www.aberrantales.comhome", "arborbrewing.combrewery/"),
+# so the host is cut at the first known TLD and only the site root is kept; Facebook and other social links are
+# dropped. The first US state craft-brewers guild list: beer was reached before only through the retired Open
+# Brewery DB, TTB permits and non-US trails. robots.txt: "User-agent: *" disallows only /pdfs/members and /MiBrew/,
+# no ClaudeBot or anthropic-ai group, no crawl-delay, no Content-Signal or LLM-Policy header; llms.txt and ai.txt
+# 404 (checked 2027-01-02). One page, one request. Emails come only from each brewery's own site.
+# Checked first the same day and left: ohiocraftbeer.org (robots.txt disallows ClaudeBot and anthropic-ai),
+# vermontbrewers.com and virginiacraftbrewers.org (403), cabrewers.org and pabrewersguild.org (proxy 502),
+# coloradobeer.org (members/breweries page carries no brewery website links in its HTML).
+MI_BEER = "https://www.mibeer.com/breweries"
+MI_HOST = re.compile(r"^(?:https?://)?([a-z0-9][a-z0-9.-]*?\.(?:com|net|org|us|beer|biz|info|pub|co|bar|ca))"
+                     r"(?=[/#?:]|$|[a-z0-9])", re.I)
+
+
+def mi_site(raw):
+    """Stored WebsiteLink -> https://host/ root, or "" when missing or social."""
+    raw = html.unescape(raw or "").strip().lower()
+    m = MI_HOST.match(raw)
+    if not m or SOCIAL.search(m.group(1)) or ASSET.search(m.group(1)):
+        return ""
+    return "https://" + m.group(1) + "/"
+
+
+def mi_beer_rows(page, src=MI_BEER):
+    arr = page.split('id="LocationsArray"', 1)
+    if len(arr) < 2:
+        return []
+    arr = html.unescape(arr[1].split(">", 1)[1].split("</div>", 1)[0])
+    out = {}
+    for rec in re.findall(r"\{'Name':(.*?)'LatLng'", arr, re.S):
+        f = dict((k, v.strip()) for k, v in re.findall(r"'?(\w+)'?:\s*'(.*?)'\s*,", "'Name':" + rec, re.S))
+        site = mi_site(f.get("WebsiteLink"))
+        d = ub.domain(site) if site else ""
+        if d and f.get("Name"):
+            out.setdefault(d, {"name": f["Name"].strip(), "website": site, "city": f.get("City", ""),
+                               "country": "US", "src": src})
+    return list(out.values())
+
+
+MORE37 = {"mi_beer": (lambda: mi_beer_rows(fetch(MI_BEER, delay=2)), "US",
+                      "Michigan Brewers Guild member breweries (mibeer.com)")}
+SOURCES.update(MORE37)
+
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

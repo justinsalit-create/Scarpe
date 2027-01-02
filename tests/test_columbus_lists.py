@@ -721,3 +721,81 @@ class NriDistricts(unittest.TestCase):
         e = cl.nri_unchain({"website": "", "facebook": "https://www.facebook.com/sunnystreetcafearena/",
                             "instagram": "https://www.instagram.com/sunnystreetcafe/"})
         self.assertEqual((e["facebook"], e["instagram"]), ("https://www.facebook.com/sunnystreetcafearena/", ""))
+
+
+class OpenBreweryDB(unittest.TestCase):
+    def _b(self, **kw):
+        b = {"id": "x1", "name": "Loose Rail Brewing", "brewery_type": "micro", "address_1": "37 W Waterloo St",
+             "city": "Canal Winchester", "state_province": "Ohio", "postal_code": "43110-1131",
+             "latitude": 39.8428, "longitude": -82.8049, "phone": "6143216634",
+             "website_url": "http://www.looserailbrewing.com"}
+        b.update(kw)
+        return b
+
+    def test_site_tidied_or_refused(self):
+        self.assertEqual(cl.obdb_site("https://www.sciotodowns.com/venue/brew-brothers?utm_source=gmb"),
+                         "https://www.sciotodowns.com/venue/brew-brothers")
+        self.assertEqual(cl.obdb_site("http://wwww.actualbeer.com"), "")  # mistyped host: left out, not corrected
+        self.assertEqual(cl.obdb_site("https://www.facebook.com/somebrewery"), "")
+        self.assertEqual(cl.obdb_site("http://elevatorbrewery.com"), "")  # refused by hand: parked domain
+        self.assertEqual(cl.obdb_site(None), "")
+
+    def test_ring_only_and_open_types_only(self):
+        import h3
+        cell = h3.latlng_to_cell(39.8428, -82.8049, 7)
+        ledger, towns = {cell: "Canal Winchester"}, {"Canal Winchester", "Pickerington"}
+        got = cl.obdb_entries([self._b(), self._b(brewery_type="closed"), self._b(brewery_type="planning"),
+                               self._b(state_province="Indiana"),
+                               self._b(latitude=41.5, longitude=-81.7)],  # Cleveland: outside the ring ledger
+                              ledger, towns)
+        self.assertEqual([(e["name"], e["city"], e["category"]) for e in got],
+                         [("Loose Rail Brewing", "Canal Winchester", "Brewery")])
+        self.assertEqual(got[0]["email"], "")
+
+    def test_bucket_town_and_no_point_rows(self):
+        import h3
+        cell = h3.latlng_to_cell(39.46, -82.23, 7)
+        ledger, towns = {cell: "Rest of Hocking County"}, {"Pickerington"}
+        got = cl.obdb_entries([self._b(city="Nelsonville", latitude=39.46, longitude=-82.23),
+                               self._b(name="Combustion Brewery", city="Pickerington", postal_code="43147-1484",
+                                       latitude=None, longitude=None),
+                               self._b(name="Southside", city="Cambridge", postal_code="43725",
+                                       latitude=None, longitude=None)], ledger, towns)
+        self.assertEqual([(e["name"], e["city"]) for e in got],
+                         [("Loose Rail Brewing", "Rest of Hocking County"), ("Combustion Brewery", "Pickerington")])
+
+
+class FillOnlyMerge(unittest.TestCase):
+    def test_fill_only_adds_nothing_and_never_copies_a_shared_site(self):
+        import csv
+        import json
+        import tempfile
+        from unittest import mock
+        fields = ["name", "email", "instagram", "website", "contact_form_url", "phone", "address", "city",
+                  "category", "source", "verified_date", "facebook", "other_emails", "form_status", "lat", "lon"]
+        base = {f: "" for f in fields}
+        rows = [dict(base, name="North High Brewing Co.", address="1125 Cleveland Ave", city="Columbus"),
+                dict(base, name="North High Brewing", address="250 S State St", city="Westerville",
+                     website="northhighbrewing.com"),
+                dict(base, name="Staas Brewing Company", address="31 W Winter St", city="Delaware")]
+        entries = [{"name": "North High Brewing", "website": "http://www.northhighbrewing.com", "phone": "",
+                    "address": "1125 Cleveland Ave", "city": "Columbus", "source": "s1"},
+                   {"name": "Staas Brewing Company", "website": "http://www.staasbrewing.com", "phone": "",
+                    "address": "31 W Winter St", "city": "Delaware", "source": "s2"},
+                   {"name": "Platform Beer Co Taproom", "website": "http://www.platformbeer.co", "phone": "",
+                    "address": "408 N 6th St", "city": "Columbus", "source": "s3"}]
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "lists"))
+            json.dump(entries, open(os.path.join(d, "lists", "obdb.json"), "w"))
+            mp = os.path.join(d, "columbus_claude_master.csv")
+            with open(mp, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=fields)
+                w.writeheader()
+                w.writerows(rows)
+            with mock.patch.object(cl, "OUT", d), mock.patch.object(cl, "LISTS", os.path.join(d, "lists")), \
+                    mock.patch.object(cl, "CACHE", d), mock.patch("builtins.print"):
+                cl.merge(["obdb"])
+            got = list(csv.DictReader(open(mp, newline="")))
+        self.assertEqual(len(got), 3)  # Platform (unmatched) is not added
+        self.assertEqual(got[0]["website"], "")  # the chain's root site is on the Westerville row already
+        self.assertEqual(got[2]["website"], "http://www.staasbrewing.com")  # a lone site fills the blank

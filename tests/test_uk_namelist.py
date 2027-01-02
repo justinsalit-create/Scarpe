@@ -240,6 +240,37 @@ class CheeseShopsTest(unittest.TestCase):
         self.assertIn("cheeseshops", n.RANGE_SOURCES)
 
 
+class DelisTest(unittest.TestCase):
+    PAGE = ('[{"id":1,"vendor":"The Fine Cheese Co.","type":"Crackers"},{"id":2,"vendor":"Baron Bigod",'
+            '"type":"Cheese"},{"id":3,"vendor":"Partridges","type":"Hampers"},{"id":4,"vendor":"Opinel",'
+            '"type":"Cheese Knife"},{"id":5,"vendor":"Baron Bigod","type":"Cheese"},{"id":6,'
+            '"vendor":"Pump Street Chocolate","type":"Chocolate"},{"id":7,"vendor":"Love Cocoa","type":"Chocolate"},'
+            '{"id":8,"vendor":"Brand","type":"Tea"},{"id":9,"vendor":"Riedel","type":"Glassware"},'
+            '{"id":10,"vendor":"Tregothnan","type":""},{"id":11,"vendor":"Hawkshead Relish","type":"Chutney"}]')
+
+    def test_food_vendors_once(self):
+        got = n.delis_names([(self.PAGE, n.DELIS[0] + "/collections/all?page=4")])
+        self.assertEqual([e["name"] for e in got], ["Baron Bigod", "Pump Street Chocolate", "Hawkshead Relish"])
+        self.assertEqual(got[0]["slug"], "dl-baron-bigod")
+        self.assertEqual(got[0]["src"], n.DELIS[0] + "/collections/all?page=4")
+
+    def test_partridges_blank_types_kept(self):
+        page = ('{"vendor":"Partridges","type":""},{"vendor":"Tregothnan","type":""},'
+                '{"vendor":"Booja Booja","type":""},{"vendor":"Brand","type":""}')
+        got = n.delis_names([(page, n.DELIS[1] + "/collections/all?page=2")])
+        self.assertEqual([e["name"] for e in got], ["Tregothnan"])
+
+    def test_both_delis_keyed_on_vendor(self):
+        a = ('{"vendor":"Baron Bigod","type":"Cheese"}', n.DELIS[0] + "/collections/all")
+        b = ('{"vendor":"Baron Bigod","type":"Cheese"}', n.DELIS[1] + "/collections/all")
+        self.assertEqual(len(n.delis_names([a, b])), 1)
+
+    def test_registered(self):
+        self.assertIn("delis", n.SOURCES)
+        self.assertIn("delis", n.RANGE_SOURCES)
+        self.assertIn("delis", n.REVISIT_SKIP)
+
+
 class NameVariantsTest(unittest.TestCase):
     def test_trailing_trade_words(self):
         self.assertEqual(n.name_variants("Colston Bassett Dairy"), ["Colston Bassett Dairy", "Colston Bassett"])

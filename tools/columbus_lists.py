@@ -1865,6 +1865,79 @@ def nri_districts():
 SOURCES["nri_districts"] = (nri_districts, "Arena District / Grandview Yard (Nationwide Realty Investors) dining directory")
 
 
+OBDB_CACHE = os.path.expanduser("~/.foodcontacts-cache/gtm/obdb/breweries.jsonl")
+OBDB_RING_ZIP = re.compile(r"^(43[0-3]\d\d|437\d\d|456\d\d)")
+OBDB_SKIP_TYPES = {"closed", "planning", "large", "contract", "bar"}  # no taproom to contact, or not open
+# refused by hand (2027-01-02): the listed domain no longer belongs to the brewery
+OBDB_REFUSED = {"elevatorbrewery.com",  # parked page ("/lander")
+                "lineagebrew.com"}  # redirects to an unrelated gambling site
+
+
+def obdb_site(u):
+    """A brewery's listed website, tidied: query and fragment dropped ("?utm_source=gmb"); a mistyped host
+    ("wwww.actualbeer.com") or a social/booking page is not a website, and is left out rather than corrected."""
+    u = (u or "").strip().split("?")[0].split("#")[0]
+    if not u:
+        return ""
+    host = urllib.parse.urlparse(u if "://" in u else "http://" + u).netloc.lower()
+    if not host or "." not in host or host.startswith("wwww.") or SKIP_DOMAINS.search(host) \
+            or host.removeprefix("www.") in OBDB_REFUSED:
+        return ""
+    return u
+
+
+def obdb_entries(rows, ledger, towns):
+    """Open Brewery DB rows -> list entries for the Columbus ring. A row with a map point is kept only when its
+    H3 res-7 cell is in the ring ledger (the ring is not extended); one without a point only when its ZIP is a
+    ring ZIP and its town is already a master town. The town is the brewery's own when the master has that
+    town, otherwise the ledger cell's bucket ("Rest of Hocking County")."""
+    import h3
+    out = []
+    for b in rows:
+        if b.get("state_province") != "Ohio" or (b.get("brewery_type") or "") in OBDB_SKIP_TYPES:
+            continue
+        city = (b.get("city") or "").strip()
+        try:
+            lat, lon = float(b["latitude"]), float(b["longitude"])
+        except (KeyError, TypeError, ValueError):
+            lat = lon = None
+        if lat is not None:
+            bucket = ledger.get(h3.latlng_to_cell(lat, lon, 7))
+            if not bucket:
+                continue
+            town = city if city in towns else bucket
+        else:
+            if not OBDB_RING_ZIP.match(b.get("postal_code") or "") or city not in towns:
+                continue
+            town = city
+        out.append({"name": (b.get("name") or "").strip(), "email": "", "website": obdb_site(b.get("website_url")),
+                    "phone": b.get("phone") or "", "address": (b.get("address_1") or b.get("street") or "").strip(),
+                    "city": town, "category": "Brewery", "lat": lat if lat is not None else "",
+                    "lon": lon if lon is not None else "",
+                    "source": "https://api.openbrewerydb.org/v1/breweries/" + b.get("id", "")})
+    return out
+
+
+def obdb():
+    """Open Brewery DB (public, documented API, CC0 data), Ohio breweries inside the ring. Read from the copy the
+    Auto-GTM lane already keeps (tools/gtm_obdb.py, refreshed every 30 days); nothing new is downloaded when it
+    is there. Fill-only (see FILL_ONLY): the data is community-kept and lags closures (Gordon Biersch, Barley's
+    Ale House), so an unmatched brewery is not added as a new venue on this one source."""
+    if os.path.exists(OBDB_CACHE):
+        rows = [json.loads(line) for line in open(OBDB_CACHE)]
+    else:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import gtm_obdb
+        rows = gtm_obdb.load()
+    ledger = {r["cell"]: r["bucket"] for r in csv.DictReader(open(os.path.join(OUT, "h3_cells.csv"))) if r["res"] == "7"}
+    towns = {r["city"] for r in csv.DictReader(open(os.path.join(OUT, "columbus_claude_master.csv"), newline=""))}
+    return obdb_entries(rows, ledger, towns)
+
+
+SOURCES["obdb"] = (obdb, "Open Brewery DB (CC0)")
+FILL_ONLY = {"obdb"}  # sources whose unmatched entries are not added as new venues
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
@@ -2039,8 +2112,9 @@ def merge(only=None):
                     stats["filled_email"] += 1
                 elif em and em != m["email"] and em not in m.get("other_emails", ""):
                     m["other_emails"] = "; ".join(x for x in [m.get("other_emails", ""), em] if x)
-                if e.get("website") and not m["website"]:
-                    m["website"] = e["website"]
+                shared = src[:-5] in FILL_ONLY and e.get("website") and by_dom.get(dom(e["website"])) not in (None, m)
+                if e.get("website") and not m["website"] and not shared:  # fill-only lists: a site already on
+                    m["website"] = e["website"]  # another row (another branch, or a duplicate row) is not copied
                     m["form_status"] = ""
                     m["source"] = m["source"] + f" + website from {label}"
                     stats["filled_website"] += 1
@@ -2049,6 +2123,9 @@ def merge(only=None):
                     if e.get(k) and not m.get(k):
                         m[k] = e[k]
                         stats["filled_" + k] = stats.get("filled_" + k, 0) + 1
+                continue
+            if src[:-5] in FILL_ONLY:
+                stats["unmatched"] = stats.get("unmatched", 0) + 1
                 continue
             k = norm(e["name"]) + norm(e.get("address", ""))[:10]
             if k in seen_new or not (em or e.get("website") or e.get("instagram") or e.get("facebook")):
