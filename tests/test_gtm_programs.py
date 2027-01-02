@@ -420,5 +420,87 @@ class StateCheeseTest(unittest.TestCase):
         self.assertIn("state_cheese", g.SOURCES)
 
 
+def sca_page(members):
+    import json as _j
+    return ('<div class="card">x</div><script type="application/json" id="members_json">'
+            + _j.dumps(members) + '</script>')
+
+
+def sca_member(title, site, kinds=("Cheesemaker",), addr="Hereford Road, Hay-on-Wye, Herefordshire, HR3 5EW, "
+               "United Kingdom of Great Britain and Northern Ireland, GB"):
+    return {"title": title, "website": site, "membership_type": list(kinds), "postal_address": addr,
+            "email_address": "someone@gmail.com"}
+
+
+def ct_cheese_page(name, site, town="GROTON"):
+    return (f'<h1 class="entry-title">{name}</h1></header><ul><li>{name}</li><li>225 LEONARD DR.<br>{town}, CT 06340'
+            '</li><li>Instagram:&nbsp;<a href="https://instagram.com/x">@x</a></li>'
+            f'<li><a href="{site}" target="_blank">{site}</a></li></ul><a href="https://uconn.edu/">UConn</a>')
+
+
+class CheeseMakersTest(unittest.TestCase):
+    def test_sca_rows(self):
+        page = sca_page([sca_member("100% Hay", "https://www.100percenthay.com/shop"),
+                         sca_member("Shop Only", "https://shop.co.uk", kinds=("Retailer",)),
+                         sca_member("No Site", None),
+                         sca_member("Irish One", "www.irishone.ie", kinds=("Cheesemaker (Irish Member)",),
+                                    addr="Farm, Cork, IE"),
+                         sca_member("Social", "https://www.facebook.com/x")])
+        rows = g.sca_rows(page, "s")
+        self.assertEqual(rows[0], {"name": "100% Hay", "website": "https://www.100percenthay.com/",
+                                   "city": "Hay-on-Wye", "country": "UK", "src": "s"})
+        self.assertEqual([(r["name"], r["website"], r["country"]) for r in rows[1:]],
+                         [("Irish One", "http://www.irishone.ie/", "IE")])
+        self.assertFalse(any("gmail" in str(r) for r in rows))  # the directory email is never used
+
+    def test_sca_rows_bad_page(self):
+        self.assertEqual(g.sca_rows("<html>no json</html>"), [])
+        self.assertEqual(g.sca_rows('<script type="application/json" id="members_json">{bad</script>'), [])
+
+    def test_ct_entry(self):
+        e = g.ct_cheese_entry(ct_cheese_page("The Mystic Cheese Company", "https://www.MysticCheese.co/about"), "u")
+        self.assertEqual(e, {"name": "The Mystic Cheese Company", "website": "https://www.mysticcheese.co/",
+                             "city": "Groton", "country": "US", "src": "u"})
+        self.assertIsNone(g.ct_cheese_entry(ct_cheese_page("X", "https://www.facebook.com/x"), "u"))
+
+    def test_ct_members(self):
+        base = g.CT_CHEESE + "/cheese-makers-directory/"
+        page = f'<a href="{base}cato-corner/">C</a><a href="{base}cato-corner/">C</a><a href="{base}">D</a>'
+        self.assertEqual(g.ct_cheese_members(page), [base + "cato-corner/"])
+
+    def test_crawl_resumes(self):
+        import json as _j
+        import tempfile
+        from unittest import mock
+        base = g.CT_CHEESE + "/cheese-makers-directory/"
+        a, b = base + "a/", base + "b/"
+        pages = {g.SCA_CHEESE: sca_page([sca_member("UK Cheese", "https://ukcheese.co.uk/"),
+                                         sca_member("Dup", "https://www.acheese.com/")]),
+                 base: f'<a href="{a}">A</a><a href="{b}">B</a>',
+                 a: ct_cheese_page("A Cheese", "https://acheese.com/"),
+                 b: ct_cheese_page("B Cheese", "https://bcheese.com/")}
+        calls, fail = [], {b, g.SCA_CHEESE}
+
+        def fake(u, delay=1.0):
+            calls.append((u, delay))
+            if u in fail:
+                raise OSError("connection reset")
+            return pages[u]
+        with tempfile.TemporaryDirectory() as d:
+            prog = os.path.join(d, "p.json")
+            with mock.patch.object(g, "fetch", fake):
+                self.assertEqual([e["name"] for e in g.cheese_makers(prog)], ["A Cheese"])
+                self.assertIsNone(_j.load(open(prog))["sca"])
+                n = len(calls)
+                fail.clear()
+                names = sorted(e["name"] for e in g.cheese_makers(prog))
+        self.assertEqual(names, ["B Cheese", "Dup", "UK Cheese"])  # acheese.com kept once (SCA row first)
+        self.assertEqual([u for u, _ in calls[n:]], [g.SCA_CHEESE, b])  # only what failed
+        self.assertTrue(all(dl == 2 for _, dl in calls))
+
+    def test_registered_more34(self):
+        self.assertIn("cheese_makers", g.SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -45,10 +45,17 @@ Source lists (public pages, robots.txt respected):
            strings, names no AI crawler; llms.txt describes the shop and sets no AI restriction; checked
            2027-01-02). Hamper, gift card, candle, homeware and merch products, the deli's own brand and the
            client's excluded brands are left out.
+  cheeseshops  Retail range reviews: the makers two independent English cheesemongers stock, The Cambridge Cheese
+           Company (cambridgecheese.com) and The Cheese Society, Lincoln (thecheesesociety.co.uk): the vendors on
+           their public /collections/all pages (Shopify product data each page embeds; both robots.txt files allow
+           /collections/, disallow only sort and filter query strings and name no AI crawler; their llms.txt files
+           are shopping-agent guides and set no AI restriction; no Content-Signal; checked 2027-01-02). Gift boxes,
+           gift cards, subscriptions, the shops' own labels and the client's excluded brands are left out.
   (Hop Burns & Black, hopburnsblack.co.uk, was tried 2027-01-02: it answers 429 Too Many Requests after 4 collection
            pages even at 6 s spacing, so it is not used.)
 
-A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
+A brand's site is taken from the list when it gives one (bfff), else found from its name (also tried without trailing trade words such as Dairy, Creamery, Co) and
+kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
 against the UK list and suppression. Research only: nothing is sent or submitted.
 """
@@ -633,6 +640,47 @@ def norfolkdeli(max_pages=80):
     return norfolkdeli_names(pages)
 
 
+CHEESE_SHOPS = ("https://www.cambridgecheese.com", "https://thecheesesociety.co.uk")
+# the shops' own labels (gift boxes, packs, subscriptions, house chutneys) and the client's excluded brands
+CHEESE_SKIP = re.compile(r"cambridge ?cheese|^the cheese society$|\bcbd\b|booja|gozney|love ?cocoa|"
+                         r"^(?:various|unknown|default|vendor-unknown)$", re.I)
+CHEESE_NOT_FOOD = re.compile(ND_NOT_FOOD.pattern + r"|subscription|gift", re.I)
+
+
+def cheeseshops_names(pages):
+    """Collection pages of both cheese shops -> brand entries, one per vendor with a food or drink product; order
+    of first appearance. Slugs are keyed on the vendor only, so a maker both shops stock is checked once."""
+    out = {}
+    for page, url in pages:
+        for vendor, typ in souschef_vendors(page):
+            name = re.sub(r"\s+", " ", vendor.replace("\u2019", "'")).strip()
+            key = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            if not typ or CHEESE_NOT_FOOD.search(typ) or len(key) < 3 or key in out or CHEESE_SKIP.search(name):
+                continue
+            out[key] = {"name": name, "slug": "cs-" + key, "src": url, "new": False}
+    return list(out.values())
+
+
+def cheeseshops(max_pages=60):
+    """Retail range reviews: the makers two independent English cheesemongers stock, from the public
+    /collections/all pages of The Cambridge Cheese Company (Cambridge) and The Cheese Society (Lincoln) (Shopify
+    product data each page embeds: vendor and product type). 3 s between page fetches; a refused or rate-limited
+    page ends that shop's listing (never retried harder)."""
+    pages = []
+    for base in CHEESE_SHOPS:
+        for n in range(1, max_pages + 1):
+            url = f"{base}/collections/all" + (f"?page={n}" if n > 1 else "")
+            try:
+                page = fetch(url)
+            except Exception:  # noqa: BLE001
+                break
+            time.sleep(3)
+            if not souschef_vendors(page):
+                break
+            pages.append((page, url))
+    return cheeseshops_names(pages)
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -701,7 +749,8 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "naturalgrocery": (naturalgrocery, "Retail range reviews: The Natural Grocery Store brand range and new listings"),
            "souschef": (souschef, "Retail range reviews: Sous Chef specialist food range and new arrivals"),
            "abelandcole": (abelandcole, "Retail range reviews: Abel & Cole organic grocery range and producers"),
-           "norfolkdeli": (norfolkdeli, "Retail range reviews: The Norfolk Deli local producer and deli range")}
+           "norfolkdeli": (norfolkdeli, "Retail range reviews: The Norfolk Deli local producer and deli range"),
+           "cheeseshops": (cheeseshops, "Retail range reviews: Cambridge Cheese Company and The Cheese Society makers")}
 
 
 def page_name(entry):
@@ -729,7 +778,8 @@ NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth
 # restaurant of the same name is the wrong business (Cotswold Fayre "Miller's" crackers matched The Miller's Kitchen
 # cafe; "Proper" crisps matched Proper Kitchen at a brewery).
 RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre",
-                 "epicurium", "greencity", "infinity", "naturalgrocery", "souschef", "abelandcole", "norfolkdeli"}
+                 "epicurium", "greencity", "infinity", "naturalgrocery", "souschef", "abelandcole", "norfolkdeli",
+                 "cheeseshops"}
 RANGE_VENUE = re.compile(gtm_wdc.VENUE.pattern + r"|\b(?:menus?|private hire|opening hours|wood-fired)\b", re.I)
 # 2027-01-02: a venue homepage whose title and description are bare ("Home | Rizzoli", "Mangal Kitchen") says so
 # in the page text instead: Sous Chef "Rizzoli" matched Caffe Rizzoli, a prosecco bar and caffe in Sheffield, and
@@ -744,8 +794,34 @@ def range_venue(summ, page):
     return bool(RANGE_VENUE.search(summ) or RANGE_VENUE_TEXT.search(emails.visible_text(page)[:2500]))
 
 
+# 2027-01-02: makers often trade on a shorter name than the one a retailer lists ("Colston Bassett Dairy" at
+# colstonbassett.com, "The Fine Cheese Co." at finecheese.co.uk). The lookup also tries the name with trailing trade
+# words taken off; the stripped name must keep two words or eight letters, so a bare place or surname is not tried.
+TRADE_TAIL = re.compile(r"\s+(?:(?:&|and)\s+sons?|farmhouse|cheese(?:s|makers?)?|creamery|dairy|dairies|company|"
+                        r"co\.?|foods?|ltd\.?|limited|uk)\s*$", re.I)
+
+
+def name_variants(name, most=2):
+    """The listed name, then the name with trailing trade words taken off one at a time, while what is left keeps
+    two words (a leading "The" not counted) or eight letters; at most `most` shorter names."""
+    out, short = [name], name.strip(" .,")
+    while len(out) <= most:
+        cut = TRADE_TAIL.sub("", short).strip(" .,&-")
+        if cut == short:
+            break
+        short = cut
+        core = re.sub(r"(?i)^the\s+", "", short)
+        if len(re.findall(r"[A-Za-z0-9']+", core)) < 2 and len(discover.slug(core)) < 8:
+            break
+        out.append(short)
+    return out
+
+
 def find(name, dns, brands_only=False):
-    for d in discover.candidates(name, "")[:16]:
+    seen = []
+    for v in name_variants(name):
+        seen += [d for d in discover.candidates(v, "")[:16] if d not in seen]
+    for d in seen:
         if not dns.exists(d):
             continue
         for url in (f"https://{d}/", f"https://www.{d}/"):
@@ -805,7 +881,7 @@ def main():
     def work(e):
         name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
                                        "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity", "infinity",
-                                       "naturalgrocery", "souschef", "abelandcole", "norfolkdeli") else page_name(e)
+                                       "naturalgrocery", "souschef", "abelandcole", "norfolkdeli", "cheeseshops") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:

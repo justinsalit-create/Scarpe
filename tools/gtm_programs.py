@@ -1991,6 +1991,114 @@ MORE33 = {"state_cheese": (state_cheese, "US", "Oregon and Pennsylvania Cheese G
 SOURCES.update(MORE33)
 
 
+# Cheesemaker member directories: the Specialist Cheesemakers Association (UK) and the Connecticut Cheese Guild.
+# specialistcheesemakers.co.uk/membership/member-directory is a server-rendered page (32 pages of cards) that also
+# carries the whole directory (about 246 members) in one inline <script type="application/json" id="members_json">
+# block, with title, membership_type (Cheesemaker / Retailer / Wholesaler / Supplier, "(Irish Member)", "(NonUK)"),
+# website and postal_address (ending in the ISO country code). One page fetch is enough; only members with a
+# Cheesemaker type and a website are kept (about 145; retailers, wholesalers and suppliers are left out).
+# cheeseguild.cahnr.uconn.edu/cheese-makers-directory/ links /cheese-makers-directory/<slug>/ profiles (about 12)
+# with the name in <h1 class="entry-title">, a "<br>TOWN, CT 06xxx" address and the maker's own site as a link.
+# UK and Irish cheesemakers are not reached by earlier GTM routes (ie_cheese covers the Cais Irish list only).
+# robots.txt: specialistcheesemakers.co.uk "User-agent: * / Disallow:" (nothing disallowed), cheeseguild.cahnr.
+# uconn.edu the same; neither names ClaudeBot or anthropic-ai, no crawl-delay, no llms.txt / ai.txt (404), no
+# Content-Signal headers (checked 2027-01-02). One request every 2 s. The directory's own email_address field is
+# not used: emails come only from each maker's own site, as on every program route.
+# Checked first the same day and left: southerncheese.com (Southern Cheesemakers' Guild; robots.txt names an
+# LLM-Policy file, llms.txt and ai.txt published), washingtoncheese.org (not the guild: a generic where-to-buy
+# page, no member list), michigancheeseanddairyguild.org, coloradocheesemakers.org, nhcheesemakers.org,
+# ontariocheese.org (no such host), Michigan Cheese and Dairy Guild (no public member directory found).
+# Run 2027-01-02 (round 437): the Connecticut listing reset the connection during the run, so per the
+# dropped-connection rule it was left out of the cached member list (cheese_makers.json holds the 144 SCA rows);
+# round 437 is SCA only.
+SCA_CHEESE = "https://specialistcheesemakers.co.uk/membership/member-directory"
+CT_CHEESE = "https://cheeseguild.cahnr.uconn.edu"
+SCA_CC = {"GB": "UK", "GG": "UK", "JE": "UK", "IM": "UK"}
+UK_POSTCODE = re.compile(r"^[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}$", re.I)
+
+
+def sca_rows(page, src=SCA_CHEESE):
+    m = re.search(r'<script type="application/json" id="members_json">(.*?)</script>', page, re.S)
+    if not m:
+        return []
+    try:
+        data = json.loads(m.group(1))
+    except ValueError:
+        return []
+    out = []
+    for x in data:
+        kinds = x.get("membership_type") or []
+        site = (x.get("website") or "").strip()
+        if not any(str(k).startswith("Cheesemaker") for k in kinds) or not site:
+            continue
+        if not site.startswith("http"):
+            site = "http://" + site
+        if SOCIAL.search(site) or "specialistcheesemakers" in site or not ub.domain(site):
+            continue
+        parts = [p.strip() for p in (x.get("postal_address") or "").split(",") if p.strip()]
+        cc = parts[-1].upper() if parts and re.fullmatch(r"[A-Za-z]{2}", parts[-1]) else ""
+        pc = [i for i, p in enumerate(parts) if UK_POSTCODE.match(p)]
+        city = parts[pc[0] - 2] if pc and pc[0] >= 2 else ""
+        root = re.match(r"https?://[^/?#]+", site).group(0).lower() + "/"
+        out.append({"name": text(x.get("title") or ""), "website": root, "city": city,
+                    "country": SCA_CC.get(cc, cc or "UK"), "src": src})
+    return [e for e in out if e["name"]]
+
+
+def ct_cheese_members(page):
+    rx = r'href="(%s/cheese-makers-directory/[a-z0-9-]+/)"' % re.escape(CT_CHEESE)
+    return sorted(set(re.findall(rx, page)))
+
+
+def ct_cheese_entry(page, src):
+    n = re.search(r'<h1 class="entry-title">(.*?)</h1>', page, re.S)
+    body = page.split('class="entry-title"', 1)[-1]
+    sites = [u for u in re.findall(r'<a href="(https?://[^"]+)"', body)
+             if not SOCIAL.search(u) and "uconn.edu" not in u and ub.domain(u)]
+    if not n or not sites:
+        return None
+    town = re.search(r"<br\s*/?>\s*([A-Za-z .'-]+?),\s*CT\.?\s+\d{5}", body, re.I)
+    root = re.match(r"https?://[^/?#]+", sites[0]).group(0).lower() + "/"
+    return {"name": text(n.group(1)), "website": root,
+            "city": town.group(1).strip().title() if town else "", "country": "US", "src": src}
+
+
+def cheese_makers(progress=None):
+    progress = progress or os.path.join(DIR, "cheese_makers_progress.json")
+    st = json.load(open(progress)) if os.path.exists(progress) else {"sca": None, "urls": [], "done": {}}
+
+    def save():
+        os.makedirs(os.path.dirname(progress), exist_ok=True)
+        json.dump(st, open(progress, "w"))
+    if not st.get("sca"):
+        page = _try(lambda: fetch(SCA_CHEESE, delay=2))
+        rows = sca_rows(page) if page else []
+        if rows:  # a failed listing is not saved, the next run tries again
+            st["sca"] = rows
+            save()
+    if not st["urls"]:
+        page = _try(lambda: fetch(CT_CHEESE + "/cheese-makers-directory/", delay=2))
+        if page:
+            st["urls"] = ct_cheese_members(page)
+            save()
+    for u in st["urls"]:
+        if u not in st["done"]:
+            page = _try(lambda: fetch(u, delay=2))
+            if page:
+                st["done"][u] = ct_cheese_entry(page, u)
+                save()
+    out = {}
+    for e in (st.get("sca") or []) + [st["done"].get(u) for u in st["urls"]]:
+        if e:
+            out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE34 = {"cheese_makers": (cheese_makers, "UK",
+                            "Specialist Cheesemakers Association and Connecticut Cheese Guild cheesemaker directories")}
+SOURCES.update(MORE34)
+
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

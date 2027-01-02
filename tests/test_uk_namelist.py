@@ -217,5 +217,43 @@ class NorfolkDeliTest(unittest.TestCase):
         self.assertIn("norfolkdeli", n.RANGE_SOURCES)
 
 
+class CheeseShopsTest(unittest.TestCase):
+    PAGE = ('[{"id":1,"vendor":"The Cheese Society","type":"Cheese Gift Boxes"},{"id":2,"vendor":"Fen Farm Dairy",'
+            '"type":"Cheese"},{"id":3,"vendor":"CambridgeCheeseCo","type":"Chutney"},{"id":4,"vendor":"The Cambridge '
+            'Cheese Company","type":"Gift Card"},{"id":5,"vendor":"Fen Farm Dairy","type":"Cheese"},{"id":6,'
+            '"vendor":"Neal\u2019s Yard Creamery","type":"Cheese"},{"id":7,"vendor":"Booja Booja","type":"Chocolate"},'
+            '{"id":8,"vendor":"Godminster","type":""},{"id":9,"vendor":"Belazu","type":"Olives"}]')
+
+    def test_food_vendors_once(self):
+        got = n.cheeseshops_names([(self.PAGE, n.CHEESE_SHOPS[1] + "/collections/all?page=2")])
+        self.assertEqual([e["name"] for e in got], ["Fen Farm Dairy", "Neal's Yard Creamery", "Belazu"])
+        self.assertEqual(got[0]["slug"], "cs-fen-farm-dairy")
+        self.assertEqual(got[0]["src"], n.CHEESE_SHOPS[1] + "/collections/all?page=2")
+
+    def test_both_shops_keyed_on_vendor(self):
+        a = ('{"vendor":"Fen Farm Dairy","type":"Cheese"}', n.CHEESE_SHOPS[0] + "/collections/all")
+        b = ('{"vendor":"Fen Farm Dairy","type":"Cheese"}', n.CHEESE_SHOPS[1] + "/collections/all")
+        self.assertEqual(len(n.cheeseshops_names([a, b])), 1)
+
+    def test_registered(self):
+        self.assertIn("cheeseshops", n.SOURCES)
+        self.assertIn("cheeseshops", n.RANGE_SOURCES)
+
+
+class NameVariantsTest(unittest.TestCase):
+    def test_trailing_trade_words(self):
+        self.assertEqual(n.name_variants("Colston Bassett Dairy"), ["Colston Bassett Dairy", "Colston Bassett"])
+        self.assertEqual(n.name_variants("The Fine Cheese Co."), ["The Fine Cheese Co.", "The Fine Cheese"])
+        self.assertEqual(n.name_variants("Charles Martell & Son"), ["Charles Martell & Son", "Charles Martell"])
+
+    def test_bare_word_not_tried(self):
+        self.assertEqual(n.name_variants("Butlers Farmhouse Cheeses"), ["Butlers Farmhouse Cheeses", "Butlers Farmhouse"])
+        self.assertEqual(n.name_variants("Godminster"), ["Godminster"])
+        self.assertEqual(n.name_variants("Keen's Cheddar"), ["Keen's Cheddar"])
+
+    def test_stripped_domain_passes_domain_check(self):
+        self.assertTrue(n.domain_ok("https://www.colstonbassett.com/", "Colston Bassett"))
+
+
 if __name__ == "__main__":
     unittest.main()

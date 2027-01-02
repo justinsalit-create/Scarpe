@@ -664,3 +664,60 @@ class VisitFayette(unittest.TestCase):
         (e,) = cl.fcvb_cards(self.card("Roosters", "120 Crossings Dr.", "Washington CH",
                                        link="http://www.roosterswings.com?utm_source=x"), "u")
         self.assertEqual(e["website"], "")
+
+
+class NriDistricts(unittest.TestCase):
+    AD = "https://www.arenadistrict.com/listing/"
+
+    def ad_page(self, slug, rec_cat="food", social=""):
+        recs = ('{"id":1,"lat":39.97,"lng":-83.0,"icon":"x","category":"apartment","name":"Arena Crossing",'
+                '"detailPageUrl":"https:\\/\\/www.arenadistrict.com\\/listing\\/arena-crossing\\/","address":"423 N Front St",'
+                '"phone":"(866) 558-4282","website":{"title":"a","url":"https:\\/\\/www.arenacrossing.com\\/"},'
+                '"hours":[],"open_24":false,"cta":false},'
+                '{"id":2,"lat":39.9711,"lng":-83.0046,"icon":"x","category":"%s","name":"Moran&#8217;s Bar & Grille",'
+                '"detailPageUrl":"https:\\/\\/www.arenadistrict.com\\/listing\\/%s\\/","address":"415 N Front St, 199<br \\/>\\r\\n'
+                'Columbus, OH 43215","phone":"(614) 972-7170","website":{"title":"m","url":"https:\\/\\/www.moransbarandgrille.com\\/"},'
+                '"hours":[],"open_24":false,"cta":false}') % (rec_cat, slug)
+        return ('<script>var listings = [' + recs + '];</script><div class="directory-details__social">' + social
+                + '</div><footer><a href="https://www.facebook.com/ArenaDistrict">f</a>'
+                  '<a href="https://www.instagram.com/arenadistrict/">i</a></footer>')
+
+    def test_reads_own_record_and_social_box_only(self):
+        e = cl.ad_place(self.ad_page("morans-bar-grille", social='<a href="https://www.facebook.com/moransbarandgrille">f</a>'),
+                        self.AD + "morans-bar-grille/")
+        self.assertEqual((e["name"], e["address"], e["phone"], e["website"], e["facebook"], e["instagram"], e["city"]),
+                         ("Moran's Bar & Grille", "415 N Front St, 199", "(614) 972-7170",
+                          "https://www.moransbarandgrille.com/", "https://www.facebook.com/moransbarandgrille", "",
+                          "Columbus"))
+        self.assertAlmostEqual(e["lat"], 39.9711)
+
+    def test_non_food_record_or_other_page_is_none(self):
+        self.assertIsNone(cl.ad_place(self.ad_page("morans-bar-grille", rec_cat="venue"), self.AD + "morans-bar-grille/"))
+        self.assertIsNone(cl.ad_place(self.ad_page("morans-bar-grille"), self.AD + "somewhere-else/"))
+
+    def test_grandview_yard_details_box(self):
+        pg = ('<title>Agap\u00e9 Mediterranean &#8211; Grandview Yard | Grandview Heights, OH</title>'
+              '<a href="https://www.facebook.com/GrandviewYard/">f</a><div class="details_contact">'
+              '<div class="contact_address line-1">\n 855 Third Avenue\t</div><div class="contact_phone">\n614-407-1266 </div>'
+              '<div class="contact_social"><a href="http://eatagape.com/">eatagape.com</a>'
+              '<a href="https://www.facebook.com/eatagape/">f</a><a href="https://www.instagram.com/eatagape/">i</a></div>'
+              '</div><div class="details_content"><p>x</p></div><a href="https://apartmentsattheyard.com/">a</a>')
+        e = cl.gy_place(pg, "u")
+        self.assertEqual((e["name"], e["address"], e["phone"], e["website"], e["facebook"], e["instagram"], e["city"]),
+                         ("Agap\u00e9 Mediterranean", "855 Third Avenue", "614-407-1266", "http://eatagape.com/",
+                          "https://www.facebook.com/eatagape/", "https://www.instagram.com/eatagape/", "Grandview Heights"))
+
+    def test_links(self):
+        pg = ('<a href="https://www.arenadistrict.com/listing/r-bar-arena/">a</a>'
+              '<a href="https://www.arenadistrict.com/listing/r-bar-arena">b</a>'
+              '<a href="https://www.arenadistrict.com/listing_type/food/">c</a>')
+        self.assertEqual(cl.nri_links(pg, cl.AD_BASE, "listing"), ["https://www.arenadistrict.com/listing/r-bar-arena/"])
+
+    def test_chain_head_office_links_cleared(self):
+        e = cl.nri_unchain({"website": "https://www.jimmyjohns.com/", "facebook": "https://www.facebook.com/RodizioGrill/",
+                            "instagram": "https://www.instagram.com/rodiziogrillcbus/"})
+        self.assertEqual((e["website"], e["facebook"], e["instagram"]),
+                         ("", "", "https://www.instagram.com/rodiziogrillcbus/"))
+        e = cl.nri_unchain({"website": "", "facebook": "https://www.facebook.com/sunnystreetcafearena/",
+                            "instagram": "https://www.instagram.com/sunnystreetcafe/"})
+        self.assertEqual((e["facebook"], e["instagram"]), ("https://www.facebook.com/sunnystreetcafearena/", ""))

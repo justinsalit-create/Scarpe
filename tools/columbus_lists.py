@@ -1731,6 +1731,140 @@ def visit_fayette():
 SOURCES["visit_fayette"] = (visit_fayette, "Fayette County Visitors Bureau dining listings")
 
 
+# Nationwide Realty Investors' two mixed-use district sites. Their own accounts and footer sites are never taken.
+NRI_OWN = re.compile(r"arenadistrict|grandviewyard|nationwiderealtyinvestors|apartmentsattheyard|mailchi\.mp", re.I)
+AD_BASE = "https://www.arenadistrict.com"
+GY_BASE = "https://www.grandviewyard.com"
+AD_NOT_FOOD = {"midwest-cards", "nelsons-convenience-store"}  # a card shop and a convenience store on Food & Drink
+# a chain's head-office site or brand-wide account, not the branch's own (branch pages such as
+# facebook.com/sunnystreetcafearena or instagram.com/rodiziogrillcbus are kept)
+NRI_CHAIN = re.compile(r"jimmyjohns|dineatbuca\.com|bucadibeppo|tedsmontanagrill|rodiziogrill\.com|"
+                       r"facebook\.com/RodizioGrill/?$|bostons\.com|bostonspizzausa|sunnystreetcafe\.com|"
+                       r"instagram\.com/sunnystreetcafe/?$|panerabread\.com|winanschocolate\.com|instagram\.com/winanschocolate/?$",
+                       re.I)
+
+
+def nri_unchain(e):
+    """Clear a chain's head-office website and brand-wide Facebook / Instagram from a branch's entry."""
+    for k in ("website", "facebook", "instagram"):
+        if e.get(k) and NRI_CHAIN.search(e[k]):
+            e[k] = ""
+    return e
+
+
+def _nri_socials(box):
+    fb = ig = ""
+    for h in re.findall(r'href="(https?://[^"]+)"', box):
+        h = html_text(h).strip()
+        if NRI_OWN.search(h):
+            continue
+        if re.search(r"facebook\.com/", h, re.I):
+            fb = fb or h
+        elif re.search(r"instagram\.com/", h, re.I):
+            ig = ig or h
+    return fb, ig
+
+
+def ad_place(page, url):
+    """One arenadistrict.com/listing/<slug>/ page -> list entry, or None. The page carries the district map's
+    listing records inline; only the record whose detailPageUrl is this page is read (name, street, phone,
+    website, map point), and it must be in the "food" category. Facebook / Instagram come only from the page's
+    own directory-details__social box (the district's own links in the footer are never read)."""
+    rec = None
+    for m in re.finditer(r'\{"id":\d+,"lat":.*?"cta":(?:true|false)\}', page):
+        try:
+            d = json.loads(m.group(0))
+        except ValueError:
+            continue
+        if d.get("detailPageUrl", "").rstrip("/") == url.rstrip("/"):
+            rec = d
+            break
+    if not rec or rec.get("category") != "food":
+        return None
+    name = re.sub(r"\s+", " ", html_text(rec.get("name") or "")).replace("\u2019", "'").replace("\u2018", "'").strip()
+    addr = re.split(r"<br\s*/?>|,\s*Columbus", rec.get("address") or "", flags=re.I)[0]
+    addr = re.sub(r"\s+", " ", html_text(addr)).strip(" ,")
+    web = ((rec.get("website") or {}).get("url") or "").strip()
+    if not web or NRI_OWN.search(web) or SKIP_DOMAINS.search(web):
+        web = ""
+    i = page.find('class="directory-details__social"')
+    box = page[i:page.find("</div>", i)] if i >= 0 else ""
+    fb, ig = _nri_socials(box)
+    try:
+        lat, lon = float(rec.get("lat")), float(rec.get("lng"))
+    except (TypeError, ValueError):
+        lat = lon = None
+    if not name:
+        return None
+    return {"name": name, "email": "", "website": web, "instagram": ig, "facebook": fb,
+            "phone": (rec.get("phone") or "").strip(), "address": addr, "city": "Columbus", "category": "Restaurant",
+            "lat": lat, "lon": lon, "source": url}
+
+
+def gy_place(page, url):
+    """One grandviewyard.com/business/<slug>/ page -> list entry, or None. Name from the page title, street,
+    phone, website and Facebook / Instagram only from the page's details_contact box. Grandview Yard lies in
+    Grandview Heights (the site's own description), though its addresses are written "Columbus, Ohio 43212"."""
+    t = re.search(r"<title>(.*?)\s*(?:&#8211;|\u2013|-)\s*Grandview Yard", page, re.S)
+    name = re.sub(r"\s+", " ", html_text(t.group(1))).replace("\u2019", "'").strip() if t else ""
+    i = page.find('class="details_contact"')
+    j = page.find('class="details_content"', i)
+    box = page[i:j] if i >= 0 and j > i else ""
+    if not name or not box:
+        return None
+    street = re.search(r'contact_address line-1">\s*(.*?)\s*</div>', box, re.S)
+    phone = re.search(r'contact_phone">\s*(.*?)\s*</div>', box, re.S)
+    web = ""
+    for h in re.findall(r'href="(https?://[^"]+)"', box):
+        h = html_text(h).strip()
+        if not NRI_OWN.search(h) and not SKIP_DOMAINS.search(h):
+            web = h
+            break
+    fb, ig = _nri_socials(box)
+    return {"name": name, "email": "", "website": web, "instagram": ig, "facebook": fb,
+            "phone": html_text(phone.group(1)) if phone else "",
+            "address": re.sub(r"\s+", " ", html_text(street.group(1))) if street else "",
+            "city": "Grandview Heights", "category": "Restaurant", "lat": None, "lon": None, "source": url}
+
+
+def nri_links(page, base, kind):
+    out = []
+    for h in re.findall(r'href="(%s/%s/[^"/?#]+/?)"' % (re.escape(base), kind), page):
+        h = h.rstrip("/") + "/"
+        if h not in out:
+            out.append(h)
+    return out
+
+
+def nri_districts():
+    """Nationwide Realty Investors' district directories: the Arena District (arenadistrict.com, downtown
+    Columbus) Food & Drink page and the Grandview Yard (grandviewyard.com) Restaurants page. robots.txt on both
+    (checked 2027-01-02) allows all agents (the Arena District disallows only admin, feed and ?query paths;
+    Grandview Yard is the Yoast default with Crawl-delay: 10), names no AI agent, no Content-Signal; both llms.txt
+    files are page indexes, not restrictions. Each directory page and each venue page is read once, 10 s apart
+    (the Crawl-delay), by ad_place() / gy_place(), then the hh_clean() second pass."""
+    out = []
+    for base, path, kind, parse in ((AD_BASE, "/food-drink/", "listing", ad_place),
+                                    (GY_BASE, "/shop-dine-host/restaurants/", "business", gy_place)):
+        try:
+            links = nri_links(get(base + path, delay=10), base, kind)
+        except Exception:  # noqa: BLE001
+            continue
+        for u in links:
+            if u.rstrip("/").rsplit("/", 1)[-1] in AD_NOT_FOOD:
+                continue
+            try:
+                e = parse(get(u, delay=10), u)
+            except Exception:  # noqa: BLE001
+                continue
+            if e:
+                out.append(nri_unchain(e))
+    return hh_clean(out)
+
+
+SOURCES["nri_districts"] = (nri_districts, "Arena District / Grandview Yard (Nationwide Realty Investors) dining directory")
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
 
