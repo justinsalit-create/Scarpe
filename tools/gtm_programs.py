@@ -1913,6 +1913,84 @@ MORE32 = {"wi_cheese": (wi_cheese, "US", "Wisconsin Cheese (Dairy Farmers of Wis
 SOURCES.update(MORE32)
 
 
+# State cheese guild cheesemaker directories (Oregon and Pennsylvania). Oregon Cheese Guild
+# (oregoncheeseguild.org/cheesemakers/) links each cheese-trail profile (/cheesetrail/<slug>/, about 22); each
+# profile has the name in <h1 class="cheesetrail_title"> and a "Visit website" link plus FoodEstablishment JSON-LD
+# with the maker's own url and town. Pennsylvania Cheese Guild (pacheeseguild.org/cheesemakers-directory/) links
+# /cheesemaker/<slug>/ profiles (about 27) with the name in the <h1>, a "Website" <dd> link and the address
+# ("<town>, PA <zip>"). Cheese makers outside Wisconsin/Vermont/Maine/Ireland are not reached by earlier routes.
+# robots.txt: oregoncheeseguild.org disallows only calendar/exporter paths for *, pacheeseguild.org only
+# /wp-admin/; neither names ClaudeBot or anthropic-ai, no crawl-delay, no llms.txt / ai.txt (404), no
+# Content-Signal headers (checked 2027-01-02). One request every 2 s; progress saved after each page.
+# Checked first the same day and left: finechocolateindustry.org (member directory behind login),
+# nysmaple.com/producers (list only through FacetWP ajax refresh), mainemapleproducers.com member directory
+# (no producer links in the HTML, about 2 on the buy page), ohiomapleproducers.com (members only on a batchgeo
+# map), michiganmaple.org (no public producer directory).
+OR_CHEESE = "https://oregoncheeseguild.org"
+PA_CHEESE = "https://pacheeseguild.org"
+
+
+def state_cheese_members(page, base):
+    rx = r'href="(%s/(?:cheesetrail|cheesemaker)/[a-z0-9-]+/)"' % re.escape(base)
+    return sorted(set(re.findall(rx, page)))
+
+
+def state_cheese_entry(page, src):
+    if "/cheesetrail/" in src:
+        n = re.search(r'<h1 class="cheesetrail_title">(.*?)</h1>', page, re.S) or re.search(r"<h1[^>]*>(.*?)</h1>",
+                                                                                           page, re.S)
+        m = re.search(r"<a href=['\"](https?://[^'\"]+)['\"][^>]*>\s*Visit website", page, re.I) or \
+            re.search(r'"url":\s*"(https?://[^"]+)"', page.split('"FoodEstablishment"', 1)[-1]
+                      if '"FoodEstablishment"' in page else "")
+        town = re.search(r'"addressLocality":\s*"([^"]+)"', page) or re.search(r"\n\s*([A-Za-z .'-]+?),\s*OR \d{5}",
+                                                                              page)
+    else:
+        n = re.search(r"<h1[^>]*>(.*?)(?:</h1>|<)", page, re.S)
+        m = re.search(r"<h3>\s*Website\s*</h3>\s*</dt>\s*<dd>\s*<a href=\"(https?://[^\"]+)\"", page)
+        town = re.search(r"([A-Za-z .'-]+?),\s*PA \d{5}", page)
+    if not n or not m:
+        return None
+    site = m.group(1)
+    if SOCIAL.search(site) or "cheeseguild" in site or not ub.domain(site):
+        return None
+    root = re.match(r"https?://[^/?#]+", site).group(0).lower() + "/"
+    return {"name": text(n.group(1)), "website": root, "city": town.group(1).strip() if town else "",
+            "country": "US", "src": src}
+
+
+def state_cheese(progress=None):
+    progress = progress or os.path.join(DIR, "state_cheese_progress.json")
+    st = json.load(open(progress)) if os.path.exists(progress) else {"urls": [], "done": {}, "listed": []}
+
+    def save():
+        os.makedirs(os.path.dirname(progress), exist_ok=True)
+        json.dump(st, open(progress, "w"))
+    for base, path in ((OR_CHEESE, "/cheesemakers/"), (PA_CHEESE, "/cheesemakers-directory/")):
+        if base in st.get("listed", []):
+            continue
+        page = _try(lambda: fetch(base + path, delay=2))
+        if page:  # a failed listing is not saved, the next run tries it again
+            st["urls"] = sorted(set(st["urls"]) | set(state_cheese_members(page, base)))
+            st.setdefault("listed", []).append(base)
+            save()
+    for u in st["urls"]:
+        if u not in st["done"]:
+            page = _try(lambda: fetch(u, delay=2))
+            if page:
+                st["done"][u] = state_cheese_entry(page, u)
+                save()
+    out = {}
+    for u in st["urls"]:
+        e = st["done"].get(u)
+        if e:
+            out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE33 = {"state_cheese": (state_cheese, "US", "Oregon and Pennsylvania Cheese Guild cheesemaker directories")}
+SOURCES.update(MORE33)
+
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {

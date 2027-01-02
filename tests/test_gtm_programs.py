@@ -339,5 +339,86 @@ class WiCheeseTest(unittest.TestCase):
         self.assertIn("wi_cheese", g.SOURCES)
 
 
+def or_cheese_page(name, site, town="Bandon"):
+    return (f'<h1 class="entry-title">{name}</h1><h1 class="cheesetrail_title">{name}</h1>'
+            f"<p><i class=\"fa fa-globe\"></i> <a href='{site}' target='_blank'>Visit website</a></p>"
+            f'<p>680 2nd St SE\n{town}, OR 97411<br></p>'
+            "<a href='https://www.zupans.com/' target='_blank'><img></a>")
+
+
+def pa_cheese_page(name, site, town="Honesdale"):
+    return (f'<h1>{name}</h1><div class="location">{town}, Pennsylvania</div><dl><dt>\n<h3>Website</h3>\n</dt>\n'
+            f'<dd><a href="{site}">{site}</a></dd>\n<dt>\n<h3>Address</h3>\n</dt>\n'
+            f'<dd>288 Calkins Road, {town}, PA 18431, USA</dd></dl>'
+            '<p>A project of <a href="https://www.tfec.org/">TFEC</a></p>')
+
+
+class StateCheeseTest(unittest.TestCase):
+    OR = "https://oregoncheeseguild.org/cheesetrail/face-rock-creamery/"
+    PA = "https://pacheeseguild.org/cheesemaker/calkins-creamery/"
+
+    def test_oregon_entry(self):
+        e = g.state_cheese_entry(or_cheese_page("Face Rock Creamery", "https://FaceRockCreamery.com/shop"), self.OR)
+        self.assertEqual(e, {"name": "Face Rock Creamery", "website": "https://facerockcreamery.com/",
+                             "city": "Bandon", "country": "US", "src": self.OR})
+
+    def test_oregon_json_ld_fallback(self):
+        page = ('<h1 class="cheesetrail_title">Y Cheese</h1><script>{"@type": "FoodEstablishment", '
+                '"url": "https://ycheese.com/", "addressLocality": "Portland"}</script>')
+        e = g.state_cheese_entry(page, self.OR)
+        self.assertEqual((e["website"], e["city"]), ("https://ycheese.com/", "Portland"))
+
+    def test_pennsylvania_entry(self):
+        e = g.state_cheese_entry(pa_cheese_page("Calkins Creamery", "http://www.calkinscreamery.com/"), self.PA)
+        self.assertEqual(e, {"name": "Calkins Creamery", "website": "http://www.calkinscreamery.com/",
+                             "city": "Honesdale", "country": "US", "src": self.PA})
+
+    def test_entry_rejects(self):
+        self.assertIsNone(g.state_cheese_entry(pa_cheese_page("X", "https://www.facebook.com/x/"), self.PA))
+        self.assertIsNone(g.state_cheese_entry("<h1>X</h1><p>no site</p>", self.PA))
+        self.assertIsNone(g.state_cheese_entry(or_cheese_page("X", "https://oregoncheeseguild.org/"), self.OR))
+        # sponsor links in the footer are not the maker's site
+        self.assertIsNone(g.state_cheese_entry('<h1 class="cheesetrail_title">X</h1>'
+                                               "<a href='https://www.zupans.com/'>Z</a>", self.OR))
+
+    def test_member_links(self):
+        page = ('<a href="https://oregoncheeseguild.org/cheesetrail/face-rock-creamery/">A</a>'
+                '<a href="https://oregoncheeseguild.org/cheesetrail/face-rock-creamery/">A</a>'
+                '<a href="https://oregoncheeseguild.org/regions/oregon-coast/">R</a>'
+                '<a href="https://pacheeseguild.org/cheesemaker/calkins-creamery/">P</a>')
+        self.assertEqual(g.state_cheese_members(page, g.OR_CHEESE), [self.OR])
+        self.assertEqual(g.state_cheese_members(page, g.PA_CHEESE), [self.PA])
+
+    def test_crawl_resumes(self):
+        import json as _j
+        import tempfile
+        from unittest import mock
+        a, b = self.OR, self.PA
+        pages = {g.OR_CHEESE + "/cheesemakers/": f'<a href="{a}">A</a>',
+                 g.PA_CHEESE + "/cheesemakers-directory/": f'<a href="{b}">B</a>',
+                 a: or_cheese_page("A Cheese", "https://acheese.com/"),
+                 b: pa_cheese_page("B Cheese", "https://bcheese.com/")}
+        calls, fail = [], {b, g.PA_CHEESE + "/cheesemakers-directory/"}
+
+        def fake(u, delay=1.0):
+            calls.append(u)
+            if u in fail:
+                raise OSError("connection reset")
+            return pages[u]
+        with tempfile.TemporaryDirectory() as d:
+            prog = os.path.join(d, "p.json")
+            with mock.patch.object(g, "fetch", fake):
+                self.assertEqual([e["name"] for e in g.state_cheese(prog)], ["A Cheese"])
+                self.assertEqual(_j.load(open(prog))["listed"], [g.OR_CHEESE])
+                n = len(calls)
+                fail.clear()
+                names = sorted(e["name"] for e in g.state_cheese(prog))
+        self.assertEqual(names, ["A Cheese", "B Cheese"])
+        self.assertEqual(calls[n:], [g.PA_CHEESE + "/cheesemakers-directory/", b])  # only what failed
+
+    def test_registered_more33(self):
+        self.assertIn("state_cheese", g.SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

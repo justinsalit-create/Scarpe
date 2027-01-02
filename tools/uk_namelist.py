@@ -33,6 +33,20 @@ Source lists (public pages, robots.txt respected):
            vendors of the Ingredients products on its public new-arrivals and ingredients collection pages (Shopify;
            robots.txt allows collections and paging, names no AI crawler, checked 2027-01-02). Cookware, tableware
            and gift vendors, the store's own brand and the client's excluded brands are left out.
+  abelandcole  Retail range reviews: Abel & Cole (UK organic online grocer and box scheme, London) range, the
+           product brands on its public food category pages (new in, bakery, drinks, fresh and chilled, pantry and
+           their sub-categories; brand from the product data each page embeds) and the names on its public
+           /producers page (robots.txt names no AI crawler and disallows only search, account, a few product and
+           /groceries/drinks paths; no Content-Signal; checked 2027-01-02). Household, flowers, supplements and
+           offers pages are not read; the store's own brand and the client's excluded brands are left out.
+  norfolkdeli  Retail range reviews: The Norfolk Deli (independent delicatessen and online farmers market,
+           Hunstanton, over 80 Norfolk producers) range, the vendors on its public /collections/all pages (Shopify
+           product data each page embeds; robots.txt allows /collections/ and disallows only sort and filter query
+           strings, names no AI crawler; llms.txt describes the shop and sets no AI restriction; checked
+           2027-01-02). Hamper, gift card, candle, homeware and merch products, the deli's own brand and the
+           client's excluded brands are left out.
+  (Hop Burns & Black, hopburnsblack.co.uk, was tried 2027-01-02: it answers 429 Too Many Requests after 4 collection
+           pages even at 6 s spacing, so it is not used.)
 
 A brand's site is taken from the list when it gives one (bfff), else found from its name and kept only when the domain carries the name, the homepage reads as
 food or drink, and a page shows a UK address or +44 phone. Emails only on that domain, MX-checked, deduped
@@ -514,6 +528,111 @@ def souschef(max_pages=120):
     return souschef_names(pages)
 
 
+AC = "https://www.abelandcole.co.uk"
+# food category pages only (household, flowers-plants, supplements, offers, recipes are not read)
+AC_PAGES = ("/new/new", "/bakery", "/bakery/bread", "/bakery/cakes-patisserie", "/bakery/gluten-free",
+            "/bakery/rolls-baps-baguettes", "/drinks", "/drinks/beers-wines-spirits", "/drinks/soft-drinks",
+            "/drinks/tea-coffee-hotchocolate", "/fresh-chilled", "/fresh-chilled/dairy", "/fresh-chilled/free-from",
+            "/fresh-chilled/fridge", "/fresh-chilled/fruit-veg", "/fresh-chilled/meat-fish", "/pantry",
+            "/pantry/breakfast", "/pantry/food-cupboard", "/pantry/free-from", "/pantry/home-baking", "/pantry/snacks")
+AC_SKIP = re.compile(r"^abel\b|abel (?:&|and) cole|\bcbd\b|booja|gozney|love ?cocoa|^(?:various|unknown|default)$|"
+                     r"\?|recipes?\b|organic blooms|natracare|bio-d|loofco|kiss me mistletoe|natural vitality|miniml|pinks boutique|"
+                     # recipe-box dishes and box labels, non-food (paper, period care, garden, wildlife) and the
+                     # wholesaler Suma (do-not-retry source)
+                     r"^this week\b|[,:]|^(?:fixed|customisable) contents$|^fairtrade$|^ripen at home$|who gives a crap|"
+                     r"^totm$|eco green living|compost|vital seeds|coco & coir|wildlife world|natural grower|"
+                     r"if you care|^suma$|^fushi$|^bodymatter$", re.I)
+
+
+def ac_brands(page):
+    """A category page -> product brand names from the product data it embeds (\"productBrand\":\"...\" inside
+    an escaped JSON string); \\u escapes are decoded."""
+    out = []
+    for v in re.findall(r'productBrand\\":\\"((?:[^"\\]|\\u[0-9a-fA-F]{4})*)\\"', page):
+        try:
+            out.append(html.unescape(json.loads('"' + v + '"')).strip())
+        except ValueError:
+            continue
+    return out
+
+
+def ac_producers(page):
+    """The /producers page -> producer names (brand tiles and feature cards)."""
+    names = re.findall(r'class="brand-name">(.*?)</div>', page, re.S) + re.findall(r"<h2>(.*?)</h2>", page, re.S)
+    return [html.unescape(re.sub(r"<[^>]+>", "", n)).strip() for n in names]
+
+
+def abelandcole_names(pages, producers_page=""):
+    """(page, url) category pages plus the producers page -> brand entries; order of first appearance (new in
+    first), producers not seen in a category page last."""
+    out = {}
+    items = [(b, url) for page, url in pages for b in ac_brands(page)]
+    items += [(n, AC + "/producers") for n in ac_producers(producers_page)]
+    for name, url in items:
+        name = re.sub(r"\s+", " ", name.replace("\u2019", "'").replace("\u2018", "'")).rstrip(".")
+        key = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+        if len(key) < 3 or key in out or AC_SKIP.search(name):
+            continue
+        out[key] = {"name": name, "slug": "ac-" + key, "src": url, "new": url.endswith("/new/new")}
+    return list(out.values())
+
+
+def abelandcole():
+    """Retail range reviews: the brands Abel & Cole (UK organic online grocer) stocks, from its public food
+    category pages and its producers page. robots.txt names no AI crawler (checked 2027-01-02). 3 s between
+    page fetches."""
+    pages = []
+    for path in AC_PAGES:
+        try:
+            pages.append((fetch(AC + path), AC + path))
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(3)
+    try:
+        prod = fetch(AC + "/producers")
+    except Exception:  # noqa: BLE001
+        prod = ""
+    return abelandcole_names(pages, prod)
+
+
+ND = "https://www.norfolk-deli.co.uk"
+ND_SKIP = re.compile(r"norfolk deli|\bcbd\b|booja|gozney|love ?cocoa|^(?:various|unknown|default|vendor-unknown)$", re.I)
+# product types that are not food or drink (hampers are the deli's own boxes of other makers' products)
+ND_NOT_FOOD = re.compile(r"hamper|gift ?card|voucher|candle|soap|diffuser|homeware|\bmerch|clothing|tote|\bbook|"
+                         r"card\b|wrap|ceramic|board\b|knife|kitchenware|toiletr|beauty|\bpet\b|dog|ticket|event", re.I)
+
+
+def norfolkdeli_names(pages):
+    """Collection pages -> brand entries, one per vendor with a food or drink product; order of first appearance."""
+    out = {}
+    for page, url in pages:
+        for vendor, typ in souschef_vendors(page):
+            name = re.sub(r"\s+", " ", vendor.replace("\u2019", "'")).strip()
+            key = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            if ND_NOT_FOOD.search(typ) or len(key) < 3 or key in out or ND_SKIP.search(name):
+                continue
+            out[key] = {"name": name, "slug": "nd-" + key, "src": url, "new": False}
+    return list(out.values())
+
+
+def norfolkdeli(max_pages=80):
+    """Retail range reviews: the brands The Norfolk Deli (independent deli, Hunstanton) stocks, from its public
+    /collections/all pages (vendor and product type from the product data each page embeds). 3 s between page
+    fetches; a refused or rate-limited page ends the listing (never retried harder)."""
+    pages = []
+    for n in range(1, max_pages + 1):
+        url = f"{ND}/collections/all" + (f"?page={n}" if n > 1 else "")
+        try:
+            page = fetch(url)
+        except Exception:  # noqa: BLE001
+            break
+        time.sleep(3)
+        if not souschef_vendors(page):
+            break
+        pages.append((page, url))
+    return norfolkdeli_names(pages)
+
+
 def article_site(entry):
     """The brand's own website linked from the article body (the first link that is not the publisher,
     a retailer, a social network or a data firm)."""
@@ -580,7 +699,9 @@ SOURCES = {"bfff": (bfff, "British Frozen Food Federation members"),
            "greencity": (greencity, "Retail range reviews: Greencity Wholefoods wholesale brand range"),
            "infinity": (infinity, "Retail range reviews: Infinity Foods wholesale brand range"),
            "naturalgrocery": (naturalgrocery, "Retail range reviews: The Natural Grocery Store brand range and new listings"),
-           "souschef": (souschef, "Retail range reviews: Sous Chef specialist food range and new arrivals")}
+           "souschef": (souschef, "Retail range reviews: Sous Chef specialist food range and new arrivals"),
+           "abelandcole": (abelandcole, "Retail range reviews: Abel & Cole organic grocery range and producers"),
+           "norfolkdeli": (norfolkdeli, "Retail range reviews: The Norfolk Deli local producer and deli range")}
 
 
 def page_name(entry):
@@ -608,7 +729,7 @@ NAME_NOT_FOOD = re.compile(ub.PET_FOOD.pattern + r"|hair (?:loss|growth|regrowth
 # restaurant of the same name is the wrong business (Cotswold Fayre "Miller's" crackers matched The Miller's Kitchen
 # cafe; "Proper" crisps matched Proper Kitchen at a brewery).
 RANGE_SOURCES = {"clf", "grocery_gazette", "grocery_gazette_2023", "planet_organic", "planet_organic_all", "cotswold_fayre",
-                 "epicurium", "greencity", "infinity", "naturalgrocery", "souschef"}
+                 "epicurium", "greencity", "infinity", "naturalgrocery", "souschef", "abelandcole", "norfolkdeli"}
 RANGE_VENUE = re.compile(gtm_wdc.VENUE.pattern + r"|\b(?:menus?|private hire|opening hours|wood-fired)\b", re.I)
 # 2027-01-02: a venue homepage whose title and description are bare ("Home | Rizzoli", "Mangal Kitchen") says so
 # in the page text instead: Sous Chef "Rizzoli" matched Caffe Rizzoli, a prosecco bar and caffe in Sheffield, and
@@ -684,7 +805,7 @@ def main():
     def work(e):
         name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
                                        "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity", "infinity",
-                                       "naturalgrocery", "souschef") else page_name(e)
+                                       "naturalgrocery", "souschef", "abelandcole", "norfolkdeli") else page_name(e)
         time.sleep(0.5)  # gentle on the register
         if e.get("article"):  # a news post: the brand's own link in the article, else the brand named in the headline
             try:

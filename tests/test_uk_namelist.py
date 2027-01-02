@@ -167,5 +167,55 @@ class SousChefTest(unittest.TestCase):
         self.assertIn("souschef", n.RANGE_SOURCES)
 
 
+class AbelAndColeTest(unittest.TestCase):
+    # category pages carry product data inside an escaped JSON string (Next.js flight data)
+    NEW = ('self.__next_f.push([1,"{\\"productName\\":\\"Crisps\\",\\"productBrand\\":\\"Pip \\u0026 Nut\\",'
+           '\\"productType\\":1},{\\"productBrand\\":\\"Abel \\u0026 Cole\\"},{\\"productBrand\\":\\"This week: Classic '
+           'Beef \\u0026 Mushroom Pie\\"},{\\"productBrand\\":\\"Booja-Booja\\"}"])')
+    PANTRY = ('{\\"productBrand\\":\\"Jasper\\u2019s Organic Treasures\\"},{\\"productBrand\\":\\"Pip \\u0026 Nut\\"},'
+              '{\\"productBrand\\":\\"Who Gives a Crap\\"},{\\"productBrand\\":\\"Halloumi, Chickpea \\u0026 Coconut '
+              'Curry\\"},{\\"productBrand\\":\\"Authentic Bread Co.\\"}')
+    PRODUCERS = ('<a href="/producer/343/hodmedods"><div class="brand-name">Hodmedods</div></a>'
+                 '<a href="/producer/48/vrai"><section><h2>Vrai</h2></section></a>'
+                 '<a href="/producer/313/loofco"><div class="brand-name">Loofco</div></a>'
+                 '<a href="/producer/18/x"><div class="brand-name">Helen Browning&#39;s Organic</div></a>')
+
+    def test_brands_decoded(self):
+        self.assertEqual(n.ac_brands(self.PANTRY)[:2], ["Jasper\u2019s Organic Treasures", "Pip & Nut"])
+
+    def test_food_brands_only_new_first(self):
+        got = n.abelandcole_names([(self.NEW, n.AC + "/new/new"), (self.PANTRY, n.AC + "/pantry")], self.PRODUCERS)
+        self.assertEqual([e["name"] for e in got], ["Pip & Nut", "Jasper's Organic Treasures", "Authentic Bread Co",
+                                                    "Hodmedods", "Helen Browning's Organic", "Vrai"])
+        self.assertTrue(got[0]["new"])
+        self.assertFalse(got[1]["new"])
+        self.assertEqual(got[0]["slug"], "ac-pip-nut")
+        self.assertEqual(got[3]["src"], n.AC + "/producers")
+
+    def test_food_pages_only(self):
+        self.assertFalse([p for p in n.AC_PAGES if any(w in p for w in ("household", "flowers", "supplements", "offers"))])
+
+    def test_registered(self):
+        self.assertIn("abelandcole", n.SOURCES)
+        self.assertIn("abelandcole", n.RANGE_SOURCES)
+
+
+class NorfolkDeliTest(unittest.TestCase):
+    PAGE = ('[{"id":1,"vendor":"The Norfolk Deli","type":"Hampers"},{"id":2,"vendor":"Ampersand Brewery","type":"Beer"},'
+            '{"id":3,"vendor":"Walsingham Candles","type":"Candle"},{"id":4,"vendor":"Leighs Bees","type":"Honey"},'
+            '{"id":5,"vendor":"Ampersand Brewery","type":"Beer"},{"id":6,"vendor":"Crush Foods","type":"Hamper items"},'
+            '{"id":7,"vendor":"Mrs Temple\\u2019s","type":"Cheese"},{"id":8,"vendor":"Booja Booja","type":"Chocolate"}]')
+
+    def test_food_vendors_once(self):
+        got = n.norfolkdeli_names([(self.PAGE, n.ND + "/collections/all?page=3")])
+        self.assertEqual([e["name"] for e in got], ["Ampersand Brewery", "Leighs Bees", "Mrs Temple's"])
+        self.assertEqual(got[0]["slug"], "nd-ampersand-brewery")
+        self.assertEqual(got[0]["src"], n.ND + "/collections/all?page=3")
+
+    def test_registered(self):
+        self.assertIn("norfolkdeli", n.SOURCES)
+        self.assertIn("norfolkdeli", n.RANGE_SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

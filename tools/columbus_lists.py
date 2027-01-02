@@ -8,6 +8,7 @@ added as a new venue. Every email must pass the MX check and is never invented. 
 
 import argparse
 import csv
+import html
 import json
 import os
 import re
@@ -1653,6 +1654,81 @@ def downtown_bellefontaine():
 
 
 SOURCES["downtown_bellefontaine"] = (downtown_bellefontaine, "Downtown Bellefontaine Partnership Food & Drink directory")
+
+
+FCVB_BASE = "https://www.visitfayco.com"
+FCVB_PAGES = {"/dining/": "Restaurant", "/dining/coffee/": "Cafe", "/dining/pubs/": "Bar",
+              "/dining/sweet-treats/": "Dessert"}
+# Fayette County villages with no town of their own in the sweep; Sabina, Wilmington and the like (Clinton
+# County) are outside the ring and dropped
+FCVB_TOWNS = {"washington ch": "Washington Court House", "washington court house": "Washington Court House",
+              "wch": "Washington Court House", "new holland": "New Holland", "mount sterling": "Mount Sterling",
+              "mt sterling": "Mount Sterling", "jeffersonville": "Rest of Fayette County",
+              "bloomingburg": "Rest of Fayette County", "milledgeville": "Rest of Fayette County",
+              "octa": "Rest of Fayette County", "good hope": "Rest of Fayette County",
+              "staunton": "Rest of Fayette County", "jasper mills": "Rest of Fayette County"}
+FCVB_OWN = re.compile(r"visitfayco|fayettecountyohio|curator\.io", re.I)
+FCVB_NOT_OWN = re.compile(r"roosterswings\.com|dairyqueen\.com|mcdonalds\.com|wendys\.com|bobevans\.com", re.I)
+
+
+def fcvb_cards(page, url, category="Restaurant"):
+    """Listing cards on a visitfayco.com dining page -> list entries. Each card is a `col-md-4` block: an optional
+    "Visit Website" link around it (the venue's website, Facebook or Instagram, tracking query dropped), the
+    card title, the street and "Town, OH zip" lines and the phone. A chain's head-office site is never taken as
+    the venue's. Towns outside Fayette County's ring towns are dropped."""
+    out = []
+    for chunk in re.split(r'<div class="col-md-4">', page)[1:]:
+        t = re.search(r'class="serv_card_title"[^>]*>(.*?)</h2>', chunk, re.S)
+        if not t:
+            continue
+        name = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", t.group(1)))).strip()
+        name = name.replace("\u2019", "'").replace("\u2018", "'")
+        a = re.search(r'<p class="address">(.*?)</p>', chunk, re.S)
+        lines = [re.sub(r"\s+", " ", html_text(x)).strip(" ,") for x in re.split(r"<br\s*/?>", a.group(1))] if a else []
+        lines = [x for x in lines if x]
+        m = re.match(r"(.+?),\s*OH\b", lines[-1], re.I) if lines else None
+        town = re.sub(r"\.", "", m.group(1)).strip().lower() if m else ""
+        city = FCVB_TOWNS.get(town)
+        if not name or not city:
+            continue
+        ph = re.search(r'<p class="phone">([^<]*)</p>', chunk)
+        web = fb = ig = ""
+        for h in re.findall(r'class="quest-tracked-website" href="([^"]+)"', chunk):
+            h = html.unescape(h)
+            if "profile.php" not in h:  # the tracking query (and any stray search-box query) is not the link
+                h = h.split("?", 1)[0]
+            h = re.sub(r"[?&]utm_source=.*$", "", h)
+            if FCVB_OWN.search(h):
+                continue
+            if re.search(r"facebook\.com/", h, re.I):
+                fb = fb or h
+            elif re.search(r"instagram\.com/", h, re.I):
+                ig = ig or h
+            elif not SKIP_DOMAINS.search(h) and not FCVB_NOT_OWN.search(h):
+                web = web or h
+        out.append({"name": name, "email": "", "website": web, "instagram": ig, "facebook": fb,
+                    "phone": ph.group(1).strip() if ph else "", "address": lines[0] if len(lines) > 1 else "",
+                    "city": city, "category": category, "lat": None, "lon": None, "source": url})
+    return out
+
+
+def visit_fayette():
+    """Fayette County Visitors Bureau (visitfayco.com, Washington Court House; not fayettecountyohio.com, which
+    is skipped for Content-Signal reservations). robots.txt (checked 2027-01-02) is "User-agent: * / Disallow:"
+    (allows all), names no AI agent and has no Content-Signal; no llms.txt, no AI-use meta or header. The four
+    dining pages are each read once, 3 s apart, by fcvb_cards(), then the hh_clean() second pass. A venue on two
+    pages is kept once (same phone and name start, first page wins)."""
+    out = []
+    for path, cat in FCVB_PAGES.items():
+        u = FCVB_BASE + path
+        try:
+            out += fcvb_cards(get(u, delay=3), u, cat)
+        except Exception:  # noqa: BLE001
+            continue
+    return hh_clean(out)
+
+
+SOURCES["visit_fayette"] = (visit_fayette, "Fayette County Visitors Bureau dining listings")
 
 
 def norm(s):

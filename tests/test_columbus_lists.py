@@ -616,3 +616,51 @@ class DowntownBellefontaine(unittest.TestCase):
               '<a href="https://www.downtownbellefontaine.com/businesses/brewfontaine">b</a>')
         self.assertEqual(cl.dbp_links(pg), ["https://www.downtownbellefontaine.com/businesses/2gs-bbq",
                                             "https://www.downtownbellefontaine.com/businesses/brewfontaine"])
+
+
+class VisitFayette(unittest.TestCase):
+    @staticmethod
+    def card(name, street, town, phone="740-335-1468", link=None):
+        inner = ('<div class="serv_card_info margin_btn_50"><div class="serv_card_info_text">'
+                 f'<h2 class="serv_card_title" style="font-size: 18px;">{name}</h2><div class="serv_card_short">'
+                 f'<p class="address">\n{street},\n <br />\n{town}, OH 43160 </p>'
+                 + (f'<p class="phone">{phone}</p>' if phone else '') + '</div></div></div>')
+        if link:
+            inner = f'<a class="quest-tracked-website" href="{link}" target="_blank">{inner}</a>'
+        return '<div class="col-md-4">' + inner + '</div>'
+
+    def test_reads_card_and_drops_tracking_query(self):
+        pg = ('<a href="https://www.facebook.com/visitfayco/">f</a>'
+              + self.card("The Willow", "203 Glenn Ave.", "Washington CH",
+                          link="http://www.thewillowrestaurant.com/?utm_source=Fayette-County-Visitors-Bureau"
+                               "&amp;utm_medium=FCVB-Listing"))
+        (e,) = cl.fcvb_cards(pg, "u")
+        self.assertEqual((e["name"], e["address"], e["city"], e["phone"], e["website"], e["facebook"]),
+                         ("The Willow", "203 Glenn Ave.", "Washington Court House", "740-335-1468",
+                          "http://www.thewillowrestaurant.com/", ""))
+
+    def test_facebook_link_and_curly_apostrophe(self):
+        (e,) = cl.fcvb_cards(self.card("Horney&#x2019;s Barbeque", "1270 US Hwy 22 NW", "Washington CH",
+                                       link="https://www.facebook.com/Horneys-Barbeque-189841774482217/"
+                                            "?epa=SEARCH_BOX?utm_source=Fayette-County-Visitors-Bureau"), "u")
+        self.assertEqual(e["name"], "Horney's Barbeque")
+        self.assertEqual((e["website"], e["facebook"]),
+                         ("", "https://www.facebook.com/Horneys-Barbeque-189841774482217/"))
+
+    def test_profile_id_link_kept_whole(self):
+        (e,) = cl.fcvb_cards(self.card("Mugs & Jugs Draft House", "1309 Old US Rte. 35", "Washington CH",
+                                       link="https://www.facebook.com/profile.php?id=61575228178381"), "u")
+        self.assertEqual(e["facebook"], "https://www.facebook.com/profile.php?id=61575228178381")
+
+    def test_villages_and_outside_ring(self):
+        pg = (self.card("Joomak", "10 S. Main St.", "Jeffersonville") + self.card("Diner", "1 Main St", "Sabina")
+              + self.card("Country Cakes & Bakes", "409 W. Front St.", "New Holland", phone=""))
+        got = cl.fcvb_cards(pg, "u")
+        self.assertEqual([(e["name"], e["city"], e["phone"]) for e in got],
+                         [("Joomak", "Rest of Fayette County", "740-335-1468"),
+                          ("Country Cakes & Bakes", "New Holland", "")])
+
+    def test_chain_head_office_not_venue_site(self):
+        (e,) = cl.fcvb_cards(self.card("Roosters", "120 Crossings Dr.", "Washington CH",
+                                       link="http://www.roosterswings.com?utm_source=x"), "u")
+        self.assertEqual(e["website"], "")
