@@ -129,6 +129,66 @@ def asp_section_sitemaps(base, sections):
     return out
 
 
+FOOD_CATEGORY = re.compile(r"food|drink|confection|chocolate|kitchen|cookware|wine|beer|spirits|\btea\b|coffee|"
+                           r"artisanal|gourmet|baking|barware", re.I)
+
+
+def asp_categories(page, rx=FOOD_CATEGORY):
+    """Category filter ids (name="categories" checkboxes) on an asp.events /exhibitors page whose label matches rx."""
+    out = {}
+    for v, t in re.findall(r'name="categories" value="([0-9a-f-]+)"\s*/?>\s*<span[^>]*>([^<]+)</span>', page):
+        label = re.sub(r"\s*\(\d+\)\s*$", "", html.unescape(t)).strip()
+        if rx.search(label) and not re.search(r"spiritual|crystal", label, re.I):
+            out.setdefault(v, label)
+    return out
+
+
+WEB2 = re.compile(r"""contacts__additional__website">\s*<h4[^>]*>\s*Website\s*</h4>\s*<a href=['"]([^'"]+)['"]""")
+
+
+def asp_website(page):
+    """The exhibitor's own site on an asp.events detail page: 'Visit website' button, else the newer template's
+    'Website' contact block (Spring Fair / Autumn Fair 2027)."""
+    m = WEB.search(page)
+    if m:
+        return html.unescape(m.group(1) or m.group(2))
+    m = WEB2.search(page)
+    return html.unescape(m.group(1)) if m else ""
+
+
+def asp_by_category(base, rx=FOOD_CATEGORY):
+    """2027-01-02: gift trade shows on asp.events (Spring Fair, Autumn Fair) list a few hundred food, drink and
+    kitchen exhibitors among thousands; the list page's own category filter (?categories=<id>, allowed by
+    robots.txt, which disallows only /themes/ and /sites/) gives just those. Detail page -> 'Visit website'."""
+    cats = asp_categories(fetch(f"{base}/exhibitors"), rx)
+    slugs = []
+    for cid in cats:
+        for p in range(1, 30):
+            try:
+                page = fetch(f"{base}/exhibitors?categories={cid}&page={p}")
+            except Exception:  # noqa: BLE001
+                break
+            new = [s for s in dict.fromkeys(re.findall(r"exhibitors/([a-z0-9-]+)", page))
+                   if not s.endswith("-logo") and s != "example-exhibitor" and s not in slugs]
+            if not new:
+                break
+            slugs += new
+            time.sleep(1)
+    out = []
+    for s in slugs:
+        try:
+            page = fetch(f"{base}/exhibitors/{s}")
+        except Exception:  # noqa: BLE001
+            continue
+        site = asp_website(page)
+        t = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+        name = html.unescape(re.sub(r"<[^>]+>", "", t.group(1))).strip() if t else s.replace("-", " ").title()
+        if site:
+            out.append({"name": name, "website": site, "src": f"{base}/exhibitors/{s}"})
+        time.sleep(1)
+    return out
+
+
 def ludlow():
     url = "https://www.ludlowfoodfestival.co.uk/exhibitors-and-vendors"
     page = fetch(url)
@@ -729,6 +789,13 @@ SOURCES["lcf_sitemap"] = (lambda: asp_sitemap("https://www.londoncoffeefestival.
 # drink sites, and every row is hand-checked.
 SOURCES["foodmatterslive"] = (lambda: asp_section_sitemaps("https://foodmatterslive.com", ("brand",)),
                               "Food Matters Live exhibitor brands")
+
+# 2027-01-02: Spring Fair 2027 (NEC, February) and Autumn Fair (NEC) gift trade shows, food, drink and kitchen
+# categories only (robots.txt on both disallows only /themes/ and /sites/; no AI-use signal).
+SOURCES["springfair"] = (lambda: asp_by_category("https://www.springfair.com"),
+                         "Spring Fair 2027 food, drink and kitchen exhibitors")
+SOURCES["autumnfair"] = (lambda: asp_by_category("https://www.autumnfair.com"),
+                         "Autumn Fair food, drink and kitchen exhibitors")
 
 
 def check(entry):

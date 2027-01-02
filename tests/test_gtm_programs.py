@@ -501,6 +501,74 @@ class CheeseMakersTest(unittest.TestCase):
     def test_registered_more34(self):
         self.assertIn("cheese_makers", g.SOURCES)
 
+    def test_ct_entry_safelink(self):
+        wrapped = ("https://nam10.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.arethusafarm.com%2F"
+                   "&amp;data=05%7C02&amp;reserved=0")
+        junk = "https://newenglandwithlove.com/best/https://www.nytimes.com/x.html"
+        page = f'<h1 class="entry-title">x</h1><a href="{junk}">j</a>' + ct_cheese_page("Arethusa Farm Dairy", wrapped)
+        e = g.ct_cheese_entry(page, "u")
+        self.assertEqual(e["website"], "https://www.arethusafarm.com/")
+        self.assertEqual(g.unwrap_safelink("https://a.com/"), "https://a.com/")
+        self.assertEqual(g.unwrap_safelink("https://x.safelinks.protection.outlook.com/?data=1"), "")
+        self.assertIsNone(g.ct_cheese_entry(ct_cheese_page("J", junk), "u"))
+
+
+def ny_dist_page(name, site, addr="12 Main St, Hudson, NY 12534"):
+    return (f'<div class="place__content"><h1>{name}</h1><p>About.</p><div class="place__socials">'
+            f'<a href="https://www.facebook.com/x">f</a></div></div>'
+            f'<div class="place__contact"><a href="https://maps.google.com/?q={addr}" target="_blank">m</a>'
+            f'<a href="{site}" target="_blank">w</a></div><a href="https://other.example.com/">o</a>')
+
+
+class NyDistillersTest(unittest.TestCase):
+    def test_entry(self):
+        e = g.ny_dist_entry(ny_dist_page("Hudson &#038; Co", "https://www.HudsonSpirits.com/about"), "u")
+        self.assertEqual(e, {"name": "Hudson & Co", "website": "https://www.hudsonspirits.com/", "city": "Hudson",
+                             "country": "US", "src": "u"})
+        e = g.ny_dist_entry(ny_dist_page("W", "https://w.com/", "2849 NYS Route 9N Crown Point, NY 12928"), "u")
+        self.assertEqual(e["city"], "")  # no comma between street and town: left blank, never guessed
+        self.assertIsNone(g.ny_dist_entry(ny_dist_page("X", "https://www.instagram.com/x"), "u"))
+        self.assertIsNone(g.ny_dist_entry("<h1>X</h1>", "u"))
+
+    def test_members(self):
+        base = g.NY_DIST + "/distilleries/"
+        sm = f"<url><loc>{base}b-co/</loc></url><url><loc>{base}a-co/</loc></url><url><loc>{base}a-co/</loc></url>" \
+             f"<url><loc>{g.NY_DIST}/page-trails/</loc></url>"
+        self.assertEqual(g.ny_dist_members(sm), [base + "a-co/", base + "b-co/"])
+
+    def test_crawl_resumes(self):
+        import tempfile
+        from unittest import mock
+        base = g.NY_DIST + "/distilleries/"
+        a, b, c = base + "a/", base + "b/", base + "c/"
+        sm = g.NY_DIST + "/distilleries-sitemap.xml"
+        pages = {sm: "".join(f"<loc>{u}</loc>" for u in (a, b, c)),
+                 a: ny_dist_page("A", "https://a-spirits.com/"), b: ny_dist_page("B", "https://b-spirits.com/"),
+                 c: ny_dist_page("C", "https://www.a-spirits.com/x")}
+        calls, fail = [], {sm}
+
+        def fake(u, delay=1.0):
+            calls.append((u, delay))
+            if u in fail:
+                raise OSError("connection reset")
+            return pages[u]
+        with tempfile.TemporaryDirectory() as d:
+            prog = os.path.join(d, "p.json")
+            with mock.patch.object(g, "fetch", fake):
+                self.assertEqual(g.ny_distillers(prog), [])  # a failed sitemap is not saved
+                fail.clear()
+                fail.add(b)
+                self.assertEqual([e["name"] for e in g.ny_distillers(prog)], ["A"])  # c is the same domain as a
+                n = len(calls)
+                fail.clear()
+                names = sorted(e["name"] for e in g.ny_distillers(prog))
+        self.assertEqual(names, ["A", "B"])
+        self.assertEqual([u for u, _ in calls[n:]], [b])
+        self.assertTrue(all(dl == 2 for _, dl in calls))
+
+    def test_registered_more35(self):
+        self.assertIn("ny_distillers", g.SOURCES)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -2011,6 +2012,8 @@ SOURCES.update(MORE33)
 # Run 2027-01-02 (round 437): the Connecticut listing reset the connection during the run, so per the
 # dropped-connection rule it was left out of the cached member list (cheese_makers.json holds the 144 SCA rows);
 # round 437 is SCA only.
+# 2027-01-02 later: the guild answered cleanly (robots.txt unchanged), its 12 profiles were fetched (UConn Creamery
+# dropped: uconn.edu site; Arethusa Farm Dairy's link is an Outlook safelink, unwrapped) and round 439 added 1 row.
 SCA_CHEESE = "https://specialistcheesemakers.co.uk/membership/member-directory"
 CT_CHEESE = "https://cheeseguild.cahnr.uconn.edu"
 SCA_CC = {"GB": "UK", "GG": "UK", "JE": "UK", "IM": "UK"}
@@ -2050,11 +2053,19 @@ def ct_cheese_members(page):
     return sorted(set(re.findall(rx, page)))
 
 
+def unwrap_safelink(u):
+    """An Outlook safelinks href (copied from an email) carries the real link in its url= parameter."""
+    if "safelinks.protection.outlook.com" in u:
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(html.unescape(u)).query).get("url")
+        return q[0] if q else ""
+    return u
+
+
 def ct_cheese_entry(page, src):
     n = re.search(r'<h1 class="entry-title">(.*?)</h1>', page, re.S)
     body = page.split('class="entry-title"', 1)[-1]
-    sites = [u for u in re.findall(r'<a href="(https?://[^"]+)"', body)
-             if not SOCIAL.search(u) and "uconn.edu" not in u and ub.domain(u)]
+    sites = [u for u in map(unwrap_safelink, re.findall(r'<a href="(https?://[^"]+)"', body))
+             if u.count("http") == 1 and not SOCIAL.search(u) and "uconn.edu" not in u and ub.domain(u)]
     if not n or not sites:
         return None
     town = re.search(r"<br\s*/?>\s*([A-Za-z .'-]+?),\s*CT\.?\s+\d{5}", body, re.I)
@@ -2097,6 +2108,81 @@ def cheese_makers(progress=None):
 MORE34 = {"cheese_makers": (cheese_makers, "UK",
                             "Specialist Cheesemakers Association and Connecticut Cheese Guild cheesemaker directories")}
 SOURCES.update(MORE34)
+
+
+# New York State Distillers Guild producer directory (nydistilled.com "Find Our Producers", the guild's SpiritTrails
+# site). /distilleries-sitemap.xml lists every /distilleries/<slug>/ profile (about 90); each profile is
+# server-rendered with the name in <h1> inside <div class="place__content"> and a <div class="place__contact"> block
+# holding a Google Maps link ("?q=STREET TOWN, NY 12xxx") and the distillery's own website. Craft distillers were
+# reached before only through TTB permits and the Kentucky and Tennessee guilds; a 15-profile sample (2027-01-02)
+# had 7 of 15 domains not yet known to any GTM or UK round.
+# robots.txt: "User-agent: * / Disallow:" (Yoast block, nothing disallowed), no ClaudeBot or anthropic-ai group,
+# no crawl-delay, no Content-Signal header; llms.txt is an All in One SEO site index (no use restriction), ai.txt
+# 404 (checked 2027-01-02). One request every 2 s. Emails come only from each distillery's own site.
+# Checked first the same day and left: oregondistillersguild.org (robots.txt Content-Signal ai-train=no and
+# ClaudeBot Disallow: /), virginiaspirits.org (403), cadistillers.org (429), texasbeekeepers.org (robots.txt names
+# ClaudeBot and anthropic-ai), alabamamade.com (robots.txt LLM-Policy), ontariobee.com (honey list is a third-party
+# membee widget), albertabeekeepers.ca (12 honey sellers only), saskmade.ca and nhmade.com (Shopify shops, no
+# brand websites), ontariocraftdistillers.com, bcdistillersguild.ca, wadistillers.org, pennsylvaniadistillers.org,
+# bchpa.ca, tastepei.ca, manitobahoney.ca (proxy 502 / no answer / expired certificate).
+NY_DIST = "https://nydistilled.com"
+
+
+def ny_dist_members(sitemap):
+    rx = r"<loc>\s*(%s/distilleries/[a-z0-9-]+/)\s*</loc>" % re.escape(NY_DIST)
+    return sorted(set(re.findall(rx, sitemap)))
+
+
+def ny_dist_entry(page, src):
+    content = page.split('class="place__content"', 1)
+    contact = page.split('class="place__contact"', 1)
+    if len(content) < 2 or len(contact) < 2:
+        return None
+    n = re.search(r"<h1[^>]*>(.*?)</h1>", content[1], re.S)
+    links = re.findall(r'<a href="(https?://[^"]+)"', contact[1].split("</div>", 1)[0])
+    sites = [u for u in links if not SOCIAL.search(u) and not ASSET.search(u) and "nydistilled" not in u
+             and u.count("http") == 1 and ub.domain(u)]
+    if not n or not sites:
+        return None
+    town = ""
+    for u in links:
+        m = re.search(r"[?&]q=([^&]+)", html.unescape(u))
+        if "maps.google" in u and m:
+            # "STREET, TOWN, NY 12xxx": the town only when a comma separates it from the street
+            t = re.search(r",\s*([A-Za-z .'-]+),\s*NY\.?\s+\d{5}", urllib.parse.unquote_plus(m.group(1)))
+            town = t.group(1).strip() if t else ""
+    root = re.match(r"https?://[^/?#]+", sites[0]).group(0).lower() + "/"
+    return {"name": text(n.group(1)), "website": root, "city": town, "country": "US", "src": src}
+
+
+def ny_distillers(progress=None):
+    progress = progress or os.path.join(DIR, "ny_distillers_progress.json")
+    st = json.load(open(progress)) if os.path.exists(progress) else {"urls": [], "done": {}}
+
+    def save():
+        os.makedirs(os.path.dirname(progress), exist_ok=True)
+        json.dump(st, open(progress, "w"))
+    if not st["urls"]:
+        sm = _try(lambda: fetch(NY_DIST + "/distilleries-sitemap.xml", delay=2))
+        if sm:
+            st["urls"] = ny_dist_members(sm)
+            save()
+    for u in st["urls"]:
+        if u not in st["done"]:
+            page = _try(lambda: fetch(u, delay=2))
+            if page:
+                st["done"][u] = ny_dist_entry(page, u)
+                save()
+    out = {}
+    for u in st["urls"]:
+        e = st["done"].get(u)
+        if e:
+            out.setdefault(ub.domain(e["website"]), e)
+    return list(out.values())
+
+
+MORE35 = {"ny_distillers": (ny_distillers, "US", "New York State Distillers Guild producer directory (nydistilled.com)")}
+SOURCES.update(MORE35)
 
 
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
