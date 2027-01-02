@@ -255,5 +255,54 @@ class NameVariantsTest(unittest.TestCase):
         self.assertTrue(n.domain_ok("https://www.colstonbassett.com/", "Colston Bassett"))
 
 
+class RevisitTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+
+        def w(name, rows):
+            with open(os.path.join(self.dir, name), "w") as fh:
+                for r in rows:
+                    fh.write(__import__("json").dumps(r) + "\n")
+        w("cotswold_fayre_done.jsonl", [{"slug": "cf-bold-bean-co", "site": ""}, {"slug": "cf-odysea", "site": ""},
+                                        {"slug": "cf-grain-up-co", "site": "https://www.grainup.co.uk/"}])
+        w("clf_done.jsonl", [{"slug": "bold-bean-co", "site": ""}])
+        w("bfff_done.jsonl", [{"slug": "flynn-s-fine-foods", "site": ""}, {"slug": "quorn", "site": ""}])
+        w("cheeseshops_done.jsonl", [{"slug": "cs-colston-bassett-dairy", "site": ""}])
+        w("grocery_gazette_done.jsonl", [{"slug": "brand-lands-in-tesco-co", "site": ""}])
+
+    def test_only_unfound_names_with_a_shorter_name(self):
+        got = {e["slug"]: e for e in n.revisit_entries(self.dir)}
+        self.assertEqual(got["clf:bold-bean-co"]["variants"], ["Bold Bean"])
+        self.assertEqual(got["clf:bold-bean-co"]["name"], "Bold Bean Co")
+        self.assertNotIn("cotswold_fayre:cf-odysea", got)  # nothing shorter to try
+        self.assertNotIn("cotswold_fayre:cf-grain-up-co", got)  # already found
+        self.assertNotIn("cotswold_fayre:cf-bold-bean-co", got)  # the same names are tried once (clf came first)
+        self.assertFalse([k for k in got if k.startswith(("cheeseshops:", "grocery_gazette:"))])
+
+    def test_bfff_gets_the_full_name_too(self):
+        got = {e["slug"]: e for e in n.revisit_entries(self.dir)}
+        self.assertEqual(got["bfff:flynn-s-fine-foods"]["variants"], ["Flynn's Fine Foods", "Flynn's Fine"])
+        self.assertEqual(got["bfff:quorn"]["variants"], ["Quorn"])
+
+    def test_registered(self):
+        self.assertIn("revisit", n.SOURCES)
+
+    def test_trailing_and_dropped(self):
+        self.assertEqual(n.name_variants("Cooks and Co"), ["Cooks and Co"])
+        self.assertEqual(n.name_variants("Smith and Jones and Co"), ["Smith and Jones and Co", "Smith and Jones"])
+
+
+class SiteLabelTest(unittest.TestCase):
+    def test_same_label_across_tlds(self):
+        self.assertEqual(n.site_label("pacificwestfoods.com"), "pacificwestfoods")
+        self.assertEqual(n.site_label("www.pacificwestfoods.co.uk"), "pacificwestfoods")
+        self.assertEqual(n.site_label("bart-ingredients.co.uk"), "bart-ingredients")
+
+    def test_short_or_subdomain_labels_not_used(self):
+        self.assertEqual(n.site_label("bold.co.uk"), "")
+        self.assertEqual(n.site_label("shop.example.com"), "")
+
+
 if __name__ == "__main__":
     unittest.main()

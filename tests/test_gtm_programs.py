@@ -570,5 +570,34 @@ class NyDistillersTest(unittest.TestCase):
         self.assertIn("ny_distillers", g.SOURCES)
 
 
+DISCUS_PAGE = ('<div class="company-logo"> <a href="https://www.10thWhiskey.com/about" target="_blank"><img src="x"></a>'
+               ' </div><div class="company-logo"><a href="http://1879-distilling.com"><img></a></div>'
+               '<div class="company-logo"><a href="https://www.instagram.com/x"><img></a></div>'
+               '<div class="company-logo"><a href="https://distilledspirits.org/x/"><img></a></div>'
+               '<div class="company-logo"><a href="https://10thwhiskey.com/shop"><img></a></div>'
+               '<a href="https://notamember.com/">footer</a>')
+
+
+class DiscusCraftTest(unittest.TestCase):
+    def test_members(self):
+        r = g.discus_members(DISCUS_PAGE, "src")
+        self.assertEqual([(e["name"], e["website"]) for e in r],
+                         [("10Thwhiskey", "https://www.10thwhiskey.com/"), ("1879 Distilling", "http://1879-distilling.com/")])
+        self.assertTrue(all(e["country"] == "US" and e["src"] == "src" and e["city"] == "" for e in r))
+
+    def test_loader_fetches_once_politely(self):
+        from unittest import mock
+        calls = []
+
+        def fake(u, delay=1.0):
+            calls.append((u, delay))
+            return DISCUS_PAGE
+        with mock.patch.object(g, "fetch", fake):
+            self.assertEqual(len(g.SOURCES["discus_craft"][0]()), 2)
+        self.assertEqual(calls, [(g.DISCUS_CRAFT, 2)])
+        self.assertEqual(g.SOURCES["discus_craft"][1], "US")
+        self.assertNotIn("mo_distillers", g.SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

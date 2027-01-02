@@ -51,6 +51,10 @@ Source lists (public pages, robots.txt respected):
            /collections/, disallow only sort and filter query strings and name no AI crawler; their llms.txt files
            are shopping-agent guides and set no AI restriction; no Content-Signal; checked 2027-01-02). Gift boxes,
            gift cards, subscriptions, the shops' own labels and the client's excluded brands are left out.
+  revisit  Second pass (2027-01-02) over the lists above that were checked before the shorter-name lookup
+           existed: names with no site found are tried again under their shorter trade names only (BFFF members,
+           whose site came from the member page, also under the full name). Names come from the done ledgers, so no
+           list page is fetched again; Grocery Gazette headlines are left out.
   (Hop Burns & Black, hopburnsblack.co.uk, was tried 2027-01-02: it answers 429 Too Many Requests after 4 collection
            pages even at 6 s spacing, so it is not used.)
 
@@ -807,6 +811,7 @@ def name_variants(name, most=2):
     out, short = [name], name.strip(" .,")
     while len(out) <= most:
         cut = TRADE_TAIL.sub("", short).strip(" .,&-")
+        cut = re.sub(r"(?i)\s+and$", "", cut)  # 2027-01-02: "Cooks and Co" leaves "Cooks", not "Cooks and"
         if cut == short:
             break
         short = cut
@@ -817,9 +822,11 @@ def name_variants(name, most=2):
     return out
 
 
-def find(name, dns, brands_only=False):
+def find(name, dns, brands_only=False, variants=None):
+    """The brand's site from its name (`variants`: the names to try, default name_variants(name)); the domain is
+    always checked against the full name."""
     seen = []
-    for v in name_variants(name):
+    for v in (variants if variants is not None else name_variants(name)):
         seen += [d for d in discover.candidates(v, "")[:16] if d not in seen]
     for d in seen:
         if not dns.exists(d):
@@ -852,6 +859,62 @@ def find(name, dns, brands_only=False):
     return ""
 
 
+# 2027-01-02: the revisit pass found Pacific West Foods at pacificwestfoods.com, the group's country selector, while
+# its UK arm at pacificwestfoods.co.uk was already listed (round 08). A name-found site whose name label (the domain
+# without its TLD) is already listed under another TLD is the same business and is skipped.
+def site_label(d):
+    """The domain without www. and its TLD ("pacificwestfoods" for pacificwestfoods.co.uk); "" when too short to tell."""
+    d = re.sub(r"^www\.", "", (d or "").lower())
+    label = re.sub(r"\.(?:co|org|ltd|plc|me|net)\.uk$|\.[a-z]{2,}$", "", d)
+    return "" if "." in label or len(label) < 6 else label
+
+
+# 2027-01-02: second pass over the older name lists. name_variants() came in with the cheeseshops source, so every
+# list checked before it was looked up under its full listed name only. The revisit pass takes the names those runs
+# found no site for (from the *_done.jsonl ledgers, name rebuilt from the slug, so no list page is fetched again)
+# and tries only the shorter names. BFFF names were never looked up by name (the member page gave the site), so
+# they get the full name too. Grocery Gazette entries are headlines, not names, and are left out.
+REVISIT_SKIP = {"cheeseshops", "grocery_gazette", "grocery_gazette_2023"}
+SLUG_PREFIX = {"cotswold_fayre": "cf", "epicurium": "ep", "greencity": "gc", "infinity": "if", "naturalgrocery": "ng",
+               "souschef": "sc", "abelandcole": "ac", "norfolkdeli": "nd"}
+SRC_PAGE = {"vegsoc": "https://vegsoc.org/brands/{}/", "taste_london": "https://london.tastefestivals.com/artisan-producers/{}/",
+            "clf": "https://www.clfwholesale.com/brands", "fdf": "https://www.fdf.org.uk/fdf/about-fdf/members-list/",
+            "bfff": "https://bfff.co.uk/members/", "wba": "https://www.worldbreadawards.com/competition/winners/",
+            "planet_organic": PO + "/collections/new-in-food-drink", "planet_organic_all": PO + "/collections",
+            "cotswold_fayre": CF + "/pages/brands", "epicurium": EP + "/our-brands/", "greencity": GC + "/brands/",
+            "infinity": IF + "/price-lists-and-subscribe/ms-excel-csv", "naturalgrocery": NG,
+            "souschef": SC + "/collections/ingredients", "abelandcole": AC, "norfolkdeli": ND + "/collections/all"}
+
+
+def revisit_entries(done_dir=DIR):
+    """Entries from the older lists that found no site and have a shorter name to try, one per set of names
+    (the same brand on several lists is looked up once). Each carries the names still to try."""
+    out, seen = [], set()
+    for f in sorted(os.listdir(done_dir)):
+        src = f[:-len("_done.jsonl")] if f.endswith("_done.jsonl") else ""
+        if src not in SOURCES or src in REVISIT_SKIP:
+            continue
+        for line in open(os.path.join(done_dir, f)):
+            r = json.loads(line)
+            if r.get("site"):
+                continue
+            slug = r["slug"]
+            key = slug.split("-", 1)[1] if src in SLUG_PREFIX and slug.startswith(SLUG_PREFIX[src] + "-") else slug
+            name = re.sub(r"(\w) S\b", r"\1's", key.replace("-", " ").title())  # "flynn-s" was "Flynn's"
+            names = name_variants(name)
+            todo = names if src == "bfff" else names[1:]
+            if not todo or tuple(todo) in seen:
+                continue
+            seen.add(tuple(todo))
+            out.append({"name": name, "slug": f"{src}:{slug}", "source": src, "variants": todo,
+                        "src": SRC_PAGE[src].format(key) if "{}" in SRC_PAGE[src] else SRC_PAGE[src]})
+    return out
+
+
+SOURCES["revisit"] = (revisit_entries, "Second pass over earlier retail range, member and award name lists "
+                                      "(shorter trade names)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default="vegsoc", choices=sorted(SOURCES))
@@ -876,10 +939,11 @@ def main():
     for r in batch:
         em_known.add(r["email"])
         dom_known.add(ub.domain(r["website"]))
+    labels_known = {site_label(x) for x in dom_known} - {""}
     stats = {"checked": 0, "site": 0, "new": 0}
 
     def work(e):
-        name = e["name"] if a.source in ("clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
+        name = e["name"] if a.source in ("revisit", "clf", "fdf", "bfff", "grocery_gazette", "grocery_gazette_2023", "wba",
                                        "planet_organic", "planet_organic_all", "cotswold_fayre", "epicurium", "greencity", "infinity",
                                        "naturalgrocery", "souschef", "abelandcole", "norfolkdeli", "cheeseshops") else page_name(e)
         time.sleep(0.5)  # gentle on the register
@@ -900,6 +964,8 @@ def main():
             except Exception:  # noqa: BLE001
                 listed = ""
             site = check_site(listed) if listed else ""
+        elif e.get("variants"):  # revisit pass: only the names the first pass did not try
+            site = find(name, dns, e["source"] in RANGE_SOURCES, variants=e["variants"])
         else:
             site = find(name, dns, a.source in RANGE_SOURCES)
         return e, name, site, (ub.crawl(site) if site else None)
@@ -915,7 +981,7 @@ def main():
                 continue
             stats["site"] += 1
             d = ub.domain(rec["final"])
-            if d in dom_known:
+            if d in dom_known or site_label(d) in labels_known:
                 continue
             src = {}
             for em, purl in rec["found"]:
@@ -927,12 +993,18 @@ def main():
                 continue
             em_known.update(good)
             dom_known.add(d)
+            labels_known.add(site_label(d))
             stats["new"] += 1
+            if e.get("variants") and rec.get("title"):  # the name was rebuilt from a slug: the site's title reads better
+                name = ub.clean_brand(f"{rec['title']} | {name}", rec["final"])
             batch.append({"brand": name, "website": rec["final"].split("?")[0].split("#")[0], "email": good[0],
                           "other_emails": "; ".join(good[1:4]), "category": uk_cc.category(d + " " + name),
                           "city": "", "region": "", "country": "UK", "postcode": "", "phone": "",
                           "source_url": src.get(good[0], rec["final"]),
-                          "found_via": f"{label} ({e['src']}); " + ("site linked from the article" if e.get("linked") else
+                          "found_via": (f"{SOURCES[e['source']][1]} ({e['src']}); site found from the shorter trade "
+                                        f"name ({' / '.join(e['variants'])}) on a second pass, shows a UK address")
+                          if e.get("variants") else
+                          f"{label} ({e['src']}); " + ("site linked from the article" if e.get("linked") else
                                                                      "site linked from the member page" if e.get("detail") else
                                                                      "site found from the name") + ", shows a UK address",
                           "mx": "ok", "verified_date": datetime.date.today().isoformat()})

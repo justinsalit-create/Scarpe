@@ -2185,6 +2185,43 @@ MORE35 = {"ny_distillers": (ny_distillers, "US", "New York State Distillers Guil
 SOURCES.update(MORE35)
 
 
+# DISCUS (Distilled Spirits Council of the United States) Craft Members page, distilledspirits.org/craft-members/:
+# one server-rendered WordPress page, each member a <div class="company-logo"> holding a logo link to the member's
+# own website (no name text, so the name comes from the domain, as in domains_on). About 150 small and mid-size
+# distilleries and spirits brands; 89 of 152 domains were not yet known to any GTM or UK round (checked
+# 2027-01-02). robots.txt: "User-agent: *" disallows only /wp-admin/ and one hand-sanitizer opt-out page, no
+# ClaudeBot or anthropic-ai group, no crawl-delay, no Content-Signal header; llms.txt and ai.txt 404 (checked
+# 2027-01-02). One page, one request. The Partner Members page (suppliers) is not used. Emails come only from
+# each member's own site.
+# Checked first the same day and left (state distillers guilds): missouricraftdistillersguild.com (HTML member
+# list, but the run's fetch got 429 Too Many Requests), coloradodistillers.org (no member list; the spirits
+# trail is a third-party app), texasdistilledspirits.org and danc.wildapricot.org (NC) (Wild Apricot, members
+# load from a JS directory widget), michigancraftdistillers.com (no member directory), montanadistillersguild.com
+# and indianadistillersguild.com (robots.txt LLM-Policy), distilling.com (ADI, robots.txt disallows ClaudeBot
+# and anthropic-ai), mainedistillersguild.org (proxy 502), marylanddistillers.org (hosting account suspended),
+# georgiadistillers.org and illinoisdistillers.org (no answer).
+DISCUS_CRAFT = "https://distilledspirits.org/craft-members/"
+
+
+def discus_members(page, src):
+    """<div class="company-logo"><a href=SITE> blocks -> one row per domain, site root only."""
+    out = {}
+    for u in re.findall(r'<div class="company-logo">\s*<a[^>]*\bhref="(https?://[^"]+)"', page):
+        if SOCIAL.search(u) or ASSET.search(u) or "distilledspirits.org" in u:
+            continue
+        root = re.match(r"https?://[^/?#]+", u).group(0).lower() + "/"
+        d = ub.domain(root)
+        if d:
+            out.setdefault(d, {"name": d.split(".")[0].replace("-", " ").title(), "website": root, "city": "",
+                               "country": "US", "src": src})
+    return list(out.values())
+
+
+MORE36 = {"discus_craft": (lambda: discus_members(fetch(DISCUS_CRAFT, delay=2), DISCUS_CRAFT), "US",
+                           "DISCUS Craft Members (distilledspirits.org)")}
+SOURCES.update(MORE36)
+
+
 # Robots audit 2026-12-30: these listing sources disallow us in robots.txt and are retired. Their cached member
 # lists are not crawled again; rows already written are kept (counts as of the audit).
 RETIRED = {
